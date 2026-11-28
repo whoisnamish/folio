@@ -286,7 +286,7 @@ export function messagesFromFile(name: string, content: string): { text: string;
 }
 
 export const SAMPLE_MESSAGES = [
-  "JPY 4,779.00 has been made using your ICICI Bank Forex Prepaid Card XX4821 at NITORI on 03-Oct-2026. Current available balance on your Forex Prepaid Card is JPY 63,756.00.",
+  "JPY 4,779.00 has been made using your ICICI Bank Forex Prepaid Card XX4821 at NITORI on 03-Oct-2026. Current available balance on your Forex Prepaid Card is JPY 42,756.00.",
   "JPY 500 Axis Bank Card no. XX3390 03-10-26 17:03:00 IST UBER *TRIP",
   "JPY 421 Axis Bank Card no. XX3390 04-10-26 17:02:40 IST FAMILYMART",
   "JPY 4000 Axis Bank Card no. XX3390 05-10-26 20:06:37 IST MOBILE SUICA",

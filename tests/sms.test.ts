@@ -19,7 +19,7 @@ test("ICICI forex card at NITORI", () => {
   assert.equal(p.merchant?.name, "Nitori");
   assert.equal(p.merchant?.category, "shopping");
   assert.equal(p.merchant?.subcategory, "Home & Furniture");
-  assert.equal(p.balanceMinor, 63756);
+  assert.equal(p.balanceMinor, 42756);
   assert.equal(p.balanceCurrency, "JPY");
   assert.equal(p.needsReview, false);
 });
@@ -124,14 +124,14 @@ test("money maths", () => {
   assert.equal(toMinor("12.5", "INR"), 1250);
   assert.equal(toMinor("0.005", "USD"), 1);
   assert.equal(toMinor("abc", "USD"), null);
-  assert.equal(formatMoney(63756, "JPY"), "¥63,756");
+  assert.equal(formatMoney(42756, "JPY"), "¥42,756");
   assert.equal(formatMoney(-49900, "INR"), "−₹499.00");
   assert.equal(convertMinor(10000, "INR", "JPY", 1.8), 180);
 });
 
-// The user's own October 2026 messages, exactly as pasted (line breaks, trailing "0.", cut-off names).
+// Sample October 2026 messages in the banks' real formats (line breaks, trailing "0.", cut-off names).
 test("real Axis and ICICI alerts: every message is a transaction with the right merchant", () => {
-  const msgs = splitMessages(readFileSync(new URL("./fixtures-user-oct26.txt", import.meta.url), "utf8"));
+  const msgs = splitMessages(readFileSync(new URL("./fixtures-sample-messages.txt", import.meta.url), "utf8"));
   assert.equal(msgs.length, 20);
   const got = msgs.map((m) => parseSms(m));
   for (const p of got) assert.equal(p.class, "transaction", p.raw);
@@ -154,12 +154,12 @@ test("real Axis and ICICI alerts: every message is a transaction with the right 
   // Suica top-ups are money moved into a wallet, not spending.
   assert.equal(got[1].type, "transfer");
   assert.equal(got[1].merchant?.wallet, "Mobile Suica");
-  // ICICI "transacted at POS … Bal JPY 86,191.00": a purchase with no shop named — kept, flagged for review.
+  // ICICI "transacted at POS … Bal JPY 65,191.00": a purchase with no shop named — kept, flagged for review.
   assert.equal(got[4].amountMinor, 226);
-  assert.equal(got[4].balanceMinor, 86191);
+  assert.equal(got[4].balanceMinor, 65191);
   assert.equal(got[4].needsReview, true);
   // ICICI balance with a stray trailing "0." is read correctly.
-  assert.equal(got[6].balanceMinor, 85889);
+  assert.equal(got[6].balanceMinor, 64889);
 });
 
 test("misspelled and cut-off merchant names are recognised; lookalikes are not", () => {

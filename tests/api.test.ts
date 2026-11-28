@@ -43,7 +43,7 @@ test("importing the four sample messages", async () => {
 
   const { accounts } = (await A("GET", "/accounts")).body;
   const icici = accounts.find((a: any) => a.last4 === "4821"), axis = accounts.find((a: any) => a.last4 === "3390");
-  assert.equal(icici.balanceMinor, 63756);
+  assert.equal(icici.balanceMinor, 42756);
   assert.equal(icici.currency, "JPY");
   assert.equal(icici.balanceSource, "sms");
   assert.equal(axis.balanceMinor, null, "Axis balance stays unknown");
@@ -82,7 +82,7 @@ test("Suica journeys count once, as transport", async () => {
 test("older balance does not overwrite a newer one; balance notices update", async () => {
   await A("POST", "/sms/import", { text: "JPY 100.00 has been made using your ICICI Bank Forex Prepaid Card XX4821 at LAWSON on 01-Oct-2026. Current available balance on your Forex Prepaid Card is JPY 99,999.00." });
   let icici = (await A("GET", "/accounts")).body.accounts.find((a: any) => a.last4 === "4821");
-  assert.equal(icici.balanceMinor, 63756);
+  assert.equal(icici.balanceMinor, 42756);
   const r = (await A("POST", "/sms/import", { text: "Available balance on your ICICI Bank Forex Prepaid Card XX4821 is JPY 60,000.00 as on 06-Oct-2026." })).body;
   assert.equal(r.imported, 0);
   assert.equal(r.balances, 1);
@@ -198,8 +198,8 @@ test("first-run tour progress is saved and finishing marks the account onboarded
 const D = client(); // shared by the tests below (sign-ups are rate-limited)
 test("same-day identical purchases with different balances are both kept; re-pasting adds nothing", async () => {
   assert.equal((await D("POST", "/auth/register", { email: "same-day@example.com", name: "S", password: "correct horse battery" })).status, 201);
-  const a = "JPY 302.00 has been made using your ICICI Bank Forex Prepaid Card XX4821 at SEVEN-ELEVEN on 27-Oct-2026 . Current available balance on your Forex Prepaid Card is JPY 85,889.00 0.";
-  const b = "JPY 302.00 has been made using your ICICI Bank Forex Prepaid Card XX4821 at SEVEN-ELEVEN on 27-Oct-2026 . Current available balance on your Forex Prepaid Card is JPY 85,587.00 0.";
+  const a = "JPY 302.00 has been made using your ICICI Bank Forex Prepaid Card XX4821 at SEVEN-ELEVEN on 27-Oct-2026 . Current available balance on your Forex Prepaid Card is JPY 64,889.00 0.";
+  const b = "JPY 302.00 has been made using your ICICI Bank Forex Prepaid Card XX4821 at SEVEN-ELEVEN on 27-Oct-2026 . Current available balance on your Forex Prepaid Card is JPY 64,587.00 0.";
   const first = (await D("POST", "/sms/import", { text: `${a}\n\n${b}` })).body;
   assert.equal(first.imported, 2, "two messages, two balances: two purchases");
   const again = (await D("POST", "/sms/import", { text: `${a}\n\n${b}` })).body;
@@ -221,7 +221,7 @@ test("earlier imports left uncategorised are re-read on the next import", async 
   const t = (await D("GET", "/transactions")).body.transactions.find((x: any) => x.merchant === "7-Eleven" && x.amountMinor === 302);
   const unc = await get<{ id: number }>("SELECT id FROM categories WHERE user_id = (SELECT user_id FROM transactions WHERE id = ?) AND key = 'uncategorised'", t.id);
   await run("UPDATE transactions SET merchant = 'Seven', merchant_key = 'SEVEN', category_id = ?, needs_review = 1 WHERE id = ?", unc!.id, t.id);
-  const r = (await D("POST", "/sms/import", { text: "JPY 402.00 has been made using your ICICI Bank Forex Prepaid Card XX4821 at FAMILYMART on 28-Oct-2026 . Current available balance on your Forex Prepaid Card is JPY 79,734.00 0." })).body;
+  const r = (await D("POST", "/sms/import", { text: "JPY 402.00 has been made using your ICICI Bank Forex Prepaid Card XX4821 at FAMILYMART on 28-Oct-2026 . Current available balance on your Forex Prepaid Card is JPY 58,734.00 0." })).body;
   assert.equal(r.imported, 1);
   assert.equal(r.recategorised, 1);
   const fixed = (await D("GET", "/transactions")).body.transactions.find((x: any) => x.id === t.id);
