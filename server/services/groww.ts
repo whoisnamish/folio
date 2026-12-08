@@ -9,7 +9,7 @@
  * the Groww Cloud API keys page, so when a token can't be made the last saved prices are shown and
  * marked stale. Nothing here is ever synthesised.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { get, run, now } from "../db.js";
 import { decrypt } from "../crypto.js";
 import type { User } from "../auth.js";
@@ -27,7 +27,22 @@ const growwReason = (data: any) => String(data?.error?.displayMessage ?? data?.e
   .replace(/[A-Za-z0-9_.-]{24,}/g, "…").slice(0, 200);
 const HOUR = 3600e3;
 
-export interface GrowwCreds { kind: "owner" | "user"; apiKey?: string; secret?: string; token?: string; id: string }
+export interface GrowwCreds { kind: "owner" | "user"; apiKey?: string; secret?: string; totpSeed?: string; token?: string; id: string }
+
+/** Saved secrets that start with this are a TOTP seed (Groww's "TOTP" key type), not an approval secret. */
+export const TOTP_PREFIX = "totp:";
+
+/** RFC 6238 code (SHA-1, 30 s, 6 digits) from a base32 seed, as an authenticator app shows it. */
+export function totpCode(seed: string, at = Date.now()): string {
+  const clean = seed.toUpperCase().replace(/[^A-Z2-7]/g, "");
+  let bits = "";
+  for (const ch of clean) bits += "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(ch).toString(2).padStart(5, "0");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(at / 30000)));
+  const h = createHmac("sha1", key).update(counter).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0");
+}
 
 /** Which Groww credentials (if any) this user may use. The owner's env key never applies to anyone else. */
 export function credsFor(user: User): GrowwCreds | null {
@@ -37,6 +52,7 @@ export function credsFor(user: User): GrowwCreds | null {
     if (token || (apiKey && secret)) return { kind: "owner", token, apiKey, secret, id: `owner:${user.id}` };
   }
   const apiKey = decrypt(user.groww_key_enc ?? null), secret = decrypt(user.groww_secret_enc ?? null);
+  if (apiKey && secret?.startsWith(TOTP_PREFIX)) return { kind: "user", apiKey, totpSeed: secret.slice(TOTP_PREFIX.length), id: `user:${user.id}` };
   if (apiKey && secret) return { kind: "user", apiKey, secret, id: `user:${user.id}` };
   if (apiKey && !secret) return { kind: "user", token: apiKey, id: `user:${user.id}` }; // a pasted access token
   return null;
@@ -55,20 +71,22 @@ async function accessToken(c: GrowwCreds): Promise<string> {
   const hit = tokens.get(c.id);
   if (hit && hit.until > Date.now() + 60e3) return hit.token;
   // Exactly as Groww's own client: checksum = sha256(secret + timestamp), timestamp sent as a number.
+  // TOTP keys send the current 6-digit code instead and need no daily approval.
   const timestamp = Math.floor(Date.now() / 1000);
-  const checksum = createHash("sha256").update(c.secret! + String(timestamp)).digest("hex");
+  const body = c.totpSeed ? { key_type: "totp", totp: totpCode(c.totpSeed) }
+    : { key_type: "approval", checksum: createHash("sha256").update(c.secret! + String(timestamp)).digest("hex"), timestamp };
   let res: Response;
   try {
     res = await fetch(`${BASE}/token/api/access`, {
       method: "POST", signal: AbortSignal.timeout(15000), headers: growwHeaders(c.apiKey!),
-      body: JSON.stringify({ key_type: "approval", checksum, timestamp }),
+      body: JSON.stringify(body),
     });
   } catch { throw new MarketError("Could not reach Groww.", "network"); }
   const data: any = await res.json().catch(() => null);
   const token = data?.token ?? data?.payload?.token ?? data?.response?.token;
   if (!res.ok || !token) {
     const why = growwReason(data);
-    throw new MarketError(`Groww didn't issue a token (HTTP ${res.status}${why ? `: ${why}` : ""}). ${/approv/i.test(why) ? "" : "Check the key and secret, and approve today's access on the Groww Cloud API keys page."}`.trim(), "auth");
+    throw new MarketError(`Groww didn't issue a token (HTTP ${res.status}${why ? `: ${why}` : ""}). ${/approv/i.test(why) ? "" : (c.totpSeed ? "Check that the TOTP key and its TOTP secret come from the same key on Groww." : "Check the key and secret come from the same key, and approve today's access on the Groww Cloud API keys page.")}`.trim(), "auth");
   }
   data.token = token;
   const exp = Date.parse(data.expiry ?? "");

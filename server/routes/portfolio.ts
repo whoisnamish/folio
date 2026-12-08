@@ -119,7 +119,9 @@ portfolio.post("/portfolio/test", h(async (req, res) => {
     const list = await growwHoldings(c);
     res.json({ ok: true, source: c.kind, holdings: list.length });
   } catch (e) {
-    res.json({ ok: false, source: c.kind, error: e instanceof MarketError ? e.message : "Unexpected error talking to Groww." });
+    // Shapes only (lengths and kind), never the values, so a wrong paste can be spotted.
+    const check = c.kind === "user" ? { mode: c.totpSeed ? "totp" : c.secret ? "approval" : "token", keyLength: (c.apiKey ?? c.token ?? "").length, secretLength: (c.secret ?? c.totpSeed ?? "").length, keyIsJwt: /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(c.apiKey ?? c.token ?? "") } : undefined;
+    res.json({ ok: false, source: c.kind, check, error: e instanceof MarketError ? e.message : "Unexpected error talking to Groww." });
   }
 }));
 

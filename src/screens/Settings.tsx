@@ -5,7 +5,7 @@ import { CURRENCIES } from "../../shared/money.ts";
 import { fmtDate, formatMoney, slotColor } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
-import { Field, Sheet, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
+import { Field, Sheet, toast, useLoad, useSheetClose, confirmAction, Segmented } from "../ui/kit.tsx";
 import { CategorySheet } from "./Plan.tsx";
 import { Reveal } from "../ui/Reveal.tsx";
 import { takeHandoff } from "../ui/prefs.ts";
@@ -310,33 +310,54 @@ function SimpleSheet({ title, onClose, children }: { title: string; onClose: () 
   return <Sheet closeRef={sheet.ref} title={title} onClose={onClose} cancelLabel="Done">{children}</Sheet>;
 }
 
-/** Groww: an API key + secret (needs the day's approval on Groww), or a daily access token. */
+/** Groww: TOTP key (no daily approval), approval key + secret, or a daily access token. */
+type GrowwMode = "totp" | "approval" | "token";
+const GROWW_MODES: Record<GrowwMode, { key: string; secret?: string; hint: string; help: string }> = {
+  totp: { key: "TOTP token", secret: "TOTP secret", hint: "The code under the QR (A–Z, 2–7)", help: "On Groww → Trading APIs, choose “Generate TOTP token”. Copy the token, then the secret shown under the QR code. No daily approval needed." },
+  approval: { key: "API key", secret: "API secret", hint: "Shown next to the key on Groww", help: "On Groww → Trading APIs, “Generate API key” gives a key and a secret. Each day it needs approving on Groww before prices load." },
+  token: { key: "Access token", hint: "", help: "Paste an access token generated on Groww. It expires every day at 6:00 IST." },
+};
 function GrowwSheet({ onClose }: { onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { user, setUser, refresh } = useApp();
+  const [mode, setMode] = useState<GrowwMode>("totp");
   const [key, setKey] = useState(""), [secret, setSecret] = useState(""), [error, setError] = useState("");
-  const [testing, setTesting] = useState(false), [result, setResult] = useState<{ ok: boolean; holdings?: number; error?: string } | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; holdings?: number; error?: string; check?: { mode: string; keyLength: number; secretLength: number; keyIsJwt: boolean } } | null>(null);
+  const m = GROWW_MODES[mode];
+  const ready = key.trim() && (!m.secret || secret.trim());
   async function test() { setTesting(true); setResult(null); try { setResult(await api("/portfolio/test", { method: "POST" })); } catch (e: any) { setResult({ ok: false, error: e.message }); } finally { setTesting(false); } }
   async function save(clear = false) {
+    setError("");
     try {
-      const r = await api("/me/keys", { method: "PUT", body: clear ? { growwKey: null, growwSecret: null } : { growwKey: key.trim(), growwSecret: secret.trim() || null } });
-      setUser(r.user); refresh(); toast(clear ? "Groww disconnected" : "Groww connected"); sheet.dismiss();
+      const s = secret.trim();
+      const body = clear ? { growwKey: null, growwSecret: null } : { growwKey: key.trim(), growwSecret: !m.secret ? null : mode === "totp" ? `totp:${s}` : s };
+      const r = await api("/me/keys", { method: "PUT", body });
+      setUser(r.user); refresh(); setKey(""); setSecret("");
+      if (clear) { toast("Groww disconnected"); sheet.dismiss(); return; }
+      toast("Saved. Checking with Groww…"); test();
     } catch (e: any) { setError(e.message); }
   }
+  // Plain text boxes masked with CSS: browsers and password managers don't auto-fill those with a login password.
+  const secretBox = { type: "text", autoComplete: "off", autoCorrect: "off", autoCapitalize: "off", spellCheck: false, "data-1p-ignore": "", "data-lpignore": "true", "data-form-type": "other", className: "input masked" } as const;
+  const check = result?.check;
   return (
-    <Sheet closeRef={sheet.ref} title="Groww" onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} disabled={!key.trim()} onClick={() => save()}>Save</button>}>
+    <Sheet closeRef={sheet.ref} title="Groww" onClose={onClose} action={user.marketSource === "owner" ? undefined : <button className="btn plain" style={{ fontWeight: 700 }} disabled={!ready} onClick={() => save()}>Save</button>}>
       {user.marketSource === "owner"
         ? <><p className="subhead">This account uses the owner's Groww key from the server environment.</p>
             <button className="btn gray block" disabled={testing} onClick={test}>{testing ? "Checking with Groww…" : "Test connection"}</button>
             {result && <div className={`notice ${result.ok ? "" : "over"}`} role="status"><Icon name={result.ok ? "check" : "warn"} /><span>{result.ok ? `Connected. Groww returned ${result.holdings} holding${result.holdings === 1 ? "" : "s"}.` : result.error}</span></div>}</>
         : <>
-          <p className="subhead muted">Folio reads live NSE prices and your demat holdings with your own Groww Trade API key. Create one on Groww → Profile → Trading APIs. A key and secret need that day's approval on Groww; or paste a daily access token alone.</p>
-          <Field label="API key or access token"><input className="input" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={user.hasMarketKey ? "A key is saved (hidden)" : "Paste your key"} /></Field>
-          <Field label="API secret"><input className="input" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Leave empty for an access token" /></Field>
+          <p className="subhead muted">Folio reads live NSE prices and your demat holdings with your own Groww Trade API key.</p>
+          <Segmented label="Key type" value={mode} onChange={(v) => { setMode(v); setError(""); }} options={[{ value: "totp", label: "TOTP" }, { value: "approval", label: "Key + secret" }, { value: "token", label: "Access token" }]} />
+          <p className="caption muted">{m.help}</p>
+          <Field label={m.key}><input {...secretBox} name="groww-key" value={key} onChange={(e) => setKey(e.target.value)} placeholder={user.hasMarketKey ? "A key is saved (hidden). Paste to replace" : "Paste from Groww"} /></Field>
+          {m.secret && <Field label={m.secret}><input {...secretBox} name="groww-secret" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={m.hint} /></Field>}
           <p className="caption faint">Encrypted on the server, never shown again or sent to your browser, and used only for your account.</p>
           {error && <p className="error" role="alert">{error}</p>}
           {user.hasMarketKey && <button className="btn gray block" disabled={testing} onClick={test}>{testing ? "Checking with Groww…" : "Test connection"}</button>}
           {result && <div className={`notice ${result.ok ? "" : "over"}`} role="status"><Icon name={result.ok ? "check" : "warn"} /><span>{result.ok ? `Connected. Groww returned ${result.holdings} holding${result.holdings === 1 ? "" : "s"}.` : result.error}</span></div>}
+          {check && <p className="caption muted">Saved: {check.mode === "totp" ? "TOTP" : check.mode === "approval" ? "key + secret" : "access token"} · key {check.keyLength} characters{check.keyIsJwt ? "" : " (doesn't look like a Groww key, which starts “eyJ”)"}{check.mode !== "token" ? ` · secret ${check.secretLength} characters` : ""}</p>}
           {user.hasMarketKey && <button className="btn danger block" onClick={() => save(true)}>Disconnect Groww</button>}
         </>}
     </Sheet>
