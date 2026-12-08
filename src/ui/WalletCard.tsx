@@ -50,7 +50,7 @@ const network = (a: Account) => /visa/i.test(a.cardType ?? "") ? "VISA" : /maste
  * A payment card. Shows the last four digits only — never a full number or CVV.
  * `peek` keeps the face clean for stacked presentations; `masked` hides the balance line.
  */
-export function WalletCard({ account, onClick, peek = false, masked = false, showBalance = false }: { account: Account; onClick?: () => void; peek?: boolean; masked?: boolean; showBalance?: boolean }) {
+export function WalletCard({ account, onClick, peek = false, masked = false, showBalance = false, mini = false }: { account: Account; onClick?: () => void; peek?: boolean; masked?: boolean; showBalance?: boolean; mini?: boolean }) {
   const a = account;
   const holder = useContext(Ctx)?.user?.name;
   const art = isArtTheme(a.theme);
@@ -58,7 +58,14 @@ export function WalletCard({ account, onClick, peek = false, masked = false, sho
   const has = a.balanceMinor != null;
   const bal = has ? (masked ? "••••••" : formatMoney(a.balanceMinor!, a.currency)) : "No balance yet";
   const label = `${a.bank ?? a.name} ${kindLabel(a)}${a.last4 ? ` ending ${a.last4}` : ""}${has && !masked ? `, ${formatMoney(a.balanceMinor!, a.currency)}` : ""}`;
-  const face = art ? <CardArt theme={a.theme} holder={holder} /> : (
+  // Thumbnails: no text that would crowd at a few dozen pixels; just the finish, chip and a mark.
+  const miniFace = (
+    <>
+      {a.kind === "card" && <svg className="bc-chip mini" viewBox="0 0 124 92" aria-hidden="true"><Chip /></svg>}
+      <span className="bc-minimark">{a.kind === "cash" ? <LogoMark size={14} mono /> : (a.bank ?? a.name).replace(/[^A-Za-z]/g, "").slice(0, 1).toUpperCase()}</span>
+    </>
+  );
+  const face = art ? <CardArt theme={a.theme} holder={holder} /> : mini ? miniFace : (
     <>
       <div className="bc-top"><span className="bc-type">{kindLabel(a)}</span><span className="bc-bank">{a.kind === "cash" ? <LogoMark size={22} mono /> : (a.bank ?? a.name)}</span></div>
       {(a.kind === "card" || a.kind === "bank") && !peek && <svg className="bc-chip" viewBox="0 0 124 92" aria-hidden="true"><Chip /></svg>}
@@ -68,7 +75,7 @@ export function WalletCard({ account, onClick, peek = false, masked = false, sho
       </div>
     </>
   );
-  const cls = `bcard ${art ? "art" : `pay-card ${a.theme} ${f.dark ? "dark" : "light"}`} ${peek ? "peek" : ""}`;
+  const cls = `bcard ${art ? "art" : `pay-card ${a.theme} ${f.dark ? "dark" : "light"}`} ${peek ? "peek" : ""} ${mini ? "mini" : ""}`;
   const body = <>{face}{showBalance && <span className="bc-bal num">{has && !masked ? <CountUp id={`card-${a.id}`} value={a.balanceMinor!} format={(v) => formatMoney(Math.round(v), a.currency)} /> : bal}</span>}</>;
   return onClick
     ? <button type="button" className={cls} onClick={onClick} aria-label={label}>{body}</button>

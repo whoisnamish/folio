@@ -6,6 +6,8 @@ import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";
 import { Folder } from "../ui/Folder.tsx";
+import { WalletCard } from "../ui/WalletCard.tsx";
+const WalletCardMini = ({ account }: { account: Account }) => <WalletCard account={account} mini />;
 import { Amt, Delta, Flag, MASK, Squares, TxRow, convMinor, currencyName, useRates } from "../ui/parts.tsx";
 import { handOff, useHideAmounts, usePref } from "../ui/prefs.ts";
 import { NewBell } from "../App.tsx";
@@ -100,7 +102,6 @@ function OverviewScreen() {
   let back = bal.minor;
   const wBal = wIn.map((_, i) => 11 - i).map((k) => { const v = back; back -= wIn[k] - wOut[k]; return v; }).reverse();
   const owed = nextIncome(data.income);
-  const expectedThisMonth = ov.expected.filter((e) => e.date.startsWith(cur.month)).reduce((a, e) => a + e.v, 0);
 
   return (
     <div className="screen ov-grid">
@@ -121,7 +122,7 @@ function OverviewScreen() {
         ) : <Empty icon="card" title="No cards yet"><button className="btn tinted small" onClick={() => openAccount("new")}>Add a card</button></Empty>}
       </section>
 
-      <section className="g8 tiles rise d2" aria-label="Summary">
+      <section className="g8 tiles rise d2" aria-label="Summary" data-tour="summary">
         <button className="tile2" onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show amounts" : "Hide amounts"}>
           <span className="tk"><span className="ti"><Icon name="wallet" /></span>Total balance<Delta pct={pctChange(bal.minor, bal.minor - monthNet)} /></span>
           <span className="tv"><Amt minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} /></span>
@@ -150,7 +151,7 @@ function OverviewScreen() {
 
       <MoneyFlow ov={ov} hide={d.hide} className="g8" />
       <SpendingPanel month={cur} budget={data.summary.budget} currency={ov.currency} hide={d.hide} className="g4" />
-      <MonthlyPanel months={months} currency={ov.currency} hide={d.hide} expected={expectedThisMonth} className="g4" />
+      <BalancesPanel accounts={data.accounts} base={bal.currency} rates={d.rates?.rates} hide={d.hide} className="g4" />
 
       <section className="panel g8 rise d5" aria-label="Transactions" data-tour="transactions">
         <div className="panel-h">
@@ -193,7 +194,7 @@ export function MoneyFlow({ ov, hide, className = "" }: { ov: Overview; hide: bo
   const max = Math.max(maxIn, maxOut);
   const net = m.in - m.out;
   return (
-    <section className={`panel flow2 rise d3 ${className}`} aria-label="Money flow">
+    <section className={`panel flow2 rise d3 ${className}`} aria-label="Money flow" data-tour="money">
       <div className="panel-h">
         <div><h3>Money Flow</h3><small className="faint">Money in and out by month · {fmtMonth(months[0].month).split(" ")[0]} – {fmtMonth(months[months.length - 1].month)}</small></div>
         <label className="month-select">{fmtMonth(m.month)}<Icon name="chevDown" />
@@ -263,38 +264,44 @@ function SpendingPanel({ month, budget, currency, hide, className = "" }: { mont
   );
 }
 
-/** Monthly Overview: each month split into thirds; squares stack with spending, the top one marks a jump or a drop. */
-function MonthlyPanel({ months, currency, hide, expected, className = "" }: { months: Overview["months"]; currency: string; hide: boolean; expected: number; className?: string }) {
-  const { go } = useApp();
-  const cur = months[months.length - 1], net = cur.in - cur.out;
-  const max = Math.max(1, ...months.flatMap((m) => m.thirds));
-  const ROWS = 10;
-  let prev = 0;
+/** Colour of each card finish, for the balance split bar. */
+const FINISH_COLOR: Record<string, string> = { "icici-student": "#b8441f", "axis-privilege": "#9c1857", graphite: "#2c5a55", plum: "#6a2f55", ember: "#b8622f", ocean: "#8fb2c6", mint: "#5cc48c", sand: "#d4ac4e" };
+
+/**
+ * Balances: money that sits in an account (cash, wallets like Suica, prepaid forex cards, bank
+ * accounts) — not credit cards, whose balance is money owed. A split bar shows how the total is
+ * spread; each row is one account with its last update. Amounts in other currencies are converted
+ * for the total and the split at the live rate, and shown in their own currency on the row.
+ */
+function BalancesPanel({ accounts, base, rates, hide, className = "" }: { accounts: Account[]; base: string; rates?: Record<string, number>; hide: boolean; className?: string }) {
+  const { openCard, openAccount } = useApp();
+  const held = accounts.filter((a) => a.balanceMinor != null && !/credit/i.test(a.cardType ?? ""));
+  const inBase = (a: Account) => (a.currency === base ? a.balanceMinor! : rates?.[a.currency] ? convMinor(a.balanceMinor!, a.currency, base, 1 / rates[a.currency]) : null);
+  const rows = held.map((a) => ({ a, v: inBase(a) })).sort((x, y) => (y.v ?? 0) - (x.v ?? 0));
+  const total = rows.reduce((t, r) => t + Math.max(0, r.v ?? 0), 0);
+  const when = (a: Account) => a.lastTopup && /prepaid|forex/i.test(a.cardType ?? "") ? `Topped up ${shortDate(a.lastTopup)}`
+    : a.balanceAsOf ? `Updated ${shortDate(a.balanceAsOf.slice(0, 10))}${a.balanceSource === "sms" ? " · bank message" : ""}` : "Entered by you";
   return (
-    <section className={`panel rise d4 ${className}`} aria-label="Monthly overview">
-      <div className="panel-h"><h3>Monthly Overview</h3><button className="arrow-btn" aria-label="Open activity" onClick={() => go("activity")}><Icon name="arrowUR" /></button></div>
-      <div className="mo-head">
-        <b><Amt minor={Math.abs(net)} ccy={currency} hide={hide} sign={net < 0 ? "−" : undefined} /><small>{monthShort(cur.month)} net</small></b>
-        <div className="mo-legend"><span><i />Jump</span><span><i className="o" />Drop</span></div>
-      </div>
-      {expected > 0 && <p className="footnote faint" style={{ marginTop: 4 }}>+ <Amt minor={expected} ccy={currency} hide={hide} /> income still expected this month</p>}
-      <div className="mo-chart" role="img" aria-label="Spending in each third of each month">
-        {months.map((m) => (
-          <div className="mo-month" key={m.month}>
-            {m.thirds.map((v, k) => {
-              const h = v > 0 ? Math.max(1, Math.round((v / max) * ROWS)) : 0;
-              const mark = h ? (v >= prev ? "jump" : "drop") : "";
-              prev = v;
-              return (
-                <div className="mo-col" key={k}>
-                  {Array.from({ length: ROWS }, (_, j) => <i key={j} className={j < h - 1 ? (j > h * 0.66 ? "l3" : j > h * 0.33 ? "l2" : "") : j === h - 1 ? mark : "bg"} />)}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-      <div className="mo-x">{months.map((m) => <span key={m.month} className={m.month === cur.month ? "on" : ""}>{monthShort(m.month)}</span>)}</div>
+    <section className={`panel bal-panel rise d4 ${className}`} aria-label="Balances" data-tour="balances">
+      <div className="panel-h"><h3>Balances</h3><button className="arrow-btn" aria-label="Add an account" onClick={() => openAccount("new")}><Icon name="plus" /></button></div>
+      {rows.length === 0 ? <Empty icon="wallet" title="No balances yet"><p className="footnote muted">Cash, Suica and prepaid cards show here once they have a balance.</p></Empty> : <>
+        <div className="bal-total">
+          <small>Across {rows.length} account{rows.length === 1 ? "" : "s"}</small>
+          <b><Amt minor={total} ccy={base} hide={hide} /></b>
+        </div>
+        <div className="bal-split" role="img" aria-label="How your balance is split between accounts">
+          {rows.filter((r) => (r.v ?? 0) > 0).map((r) => <i key={r.a.id} title={r.a.name} style={{ flexGrow: r.v!, background: FINISH_COLOR[r.a.theme] ?? "var(--green-700)" }} />)}
+        </div>
+        <div className="bal-rows">
+          {rows.map(({ a, v }) => (
+            <button key={a.id} className="bal-row" onClick={() => openCard(a)}>
+              <span className="bal-mini"><WalletCardMini account={a} /></span>
+              <span className="bal-mid"><b className="truncate">{a.name}</b><small className="truncate">{when(a)}</small></span>
+              <span className="bal-amt"><b className="num"><Amt minor={a.balanceMinor!} ccy={a.currency} hide={hide} /></b><small>{v != null && total ? `${Math.round((Math.max(0, v) / total) * 100)}%` : a.currency}</small></span>
+            </button>
+          ))}
+        </div>
+      </>}
     </section>
   );
 }
@@ -348,7 +355,7 @@ function Cash() {
         ) : <div className="card"><Empty icon="card" title="No cards yet"><button className="btn primary small" onClick={() => openAccount("new")}>Add your first card</button></Empty></div>}
       </section>
 
-      <nav className="acts rise d1" aria-label="Quick actions">
+      <nav className="acts rise d1" aria-label="Quick actions" data-tour="summary">
         <button className="act" onClick={() => openTxn("new")}><span className="c"><Icon name="arrowUR" /></span>Add Expense</button>
         <button className="act" onClick={() => openTxn("new-income")}><span className="c"><Icon name="plus" /></span>Add Income</button>
         <button className="act" onClick={() => (front ? openCard(front) : openAccount("new"))}><span className="c"><Icon name="bank" /></span>Card Details</button>

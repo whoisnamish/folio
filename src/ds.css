@@ -760,9 +760,12 @@ button.gl-card:active { transform: scale(0.98); }
 .insight-line svg { width: 14px; height: 14px; margin-top: 2px; color: var(--green-700); flex: none; }
 
 /* logo: rays draw in one after another, hold, then fade and redraw */
-.logo-loader .ray { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ray 2.4s var(--ease-out) infinite; }
-@keyframes ray { 0% { stroke-dashoffset: 1; opacity: 1; } 35%, 80% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .logo-loader .ray { animation: none; stroke-dashoffset: 0; } }
+/* Loader: the whole mark is always there; a highlight travels round the rays (no half-drawn strokes). */
+.logo-loader .ray { animation: ray-glow 1.4s ease-in-out infinite; }
+@keyframes ray-glow { 0%, 100% { opacity: 0.45; } 30% { opacity: 1; } }
+.logo-loader { animation: loader-breathe 2.8s ease-in-out infinite; }
+@keyframes loader-breathe { 50% { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .logo-loader .ray, .logo-loader { animation: none; } }
 /* wordmark in Outfit (bundled) */
 .brand b { font: 600 21px/1 "Outfit", var(--font-display); letter-spacing: -0.02em; text-transform: none; }
 .brand svg { border-radius: 9px; box-shadow: 0 4px 10px -4px rgba(233, 122, 80, 0.55); }
@@ -1033,3 +1036,38 @@ html, body { overflow-x: clip; }
 .cflow { overflow-x: clip; margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter)); }
 .folder3, .ob-scene { overflow-x: clip; overflow-clip-margin: 12px; }
 @media (min-width: 900px) { .cflow { margin-left: 0; margin-right: 0; } }
+
+/* mini card faces (thumbnails, balance rows) */
+.bcard.mini.pay-card { padding: 0; border-radius: 7px; }
+.bc-chip.mini { left: 12%; top: 34%; width: 22%; }
+.bc-minimark { position: absolute; right: 9%; bottom: 10%; font: 800 11px/1 var(--font-display); opacity: 0.85; }
+.bcard.mini.art { border-radius: 7px; }
+
+/* Balances panel */
+.bal-panel { gap: 14px; }
+.bal-total small { display: block; font-size: 13px; color: var(--ink-3); }
+.bal-total b { display: block; font: 500 clamp(26px, 2.2vw, 32px)/1.15 var(--font-display); letter-spacing: -0.035em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.bal-split { display: flex; gap: 3px; height: 10px; border-radius: 6px; overflow: hidden; }
+.bal-split i { display: block; min-width: 4px; height: 100%; transform-origin: left; animation: grow-x 900ms var(--ease-out) 120ms both; }
+.bal-split i:first-child { border-radius: 6px 0 0 6px; } .bal-split i:last-child { border-radius: 0 6px 6px 0; }
+.bal-rows { display: flex; flex-direction: column; margin: 0 -10px; }
+.bal-row { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 14px; text-align: left; width: 100%; transition: background-color 160ms var(--ease-out), transform 140ms var(--ease-out); }
+.bal-row + .bal-row { box-shadow: 0 -1px 0 rgba(23, 34, 31, 0.05); }
+@media (hover: hover) and (pointer: fine) { .bal-row:hover { background: rgba(255, 255, 255, 0.6); box-shadow: none; } .bal-row:hover + .bal-row { box-shadow: none; } }
+.bal-row:active { transform: scale(0.99); }
+.bal-mini { width: 46px; flex: none; }
+.bal-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bal-mid b { font-size: 14.5px; font-weight: 550; } .bal-mid small { font-size: 12px; color: var(--ink-3); }
+.bal-amt { text-align: right; flex: none; display: flex; flex-direction: column; }
+.bal-amt b { font-size: 15px; font-weight: 600; } .bal-amt small { font-size: 12px; color: var(--ink-3); }
+@media (prefers-reduced-motion: reduce) { .bal-split i { animation: none; } }
+/* profile card: even padding, nothing wraps awkwardly */
+.profile-side { padding: 26px 24px 24px; gap: 16px; }
+.profile-side .tile-duo { grid-template-columns: 1fr; gap: 10px; }
+.profile-side .tile-duo .gl-card { min-height: 0; padding: 14px 16px; border-radius: 18px; }
+.profile-side .tile-duo .ti { width: 38px; height: 38px; border-radius: 12px; }
+.profile-side .tile-duo small { white-space: nowrap; }
+.profile-stats > div { padding: 14px 8px; }
+.profile-stats small { white-space: nowrap; }
+.settings-grid .group-label { margin: 0 4px 10px; }
+@media (max-width: 1099px) { .profile-side .tile-duo { grid-template-columns: 1fr 1fr; } }

@@ -139,7 +139,7 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
         </section>
 
         {acct && <button className="td-acct" onClick={() => setMode("edit")} aria-label={`Paid with ${acct.name}. Edit`}>
-          <span className="td-mini"><WalletCard account={acct} peek /></span>
+          <span className="td-mini"><WalletCard account={acct} mini /></span>
           <span className="grow" style={{ minWidth: 0 }}><b className="truncate" style={{ display: "block" }}>{acct.name}</b><small>{t.type === "transfer" ? txnCard(t) : acct.last4 ? `Card ending ${acct.last4}` : acct.currency}</small></span>
           <Icon name="chevron" className="chev" />
         </button>}

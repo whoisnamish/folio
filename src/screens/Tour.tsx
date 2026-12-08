@@ -17,13 +17,19 @@ import { reducedMotion } from "../ui/spring.ts";
 import { formatMoney } from "../format.ts";
 import { useLeave } from "../ui/kit.tsx";
 
-interface Step { id: string; tab: Tab; planView?: "budget" | "income"; title: string; body: string }
+interface Step { id: string; tab: Tab; planView?: "budget" | "income"; only?: "desktop" | "phone"; title: string; body: string }
 const ALL_STEPS: Step[] = [
-  { id: "cards", tab: "home", title: "Your cards", body: "Your cards live here. Their balances update by themselves whenever a bank message states one. Tap a card behind to bring it forward, or tap a card to edit it." },
-  { id: "transactions", tab: "home", title: "Every transaction, understood", body: "Paste or share your bank SMS and Folio reads the merchant, amount, card and category. Tap any transaction for its details, to change its category, or to delete it with Undo." },
-  { id: "budget", tab: "home", title: "Your month at a glance", body: "What you've spent this month, what's left of your budget, and the last seven days. Tap it to set a budget and see where your money goes." },
-  { id: "income", tab: "plan", planView: "income", title: "Income and scholarships", body: "Record scholarships, allowances and family transfers with the dates you expect them. Only money you mark as received is counted, never what's still expected." },
-  { id: "invest", tab: "invest", title: "Your investments", body: "Add the shares you own and Folio values them with market prices: daily moves, total returns, the biggest movers, news and upcoming earnings." },
+  { id: "cards", tab: "home", title: "Your cards, in one folder", body: "Your cards sit in the folder with your balance on the front. Tap a card behind to bring it forward; tap the front card to open its month, balance and transactions." },
+  { id: "summary", tab: "home", only: "desktop", title: "The month at a glance", body: "Total balance, money in, money out and your portfolio, each with its trend. Tap the eye to hide amounts, or the currency pill to see everything in rupees or dollars." },
+  { id: "summary", tab: "home", only: "phone", title: "Quick actions", body: "Add an expense or income in a couple of taps, open the card in front, or see your statements." },
+  { id: "money", tab: "home", only: "desktop", title: "Where your money moves", body: "Each month, money in rises above the line and spending hangs below it, coloured by category. Outlined bars are income you're still expecting, like your next scholarship payment." },
+  { id: "budget", tab: "home", only: "phone", title: "Your budget, day by day", body: "What's left this month, a sensible daily limit, and your next expected income. Tap it to open your budget." },
+  { id: "balances", tab: "home", only: "desktop", title: "Cash, Suica and prepaid cards", body: "The money sitting in each account, how your total splits between them, and when each was last updated." },
+  { id: "transactions", tab: "home", title: "Every transaction, understood", body: "Paste or share your bank SMS and Folio reads the merchant, amount, card and category. Tap any transaction for its details or to change its category; Folio remembers." },
+  { id: "cardstage", tab: "cards", title: "Each card in detail", body: "Swipe between your cards, see what each one spent and took in this month, and open a card for its full history." },
+  { id: "income", tab: "plan", planView: "income", title: "Income and scholarships", body: "Record scholarships, allowances and family transfers with the dates you expect them. Only money you mark as received is counted, never what's merely expected." },
+  { id: "invest", tab: "invest", title: "Your investments", body: "Connect Groww to see live prices for your Indian shares: portfolio value, gains and losses, and the day's top movers." },
+  { id: "profile", tab: "settings", title: "Profile and settings", body: "Connections like Groww, notifications, statements and privacy live here. You can replay this tour from Get help at any time." },
 ];
 const WELCOME_MS = 5000;
 /** The spotlight glides between targets on a spring (no overshoot to speak of), and keeps its velocity
@@ -42,7 +48,8 @@ export function Tour({ mode, start, onClose }: { mode: "first" | "replay"; start
   const first = user.name.split(" ")[0];
   // Only the parts this person said they care about in setup (everything, for accounts set up before it).
   const goals = user.profile?.goals ?? [], incomes = user.profile?.incomes ?? [], answered = !!user.profile?.setupDone;
-  const STEPS = ALL_STEPS.filter((x) =>
+  const isDesktop = typeof matchMedia !== "undefined" && matchMedia("(min-width: 900px)").matches;
+  const STEPS = ALL_STEPS.filter((x) => (!x.only || (x.only === "desktop") === isDesktop)).filter((x) =>
     x.id === "income" ? !answered || goals.includes("scholarship") || incomes.some((i) => i !== "none")
     : x.id === "invest" ? !answered || goals.includes("investing") : true);
   const [phase, setPhase] = useState<"welcome" | "tour" | "done">(start === 0 ? "welcome" : "tour");

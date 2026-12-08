@@ -51,7 +51,7 @@ export function Cards() {
       {list.length === 0 || !a ? (
         <div className="card"><Empty icon="card" title="No cards yet"><p className="subhead">Add a card, bank account or wallet to track its balance.</p><button className="btn primary small" onClick={() => openAccount("new")}>Add a card</button></Empty></div>
       ) : (<>
-        <section className="cflow rise" aria-roledescription="carousel" aria-label="Your cards" tabIndex={0}
+        <section className="cflow rise" data-tour="cardstage" aria-roledescription="carousel" aria-label="Your cards" tabIndex={0}
           onKeyDown={(e) => { if (e.key === "ArrowLeft") move(-1); if (e.key === "ArrowRight") move(1); }}
           onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY }; }}
           onPointerUp={(e) => { const d = drag.current; drag.current = null; if (!d) return; const dx = e.clientX - d.x; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(e.clientY - d.y)) move(dx < 0 ? 1 : -1); }}>
@@ -74,7 +74,7 @@ export function Cards() {
           <div className="cf-thumbs" role="tablist" aria-label="Choose a card">
             {list.map((c, k) => (
               <button key={c.id} role="tab" aria-selected={k === sel} aria-label={c.name} onClick={() => setI(k)} className={k === sel ? "on" : ""}>
-                <span className="th"><WalletCard account={c} peek /></span>
+                <span className="th"><WalletCard account={c} mini /></span>
               </button>
             ))}
           </div>
