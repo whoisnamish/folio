@@ -1071,3 +1071,4 @@ html, body { overflow-x: clip; }
 .profile-stats small { white-space: nowrap; }
 .settings-grid .group-label { margin: 0 4px 10px; }
 @media (max-width: 1099px) { .profile-side .tile-duo { grid-template-columns: 1fr 1fr; } }
+.input.masked { -webkit-text-security: disc; font-family: ui-monospace, monospace; letter-spacing: 0.04em; }
