@@ -494,5 +494,8 @@ core.get("/home", h(async (req, res) => {
     user: publicUser(u), accounts, summary, week, insights, flow, balance,
     sinceLastVisit: { since: u.last_reviewed_at, count: fresh.length, totals: [...totals.values()], transactions: fresh, changes },
     recent: await queryTransactions(u, {}, 8), needsReview: review, incomeTotals: income.totals,
+    // Each income source (scholarships first) with what has come in and the next payment still owed.
+    income: income.sources.map((s: any) => ({ id: s.id, kind: s.kind, name: s.name, currency: s.currency, receivedMinor: s.receivedMinor, outstandingMinor: s.outstandingMinor, next: s.next }))
+      .sort((a: any, b: any) => Number(b.kind === "scholarship") - Number(a.kind === "scholarship")),
   });
 }));

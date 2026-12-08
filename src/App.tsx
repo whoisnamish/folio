@@ -19,6 +19,7 @@ import { Assistant } from "./screens/Assistant.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Cards } from "./screens/Cards.tsx";
 import { AccountSheet, ImportSheet, TxnSheet } from "./screens/sheets.tsx";
+import { CardSheet } from "./screens/CardSheet.tsx";
 import { MotionConfig, motion } from "motion/react";
 
 const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "ask", "settings"];
@@ -37,9 +38,9 @@ const MAIN: { id: string; label: string; icon: string; tab: Tab; type?: string }
 const PILLS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Overview", icon: "home" }, { id: "activity", label: "Activity", icon: "doc" }, { id: "cards", label: "Wallets", icon: "card" }, { id: "settings", label: "Settings", icon: "gear" },
 ];
-/** Phone tab bar: three main tabs and More. */
+/** Phone tab bar: three main tabs, Profile, and More. */
 const TABS: { id: Tab | "more"; label: string; icon: string }[] = [
-  { id: "home", label: "Cash", icon: "home" }, { id: "invest", label: "Invest", icon: "trend" }, { id: "cards", label: "Cards", icon: "card" }, { id: "more", label: "More", icon: "grid" },
+  { id: "home", label: "Cash", icon: "home" }, { id: "invest", label: "Invest", icon: "trend" }, { id: "cards", label: "Cards", icon: "card" }, { id: "settings", label: "Profile", icon: "user" }, { id: "more", label: "More", icon: "grid" },
 ];
 
 export function App() {
@@ -49,7 +50,8 @@ export function App() {
   const [version, setVersion] = useState(0);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [txn, setTxn] = useState<Txn | "new" | "new-income" | null>(null);
+  const [txn, setTxn] = useState<Txn | "new" | "new-income" | "new-transfer" | null>(null);
+  const [card, setCard] = useState<Account | null>(null);
   const [importing, setImporting] = useState<{ text?: string } | null>(null);
   const [account, setAccount] = useState<Account | "new" | null>(null);
   const [tour, setTour] = useState<{ mode: "first" | "replay"; start: number } | null>(null);
@@ -114,7 +116,7 @@ export function App() {
   const ctx = useMemo(() => ({
     user: user!, setUser, version, refresh, accounts, categories, go, tab,
     startTour: () => setSetup("replay"),
-    openTxn: setTxn, openImport: (text?: string) => setImporting({ text }), openAccount: setAccount,
+    openTxn: setTxn, openImport: (text?: string) => setImporting({ text }), openAccount: setAccount, openCard: setCard,
   }), [user, version, refresh, accounts, categories, go, tab]);
 
   if (user === undefined) return <><Sky />{veil}</>;
@@ -195,7 +197,7 @@ export function App() {
 
         <nav className="tabbar" aria-label="Main">
           {TABS.map((t) => {
-            const on = t.id === "more" ? more || !["home", "invest", "cards"].includes(tab) : tab === t.id && !more;
+            const on = t.id === "more" ? more || !["home", "invest", "cards", "settings"].includes(tab) : tab === t.id && !more;
             return (
               <button key={t.id} className="tab" aria-current={on ? "page" : undefined} onClick={() => (t.id === "more" ? setMore(true) : go(t.id))}>
                 {on && <motion.span layoutId="tab-pill" className="tab-pill" aria-hidden="true" />}
@@ -206,6 +208,7 @@ export function App() {
         </nav>
       </div>
       {more && <MoreSheet onClose={() => setMore(false)} onGo={(t, type) => { setMore(false); if (type !== undefined) handOff("type", type); go(t); }} onAdd={() => { setMore(false); setTxn("new"); }} onImport={() => { setMore(false); setImporting({}); }} />}
+      {card && <CardSheet account={accounts.find((a) => a.id === card.id) ?? card} onClose={() => setCard(null)} />}
       {txn && <TxnSheet txn={txn} onClose={() => setTxn(null)} />}
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
@@ -251,7 +254,6 @@ function MoreSheet({ onClose, onGo, onAdd, onImport }: { onClose: () => void; on
     { label: "Assistant", icon: "spark", run: () => onGo("ask") },
     { label: "Transfers", icon: "swap", run: () => onGo("activity", "transfer") },
     { label: "Statements", icon: "doc", run: () => onGo("activity", "") },
-    { label: "Profile", icon: "user", run: () => onGo("settings") },
     { label: "Add expense", icon: "plus", run: onAdd },
     { label: "Import", icon: "tray", run: onImport },
     { label: "Wallets", icon: "card", run: () => onGo("cards") },

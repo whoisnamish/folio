@@ -38,6 +38,9 @@ export function Donut({ segments, active, onActive, center }: { segments: Segmen
   return (
     <div className="chart" style={{ maxWidth: 240, margin: "0 auto" }}>
       <svg viewBox="0 0 200 200" role="img" aria-label="Spending by category">
+        {/* The ring sweeps in clockwise on first show (a mask whose stroke draws round). */}
+        <defs><mask id="donut-sweep"><circle cx="100" cy="100" r="67" fill="none" stroke="#fff" strokeWidth="30" className="donut-sweep" transform="rotate(-90 100 100)" pathLength={1} /></mask></defs>
+        <g mask="url(#donut-sweep)">
         {arcs.map(({ s, d }) => (
           <path key={s.id} d={d} fill={s.color} stroke="var(--surface)" strokeWidth="2" strokeLinejoin="round"
             opacity={active == null || active === s.id ? 1 : 0.3} style={{ transition: "opacity .2s", cursor: "pointer" }}
@@ -45,6 +48,7 @@ export function Donut({ segments, active, onActive, center }: { segments: Segmen
             <title>{s.label}</title>
           </path>
         ))}
+        </g>
       </svg>
       <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", textAlign: "center", pointerEvents: "none", padding: "0 56px" }}>{center(cur)}</div>
     </div>

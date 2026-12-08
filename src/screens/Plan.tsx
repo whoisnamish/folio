@@ -6,7 +6,7 @@ import { fmtDate, fmtMonth, fmtMonthShort, formatMoney, slotColor, todayIso } fr
 import { BarChart, Donut, LineChart, type Segment } from "../ui/Charts.tsx";
 import { Icon, ICON_CHOICES } from "../ui/Icon.tsx";
 import { Empty, Field, MonthNav, Notice, Provenance, Ring, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
-import { Reveal } from "../ui/Reveal.tsx";
+import { MerchantMark } from "../ui/MerchantMark.tsx";
 import { CountUp } from "../ui/motion.tsx";
 
 export function Plan() {
@@ -109,8 +109,8 @@ function Budget() {
         <div className="stack" style={{ gap: 16 }}>
           <section className="card stack">
             <div className="headline">Spending through the month</div>
-            <LineChart points={s.daily.map((d: any) => ({ label: fmtDate(d.date, { day: "numeric", month: "short" }), value: d.cumulative }))} cutoff={cutoff}
-              format={m} reference={s.budget != null ? { value: s.budget, label: `Budget ${m(s.budget)}` } : undefined} color="var(--s1)" />
+            <div className="chart-draw"><LineChart points={s.daily.map((d: any) => ({ label: fmtDate(d.date, { day: "numeric", month: "short" }), value: d.cumulative }))} cutoff={cutoff}
+              format={m} reference={s.budget != null ? { value: s.budget, label: `Budget ${m(s.budget)}` } : undefined} color="var(--s1)" /></div>
           </section>
           <section className="card stack">
             <div className="headline">Month by month</div>
@@ -121,15 +121,27 @@ function Budget() {
       </div>
 
       {s.merchants.length > 0 && (
-        <section>
-          <div className="section-label">Top merchants</div>
-          <div className="list">
-            {s.merchants.map((x: any) => (
-              <div className="cell" key={x.name}>
-                <span className="grow"><span className="headline">{x.name}</span><span className="footnote muted" style={{ display: "block" }}>{x.count} transaction{x.count === 1 ? "" : "s"}</span></span>
-                <span className="tx-amount">{m(x.total)}</span>
-              </div>
-            ))}
+        <section className="rise">
+          <div className="sec-head"><h2>Top merchants</h2><span className="footnote faint">{fmtMonth(month)}</span></div>
+          <div className="merchants">
+            {s.merchants.map((x: any, i: number) => {
+              const cat = categories.find((k) => k.id === x.categoryId);
+              const share = s.spent ? Math.round((x.total / s.spent) * 100) : 0;
+              return (
+                <div className="merchant" key={x.key ?? x.name} style={{ animationDelay: `${i * 50}ms` }}>
+                  <MerchantMark name={x.name} />
+                  <div className="mi">
+                    <b className="truncate">{x.name}</b>
+                    <small className="truncate">{cat ? cat.name : "Uncategorised"}{x.last ? ` · last ${fmtDate(x.last, { day: "numeric", month: "short" })}` : ""}</small>
+                    <span className="mbar" aria-hidden="true"><i style={{ width: `${Math.max(2, share)}%`, background: cat ? slotColor(cat.slot) : "var(--s0)" }} /></span>
+                  </div>
+                  <div className="mv">
+                    <b className="num">{m(x.total)}</b>
+                    <small>{share}% · {x.count} visit{x.count === 1 ? "" : "s"}{x.count > 1 ? ` · avg ${m(Math.round(x.total / x.count))}` : ""}</small>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}

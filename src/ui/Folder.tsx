@@ -1,0 +1,40 @@
+import type { ReactNode } from "react";
+import type { Account } from "../api.ts";
+import { WalletCard } from "./WalletCard.tsx";
+
+/**
+ * The glass folder (reference: a dark folder with papers tucked in behind a frosted front flap).
+ * Cards stand in the folder like papers; the front card is the chosen one. Tapping a card behind
+ * brings it forward; tapping the front card opens it. The flap's frosted glass blurs whatever is behind.
+ */
+export function Folder({ cards, frontId, onPick, onOpen, masked, children, className = "" }: {
+  cards: Account[]; frontId: number | null; onPick: (id: number) => void; onOpen: (a: Account) => void; masked: boolean; children: ReactNode; className?: string;
+}) {
+  const front = cards.find((a) => a.id === frontId) ?? cards[0];
+  // Up to three papers: the two behind fan out slightly, the front one sits lowest.
+  const back = cards.filter((a) => a.id !== front?.id).slice(0, 2);
+  const stack = front ? [...back, front] : [];
+  return (
+    <div className={`folder3 ${className}`}>
+      <div className="f-back" aria-hidden="true" />
+      <div className="f-papers">
+        {stack.map((a, i) => {
+          const isFront = a.id === front?.id;
+          const slot = isFront ? "front" : i === 0 ? "p1" : "p2";
+          return (
+            <div key={a.id} className={`f-paper ${slot}`}>
+              <WalletCard account={a} peek masked={masked} onClick={() => (isFront ? onOpen(a) : onPick(a.id))} />
+            </div>
+          );
+        })}
+      </div>
+      <div className="f-flap">
+        <svg className="f-rim" viewBox="0 0 100 64" preserveAspectRatio="none" aria-hidden="true"><path d={FLAP} /></svg>
+        <div className="f-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Front flap outline: a raised tab across the left half, stepping down to the right. */
+export const FLAP = "M0 7Q0 0 7 0H44Q48.5 0 51.5 3.5L56.5 9.5Q59.5 13 64 13H93Q100 13 100 20V57Q100 64 93 64H7Q0 64 0 57Z";

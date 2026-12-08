@@ -34,7 +34,7 @@ export async function spending(user: User, from: string, to: string) {
   let total = 0, estimated = 0, count = 0;
   const byCategory = new Map<number | null, number>();
   const byDay = new Map<string, number>();
-  const byMerchant = new Map<string, { name: string; total: number; count: number }>();
+  const byMerchant = new Map<string, { name: string; key: string; total: number; count: number; last: string; categoryId: number | null }>();
   const unconverted = new Map<string, { minor: number; count: number }>();
   for (const r of rows) {
     const sign = r.type === "refund" ? -1 : 1;
@@ -50,8 +50,9 @@ export async function spending(user: User, from: string, to: string) {
     total += v; count++;
     byCategory.set(r.category_id, (byCategory.get(r.category_id) ?? 0) + v);
     byDay.set(r.date, (byDay.get(r.date) ?? 0) + v);
-    const m = byMerchant.get(r.merchant_key) ?? { name: r.merchant, total: 0, count: 0 };
+    const m = byMerchant.get(r.merchant_key) ?? { name: r.merchant, key: r.merchant_key, total: 0, count: 0, last: r.date, categoryId: r.category_id };
     m.total += v; if (r.type === "expense") m.count++;
+    if (r.date >= m.last) { m.last = r.date; m.categoryId = r.category_id ?? m.categoryId; }
     byMerchant.set(r.merchant_key, m);
   }
   return {

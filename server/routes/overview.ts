@@ -68,11 +68,17 @@ overview.get("/overview", h(async (req, res) => {
     m.in += v; point(p.received_date, "in", v); if (p.received_date >= week.from) week.in += v;
   }
 
+  // Income still owed (scholarship instalments, allowances) by its expected date, for "expected" markers.
+  const owed = await all<any>(
+    `SELECT p.expected_date, p.expected_minor - p.received_minor AS left_minor, s.currency, s.name, s.kind FROM income_payments p JOIN income_sources s ON s.id = p.source_id
+      WHERE p.user_id = ? AND p.expected_date >= ? AND p.expected_minor > p.received_minor ORDER BY p.expected_date`, u.id, from);
+  const expected: { date: string; v: number; name: string; kind: string }[] = [];
+  for (const o of owed) { const v = toBase(Number(o.left_minor), o.currency); if (v != null && data.has(o.expected_date.slice(0, 7))) expected.push({ date: o.expected_date, v, name: o.name, kind: o.kind }); }
   const cats = await all<any>("SELECT id, name, icon, slot FROM categories WHERE user_id = ?", u.id);
   res.json({
     currency: u.base_currency, months: [...data.values()], week: { in: week.in, out: week.out, net: week.in - week.out },
     categories: cats.map((c) => ({ id: String(c.id), name: c.name, icon: c.icon, slot: c.slot })),
     points: [...points].filter(([, v]) => v > 0).map(([k, v]) => { const [date, row] = k.split("|"); return { date, row, v }; }),
-    unconverted, rateDate: live.date,
+    expected, unconverted, rateDate: live.date,
   });
 }));

@@ -57,8 +57,11 @@ async function accessToken(c: GrowwCreds): Promise<string> {
     });
   } catch { throw new MarketError("Could not reach Groww.", "network"); }
   const data: any = await res.json().catch(() => null);
-  if (!res.ok || !data?.token)
-    throw new MarketError("Groww didn't issue a token. Approve today's API access on the Groww Cloud API keys page, then refresh.", "auth");
+  if (!res.ok || !data?.token) {
+    // Groww's own reason (never the key): e.g. an unapproved key, a wrong secret, or an expired key.
+    const why = String(data?.error?.message ?? data?.message ?? "").replace(/[A-Za-z0-9_-]{24,}/g, "…").slice(0, 160);
+    throw new MarketError(`Groww didn't issue a token (HTTP ${res.status}${why ? `: ${why}` : ""}). Check the key and secret, and approve today's access on the Groww Cloud API keys page.`, "auth");
+  }
   const exp = Date.parse(data.expiry ?? "");
   tokens.set(c.id, { token: data.token, until: isFinite(exp) ? Math.min(exp, nextExpiry()) : nextExpiry() });
   return data.token;
@@ -73,7 +76,7 @@ async function call(c: GrowwCreds, path: string, params: Record<string, string>)
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "X-API-VERSION": "1.0" },
     });
   } catch { throw new MarketError("Could not reach Groww.", "network"); }
-  if (res.status === 401 || res.status === 403) { tokens.delete(c.id); throw new MarketError("Groww refused the token. Approve today's API access, then refresh.", "auth"); }
+  if (res.status === 401 || res.status === 403) { tokens.delete(c.id); throw new MarketError(`Groww refused the request (HTTP ${res.status}). The access token may have expired (they expire daily at 06:00 IST) or today's access isn't approved.`, "auth"); }
   if (res.status === 429) throw new MarketError("Groww's rate limit was reached. Showing the last saved prices.", "rate_limit");
   const data: any = await res.json().catch(() => null);
   if (!res.ok || data?.status !== "SUCCESS") {

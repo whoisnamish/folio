@@ -77,10 +77,10 @@ function stats(name, r) {
   // Data for the app screens
   const text = fs.readFileSync(path.join(__dirname, "../tests/fixtures-sample-messages.txt"), "utf8");
   await p.evaluate((text) => fetch("/api/sms/import", { method: "POST", headers: { "content-type": "application/json", "X-Folio": "1" }, body: JSON.stringify({ text }) }), text);
-  await measure("launch: loader → home (cold)", async () => { await p.reload(); await p.waitForSelector(".pocket", { timeout: 15000 }); }, 1500);
+  await measure("launch: loader → home (cold)", async () => { await p.reload(); await p.waitForSelector(".f-flap", { timeout: 15000 }); }, 1500);
 
   const tab = (name) => p.locator(".tabbar .tab", { hasText: name }).tap();
-  for (const [from, to] of [["Cash", "Invest"], ["Invest", "Cards"], ["Cards", "Cash"]])
+  for (const [from, to] of [["Cash", "Invest"], ["Invest", "Cards"], ["Cards", "Profile"], ["Profile", "Cash"]])
     await measure(`page: ${from} → ${to}`, () => tab(to), 1100);
   await measure("more: open menu", async () => { await tab("More"); await p.waitForSelector(".more-grid"); }, 900);
   await measure("more: → Activity", async () => { await p.locator(".more-grid button", { hasText: "Activity" }).tap(); }, 1100);
@@ -89,13 +89,16 @@ function stats(name, r) {
   await measure("scroll: home fling", async () => { await p.mouse.wheel(0, 900); await p.waitForTimeout(500); await p.mouse.wheel(0, -900); }, 900);
   await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(400);
   await measure("balance: switch currency", async () => { await p.locator(".ccy-pill select").selectOption("INR"); await p.waitForTimeout(500); await p.locator(".ccy-pill select").selectOption("JPY"); }, 1200);
-  await measure("balance: hide and show", async () => { await p.locator(".pocket .k button").tap(); await p.waitForTimeout(300); await p.locator(".pocket .k button").tap(); }, 900);
-  await measure("wallet: swap cards", async () => { await p.locator(".wallet-cards > div").first().locator("button").tap({ position: { x: 150, y: 16 }, force: true }); }, 900);
-  await measure("wallet: card → Cards screen", async () => { await p.locator(".wallet-cards > div").last().locator("button").tap({ position: { x: 150, y: 30 }, force: true }); }, 1200);
-  await measure("cards: swipe the rail", async () => { await p.locator(".cards-rail").evaluate((el) => el.scrollBy({ left: el.clientWidth * 0.8, behavior: "smooth" })); }, 1000);
+  await measure("balance: hide and show", async () => { await p.locator(".f-body .k button").tap(); await p.waitForTimeout(300); await p.locator(".f-body .k button").tap(); }, 900);
+  await measure("folder: bring a card forward", async () => { await p.locator(".f-paper.p1 button").tap({ position: { x: 120, y: 14 }, force: true }); }, 900);
+  await measure("folder: open card sheet", async () => { await p.locator(".f-paper.front button").tap({ position: { x: 150, y: 20 }, force: true }); await p.waitForSelector(".cs-top"); }, 1200);
+  await measure("card sheet: close", async () => { await p.locator(".cs-top .circle").first().tap(); }, 900);
+  await tab("Cards"); await p.waitForTimeout(1000);
+  await measure("cards: cover-flow next", async () => { await p.locator(".cf-thumbs button").nth(1).tap(); }, 900);
   await tab("Cash"); await p.waitForTimeout(900);
   await measure("sheet: open transaction", async () => { await p.locator(".tx").first().tap(); await p.waitForSelector(".sheet"); }, 900);
-  await measure("sheet: close", async () => { await p.getByRole("button", { name: "Done" }).tap(); }, 900);
+  await measure("sheet: close", async () => { await p.locator(".cs-top .circle").first().tap(); }, 900);
+  await tab("Cash"); await p.waitForTimeout(800);
   await measure("sheet: open import", async () => { await tab("More"); await p.waitForSelector(".more-grid"); await p.locator(".more-grid button", { hasText: "Import" }).tap(); await p.waitForSelector(".sheet-body textarea"); }, 900);
   await measure("sheet: swipe down to close", async () => {
     const h = await p.locator(".sheet-grab, .sheet-head").first().boundingBox();

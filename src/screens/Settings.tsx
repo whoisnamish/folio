@@ -47,19 +47,27 @@ export function Settings() {
     <div className="screen stack" style={{ gap: 18 }}>
       <header className="top-bar"><h1 className="page-title">Profile</h1><button className="circle-btn glass" aria-label="Sign out" onClick={signOut}><Icon name="out" /></button></header>
 
-      <section className="profile-head rise">
+      <div className="profile-layout">
+      <aside className="profile-side panel rise">
+      <section className="profile-head">
         <button className="avatar xl" onClick={() => setSheet("profile")} aria-label="Edit profile">{user.name[0]?.toUpperCase()}</button>
         <h1>{user.name}</h1>
         <span className="handle">{handle} · budgets in {user.baseCurrency}</span>
         <button className="btn gray small" style={{ marginTop: 6, borderRadius: 980 }} onClick={() => setSheet("profile")}>Edit profile</button>
       </section>
 
-      <div className="tile-duo rise">
+      <div className="profile-stats">
+        <div><b>{accounts.length}</b><small>Accounts</small></div>
+        <div><b>{categories.length}</b><small>Categories</small></div>
+        <div><b>{user.baseCurrency}</b><small>Budget currency</small></div>
+      </div>
+      <div className="tile-duo">
         <button className="gl-card" onClick={invite}><span className="ti"><Icon name="gift" /></span><span><b>Invite</b><small>Share Folio</small></span></button>
         <button className="gl-card" onClick={startTour}><span className="ti"><Icon name="question" /></span><span><b>Get help</b><small>Replay the guide</small></span></button>
       </div>
 
-      <div className="grid-2">
+      </aside>
+      <div className="settings-grid">
         <section className="rise">
           <div className="group-label">Account</div>
           <div className="list rows2">
@@ -85,6 +93,7 @@ export function Settings() {
           <div className="list rows2">
             <Row icon="pie" title="Categories and budgets" value={`${categories.length}`} onClick={() => setSheet("categories")} />
             <Row icon="repeat" title="Learned merchants" value={`${rules.data?.rules.length ?? 0}`} onClick={() => setSheet("categories")} />
+            <Row icon="question" title="Replay the guide" sub="A quick tour of Folio" onClick={startTour} />
             <Row icon="refresh" title="Show setup next time" value={user.onboarded ? "Off" : "On"} onClick={async () => {
               try { const r = await api("/me", { method: "PATCH", body: { onboarded: !user.onboarded } }); setUser(r.user); toast(r.user.onboarded ? "Setup won't show next time" : "Setup will show next time you open Folio"); } catch (e: any) { toast(e.message); }
             }} />
@@ -100,6 +109,7 @@ export function Settings() {
             <Row icon="trash" title="Delete account and all data" danger onClick={deleteAccount} />
           </div>
         </section>
+      </div>
       </div>
 
       {sheet === "notify" && <SimpleSheet title="Inbox" onClose={() => setSheet(null)}><Notifications /></SimpleSheet>}
@@ -305,6 +315,8 @@ function GrowwSheet({ onClose }: { onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { user, setUser, refresh } = useApp();
   const [key, setKey] = useState(""), [secret, setSecret] = useState(""), [error, setError] = useState("");
+  const [testing, setTesting] = useState(false), [result, setResult] = useState<{ ok: boolean; holdings?: number; error?: string } | null>(null);
+  async function test() { setTesting(true); setResult(null); try { setResult(await api("/portfolio/test", { method: "POST" })); } catch (e: any) { setResult({ ok: false, error: e.message }); } finally { setTesting(false); } }
   async function save(clear = false) {
     try {
       const r = await api("/me/keys", { method: "PUT", body: clear ? { growwKey: null, growwSecret: null } : { growwKey: key.trim(), growwSecret: secret.trim() || null } });
@@ -314,13 +326,17 @@ function GrowwSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet closeRef={sheet.ref} title="Groww" onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} disabled={!key.trim()} onClick={() => save()}>Save</button>}>
       {user.marketSource === "owner"
-        ? <p className="subhead">This account uses the owner's Groww key from the server. Nothing to set here.</p>
+        ? <><p className="subhead">This account uses the owner's Groww key from the server environment.</p>
+            <button className="btn gray block" disabled={testing} onClick={test}>{testing ? "Checking with Groww…" : "Test connection"}</button>
+            {result && <div className={`notice ${result.ok ? "" : "over"}`} role="status"><Icon name={result.ok ? "check" : "warn"} /><span>{result.ok ? `Connected. Groww returned ${result.holdings} holding${result.holdings === 1 ? "" : "s"}.` : result.error}</span></div>}</>
         : <>
           <p className="subhead muted">Folio reads live NSE prices and your demat holdings with your own Groww Trade API key. Create one on Groww → Profile → Trading APIs. A key and secret need that day's approval on Groww; or paste a daily access token alone.</p>
           <Field label="API key or access token"><input className="input" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={user.hasMarketKey ? "A key is saved (hidden)" : "Paste your key"} /></Field>
           <Field label="API secret"><input className="input" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Leave empty for an access token" /></Field>
           <p className="caption faint">Encrypted on the server, never shown again or sent to your browser, and used only for your account.</p>
           {error && <p className="error" role="alert">{error}</p>}
+          {user.hasMarketKey && <button className="btn gray block" disabled={testing} onClick={test}>{testing ? "Checking with Groww…" : "Test connection"}</button>}
+          {result && <div className={`notice ${result.ok ? "" : "over"}`} role="status"><Icon name={result.ok ? "check" : "warn"} /><span>{result.ok ? `Connected. Groww returned ${result.holdings} holding${result.holdings === 1 ? "" : "s"}.` : result.error}</span></div>}
           {user.hasMarketKey && <button className="btn danger block" onClick={() => save(true)}>Disconnect Groww</button>}
         </>}
     </Sheet>
