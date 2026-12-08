@@ -5,24 +5,19 @@ import { CURRENCIES } from "../../shared/money.ts";
 import { fmtDate, formatMoney, slotColor } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
-import { Field, Segmented, setBackground, setTheme, Sheet, toast, useBackground, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
+import { Field, Sheet, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { CategorySheet } from "./Plan.tsx";
 import { Reveal } from "../ui/Reveal.tsx";
-import { ACCENTS } from "../../shared/accents.ts";
-import { applyAccent } from "../ui/accent.ts";
 import { takeHandoff } from "../ui/prefs.ts";
 import { disablePush, enablePush, isIOS, pushState, type PushState } from "../ui/push.ts";
 
 export function Settings() {
   const { user, setUser, accounts, categories, version, refresh, openAccount, openImport, startTour } = useApp();
-  const [theme, setTheme_] = useState(localStorage.getItem("folio-theme") ?? "system");
   const [cat, setCat] = useState<Category | "new" | null>(null);
-  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "ai" | "fx" | "categories" | "look" | "notify" | "privacy" | "accounts" | null>(() => (takeHandoff("settings") === "groww" ? "market" : null));
+  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "ai" | "fx" | "categories" | "notify" | "privacy" | "accounts" | null>(() => (takeHandoff("settings") === "groww" ? "market" : null));
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 
-  const ambient = useBackground();
-  function applyTheme(t: string) { setTheme_(t); setTheme(t as any); }
   async function signOut() { await api("/auth/logout", { method: "POST" }); setUser(null); }
   async function exportData() {
     const data = await api("/export");
@@ -50,7 +45,7 @@ export function Settings() {
 
   return (
     <div className="screen stack" style={{ gap: 18 }}>
-      <header className="top-bar phone-only"><h1 className="page-title">Profile</h1><button className="circle-btn glass" aria-label="Sign out" onClick={signOut}><Icon name="out" /></button></header>
+      <header className="top-bar"><h1 className="page-title">Profile</h1><button className="circle-btn glass" aria-label="Sign out" onClick={signOut}><Icon name="out" /></button></header>
 
       <section className="profile-head rise">
         <button className="avatar xl" onClick={() => setSheet("profile")} aria-label="Edit profile">{user.name[0]?.toUpperCase()}</button>
@@ -90,7 +85,6 @@ export function Settings() {
           <div className="list rows2">
             <Row icon="pie" title="Categories and budgets" value={`${categories.length}`} onClick={() => setSheet("categories")} />
             <Row icon="repeat" title="Learned merchants" value={`${rules.data?.rules.length ?? 0}`} onClick={() => setSheet("categories")} />
-            <Row icon="sun" title="Appearance" sub="Theme, colour and background" onClick={() => setSheet("look")} />
             <Row icon="refresh" title="Show setup next time" value={user.onboarded ? "Off" : "On"} onClick={async () => {
               try { const r = await api("/me", { method: "PATCH", body: { onboarded: !user.onboarded } }); setUser(r.user); toast(r.user.onboarded ? "Setup won't show next time" : "Setup will show next time you open Folio"); } catch (e: any) { toast(e.message); }
             }} />
@@ -108,18 +102,6 @@ export function Settings() {
         </section>
       </div>
 
-      {sheet === "look" && <SimpleSheet title="Appearance" onClose={() => setSheet(null)}>
-        <Segmented label="Theme" value={theme} onChange={applyTheme} options={[{ value: "system", label: "Automatic" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
-        <span className="footnote muted">Colour · also your app icon</span>
-        <div className="accent-row" role="radiogroup" aria-label="Accent colour">
-          {ACCENTS.map((a) => (
-            <button key={a.key} role="radio" aria-checked={user.accent === a.key} aria-label={a.name} title={a.name} className="accent-dot"
-              style={{ background: `linear-gradient(135deg, ${a.stops[0]}, ${a.stops[1]} 55%, ${a.stops[2]})` }}
-              onClick={async () => { applyAccent(a.key); try { const r = await api("/me", { method: "PATCH", body: { accent: a.key } }); setUser(r.user); } catch (e: any) { toast(e.message); } }} />
-          ))}
-        </div>
-        <Segmented label="Background motion" value={ambient ? "on" : "off"} onChange={(v) => setBackground(v === "on")} options={[{ value: "on", label: "Moving" }, { value: "off", label: "Still" }]} />
-      </SimpleSheet>}
       {sheet === "notify" && <SimpleSheet title="Inbox" onClose={() => setSheet(null)}><Notifications /></SimpleSheet>}
       {sheet === "privacy" && <SimpleSheet title="Privacy" onClose={() => setSheet(null)}>
         <p className="subhead">Passwords are hashed with scrypt, API keys are encrypted at rest, and every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV.</p>

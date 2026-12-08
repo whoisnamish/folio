@@ -4,20 +4,20 @@ import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { dayLabel, formatMoney } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Empty, Field, Skeleton, useLoad } from "../ui/kit.tsx";
-import { TxnRow } from "../ui/TxnRow.tsx";
-import { Reveal } from "../ui/Reveal.tsx";
+import { Empty, Field, Skeleton, toast, useLoad } from "../ui/kit.tsx";
+import { TxRow } from "../ui/parts.tsx";
+import { fromMinor } from "../../shared/money.ts";
 
 const TYPES = [["", "All"], ["expense", "Expenses"], ["income", "Money in"], ["refund", "Refunds"], ["transfer", "Transfers"], ["review", "To review"]];
 
 export function Activity() {
-  const { version, accounts, categories, openTxn, openImport } = useApp();
+  const { version, accounts, categories, openTxn, openImport, user, setUser, refresh } = useApp();
   // The sidebar search and the Cards screen hand a query or an account filter over when they open Activity.
   const [q, setQ] = useState(() => takeHandoff("q") ?? "");
-  const [type, setType] = useState("");
+  const [type, setType] = useState(() => takeHandoff("type") ?? "");
   const [f, setF] = useState(() => ({ category: "", account: takeHandoff("account") ?? "", from: "", to: "" }));
   useEffect(() => {
-    const on = () => { const nq = takeHandoff("q"), na = takeHandoff("account"); if (nq != null) setQ(nq); if (na != null) setF((x) => ({ ...x, account: na })); };
+    const on = () => { const nq = takeHandoff("q"), na = takeHandoff("account"), nt = takeHandoff("type"); if (nq != null) setQ(nq); if (na != null) setF((x) => ({ ...x, account: na })); if (nt != null) setType(nt); };
     window.addEventListener("folio:handoff", on); return () => window.removeEventListener("folio:handoff", on);
   }, []);
   const [showFilters, setShowFilters] = useState(false);
@@ -31,6 +31,8 @@ export function Activity() {
   }, [q, type, f]);
   const { data, error } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${query}`), [query, version]);
 
+  const newCount = (data?.transactions ?? []).filter((t) => t.isNew).length;
+  void user;
   const days = useMemo(() => {
     const map = new Map<string, Txn[]>();
     for (const t of data?.transactions ?? []) map.set(t.date, [...(map.get(t.date) ?? []), t]);
@@ -42,15 +44,34 @@ export function Activity() {
     return [...by].filter(([, v]) => v !== 0).map(([c, v]) => formatMoney(v, c)).join(" + ");
   };
 
+  /** The filtered list as a CSV statement (what "Statements" means in Folio: your own record, exported). */
+  function exportCsv() {
+    const rows = data?.transactions ?? [];
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [["Date", "Time", "Type", "Merchant", "Category", "Account", "Amount", "Currency", "Note"].join(",")]
+      .concat(rows.map((t) => [t.date, t.time ?? "", t.type, t.merchant, t.categoryName ?? "", t.accountName ?? "", String(fromMinor(t.amountMinor, t.currency)), t.currency, t.note ?? ""].map(esc).join(",")));
+    const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+    Object.assign(document.createElement("a"), { href: url, download: `folio-statement-${new Date().toISOString().slice(0, 10)}.csv` }).click();
+    URL.revokeObjectURL(url);
+  }
+  const title = type === "transfer" ? "Transfers" : type === "income" ? "Money in" : "Activity";
+
   return (
-    <div className="screen" style={{ gap: 14 }}>
-      <header className="screen-head">
-        <Reveal as="h1" className="large-title" text="Activity" once="title-activity" />
-        <div className="actions">
-          <button className="icon-btn" aria-label="Import bank messages" onClick={() => openImport()}><Icon name="tray" /></button>
-          <button className="icon-btn" aria-label="Add transaction" onClick={() => openTxn("new")}><Icon name="plus" /></button>
+    <div className="screen" style={{ gap: 16 }}>
+      <header className="top-bar">
+        <h1 className="page-title">{title}</h1>
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn gray small" onClick={exportCsv} disabled={!data?.transactions.length} aria-label="Export statement as CSV"><Icon name="doc" /><span className="lbl-wide">Export statement</span></button>
+          <button className="circle-btn" aria-label="Import bank messages" onClick={() => openImport()}><Icon name="tray" /></button>
+          <button className="circle-btn" aria-label="Add transaction" onClick={() => openTxn("new")}><Icon name="plus" /></button>
         </div>
       </header>
+      {newCount > 0 && (
+        <div className="notice" style={{ alignItems: "center" }}>
+          <Icon name="bell" /><span className="grow">{newCount} new since your last visit</span>
+          <button className="btn small primary" onClick={async () => { const r = await api("/review", { method: "POST" }); setUser(r.user); refresh(); toast("Marked as reviewed"); }}>Mark reviewed</button>
+        </div>
+      )}
       <div className="row">
         <div className="search grow"><Icon name="search" /><input className="input" type="search" placeholder="Search merchant, category or note" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
         <button className="btn small gray" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filters{active ? ` · ${active}` : ""}</button>
@@ -82,8 +103,8 @@ export function Activity() {
       )}
       {days.map(([date, ts]) => (
         <section key={date}>
-          <div className="day-head"><span>{dayLabel(date)}</span><span className="num">{dayTotal(ts)}</span></div>
-          <div className="list">{ts.map((t) => <TxnRow key={t.id} t={t} showDate={false} onClick={() => openTxn(t)} />)}</div>
+          <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{dayTotal(ts)}</span></div>
+          <div className="panel" style={{ padding: "6px 10px" }}><div className="tx-list" style={{ margin: 0 }}>{ts.map((t) => <TxRow key={t.id} t={t} onClick={() => openTxn(t)} />)}</div></div>
         </section>
       ))}
       {data && data.transactions.length >= 500 && <p className="caption faint" style={{ textAlign: "center" }}>Showing the latest 500. Narrow the dates to see older ones.</p>}

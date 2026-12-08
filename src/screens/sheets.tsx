@@ -14,14 +14,14 @@ const TYPES = [{ value: "expense", label: "Expense" }, { value: "refund", label:
 const isCash = (t: Txn | null) => !!t && t.type === "transfer" && t.categoryKey === "cash";
 
 // ---------------------------------------------------------------- transaction
-export function TxnSheet({ txn, onClose }: { txn: Txn | "new"; onClose: () => void }) {
+export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income"; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { user, accounts, categories, refresh } = useApp();
-  const t = txn === "new" ? null : txn;
+  const t = typeof txn === "string" ? null : txn;
   // Existing: details first. New: amount keypad first, then details.
   const [mode, setMode] = useState<"view" | "amount" | "edit">(t ? "view" : "amount");
   const [f, setF] = useState({
-    type: (isCash(t) ? "withdrawal" : t?.type ?? "expense") as string, amount: t ? String(fromMinor(t.amountMinor, t.currency)) : "", currency: t?.currency ?? user.baseCurrency,
+    type: (txn === "new-income" ? "income" : isCash(t) ? "withdrawal" : t?.type ?? "expense") as string, amount: t ? String(fromMinor(t.amountMinor, t.currency)) : "", currency: t?.currency ?? user.baseCurrency,
     merchant: t?.merchant ?? "", date: t?.date ?? todayIso(), time: t?.time?.slice(0, 5) ?? "", categoryId: t?.categoryId ? String(t.categoryId) : "",
     accountId: t?.accountId ? String(t.accountId) : accounts.length === 1 ? String(accounts[0].id) : "", transferAccountId: t?.transferAccountId ? String(t.transferAccountId) : "", note: t?.note ?? "",
   });

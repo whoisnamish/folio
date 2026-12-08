@@ -12,18 +12,17 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { ACCENTS, accentOf } from "../../shared/accents.ts";
+import { accentOf } from "../../shared/accents.ts";
 import { CURRENCIES, toMinor } from "../../shared/money.ts";
 import { formatMoney } from "../format.ts";
 
 /** Round amounts without decimals: ₹25,000, ¥50,000. */
 const whole = (minor: number, currency: string) => formatMoney(minor, currency).replace(/\.00(?!\d)/, "");
-import { applyAccent } from "../ui/accent.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { toast, useLeave } from "../ui/kit.tsx";
 
-const STEPS = ["hello", "goals", "currency", "income", "budget", "colour", "cards", "import", "done"] as const;
+const STEPS = ["hello", "goals", "currency", "income", "budget", "cards", "import", "done"] as const;
 type Step = (typeof STEPS)[number];
 
 const GOALS = [
@@ -59,7 +58,6 @@ const QUESTION: Record<Step, (first: string) => string> = {
   currency: () => "Which currency do you spend in most?",
   income: () => "How does money come in?",
   budget: () => "How much would you like to spend in a month?",
-  colour: () => "Pick your colour. Your app icon changes with it.",
   cards: () => "Add the cards you pay with.",
   import: () => "Shall we bring in your bank messages?",
   done: (n) => `You're all set, ${n}!`,
@@ -102,7 +100,6 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
       else if (s === "currency") await save({ baseCurrency: currency, profile });
       else if (s === "income") await save({ profile: { ...profile, incomes } });
       else if (s === "budget") await save({ monthlyBudget: budget === "skip" || budgetValue == null ? null : String(fromMinorFor(budgetValue, currency)), profile });
-      else if (s === "colour") await save({ accent, profile });
       else if (s === "import") await save({ profile: { ...profile, setupDone: true } });
       else if (mode === "first") await save({ profile });
       setDir(1); setStep(nextStep);
@@ -172,22 +169,6 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
                   </Tiles>
                 )}
                 {s === "budget" && <Budget currency={currency} value={budgetValue} chosen={budget} onPick={(v) => { setBudget(v == null ? "skip" : "set"); setBudgetValue(v); setReply(v == null ? "You can set one any time in Plan." : `${whole(v, currency)} a month. I'll show what's left as you spend.`); }} />}
-                {s === "colour" && (
-                  <Tiles label="Accent colour" grid>
-                    {ACCENTS.map((a) => (
-                      <button key={a.key} className={`setup-tile swatch ${accent === a.key ? "on" : ""}`} aria-pressed={accent === a.key}
-                        onClick={() => { setAccent(a.key); applyAccent(a.key); setReply(`${a.name}. Looking good!`); }}>
-                        <span className="swatch-icon" style={{ background: "linear-gradient(135deg,#16181d,#06070a)" }}>
-                          <svg viewBox="0 0 100 100" width="34" height="34" aria-hidden="true">
-                            <defs><linearGradient id={`sw-${a.key}`} x1="0.1" y1="1" x2="0.9" y2="0"><stop offset="0" stopColor={a.stops[0]} /><stop offset="0.5" stopColor={a.stops[1]} /><stop offset="1" stopColor={a.stops[2]} /></linearGradient></defs>
-                            <path d="M46 6Q51 51 90 56Q51 61 46 96Q41 61 8 56Q41 51 46 6Z" fill={`url(#sw-${a.key})`} /><circle cx="79" cy="19" r="8" fill={`url(#sw-${a.key})`} />
-                          </svg>
-                        </span>
-                        <span className="tile-label">{a.name}</span>
-                      </button>
-                    ))}
-                  </Tiles>
-                )}
                 {s === "cards" && <Cards currency={currency} cards={cards} refresh={refresh} onAdded={(a) => setReply(`Nice. ${a.bank ?? a.name}${a.last4 ? ` ••${a.last4}` : ""} is in. Add another, or continue.`)} />}
                 {s === "import" && (
                   <Tiles label="Bank messages">

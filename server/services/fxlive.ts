@@ -27,3 +27,21 @@ export async function liveRates(base: string, symbols: string[]): Promise<LiveRa
     return { base, date: "", rates: {}, fetchedAt: now(), stale: true };
   }
 }
+
+/** The previous ECB reference day's rates, so the app can show today's change (cached like the latest). */
+export async function previousRates(base: string, symbols: string[], latestDate: string): Promise<Record<string, number>> {
+  if (!latestDate) return {};
+  const d = new Date(`${latestDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1);
+  const day = d.toISOString().slice(0, 10);
+  const want = [...new Set(symbols.map((s) => s.toUpperCase()).filter((s) => /^[A-Z]{3}$/.test(s) && s !== base))].sort();
+  const key = `fx:${base}:${want.join(",")}:${day}`;
+  const row = await get<{ payload: string }>("SELECT payload FROM market_cache WHERE key = ?", key);
+  if (row) return JSON.parse(row.payload);
+  try {
+    const res = await fetch(`https://api.frankfurter.dev/v1/${day}?${new URLSearchParams({ base, symbols: want.join(",") })}`, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) return {};
+    const r = (await res.json() as any).rates ?? {};
+    await run("INSERT INTO market_cache(key,payload,fetched_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload, fetched_at=excluded.fetched_at", key, JSON.stringify(r), now());
+    return r;
+  } catch { return {}; }
+}

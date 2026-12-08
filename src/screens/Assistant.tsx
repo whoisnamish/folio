@@ -34,8 +34,8 @@ export function Assistant() {
 
   return (
     <div className="screen" style={{ minHeight: "calc(100dvh - 140px)" }}>
-      <header className="screen-head">
-        <Reveal as="h1" className="large-title" text="Ask Folio" once="title-assistant" />
+      <header className="top-bar">
+        <h1 className="page-title">Ask Folio</h1>
         {msgs.length > 0 && <div className="actions"><button className="btn small gray" onClick={() => setMsgs([])}>Clear</button></div>}
       </header>
 

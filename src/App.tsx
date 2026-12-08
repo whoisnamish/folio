@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { api, type Account, type Category, type Txn, type User } from "./api.ts";
 import { Ctx, type Tab } from "./ctx.ts";
 import { Icon } from "./ui/Icon.tsx";
@@ -7,12 +6,10 @@ import { LogoLoader, LogoMark } from "./ui/Logo.tsx";
 import { reducedMotion } from "./ui/spring.ts";
 import { Tour } from "./screens/Tour.tsx";
 import { Setup } from "./screens/Setup.tsx";
-import { applyAccent } from "./ui/accent.ts";
-import { ConfirmHost, setCacheOwner, ToastHost, useBackground } from "./ui/kit.tsx";
-import { Mesh } from "./ui/Mesh.tsx";
-import { Cards } from "./screens/Cards.tsx";
-import { handOff } from "./ui/prefs.ts";
-import { motion } from "motion/react";
+import { ConfirmHost, setCacheOwner, Sheet, ToastHost, useSheetClose } from "./ui/kit.tsx";
+import { Sky } from "./ui/Sky.tsx";
+import { Flag, currencyName } from "./ui/parts.tsx";
+import { handOff, usePref } from "./ui/prefs.ts";
 import { Auth } from "./screens/Auth.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Activity } from "./screens/Activity.tsx";
@@ -20,46 +17,54 @@ import { Plan } from "./screens/Plan.tsx";
 import { Invest } from "./screens/Invest.tsx";
 import { Assistant } from "./screens/Assistant.tsx";
 import { Settings } from "./screens/Settings.tsx";
+import { Cards } from "./screens/Cards.tsx";
 import { AccountSheet, ImportSheet, TxnSheet } from "./screens/sheets.tsx";
-import { MotionConfig } from "motion/react";
-import { useScreenEntrance } from "./ui/motion.tsx";
+import { MotionConfig, motion } from "motion/react";
 
-/** Phone tab bar. Assistant opens from Home; Profile from the avatar. */
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "home", label: "Home", icon: "home" }, { id: "activity", label: "Activity", icon: "list" }, { id: "plan", label: "Plan", icon: "pie" },
-  { id: "invest", label: "Invest", icon: "trend" }, { id: "cards", label: "Cards", icon: "card" },
-];
-/** Website sidebar. */
-const SIDE: { id: Tab; label: string; icon: string }[] = [
-  { id: "home", label: "Overview", icon: "grid" }, { id: "activity", label: "Activity", icon: "list" }, { id: "cards", label: "Cards", icon: "card" },
-  { id: "invest", label: "Invest", icon: "trend" }, { id: "plan", label: "Budget & plan", icon: "pie" }, { id: "ask", label: "Assistant", icon: "spark" },
-];
-/** Website top pills. */
-const PILLS: { id: Tab; label: string }[] = [{ id: "home", label: "Overview" }, { id: "activity", label: "Activity" }, { id: "cards", label: "Wallets" }, { id: "settings", label: "Settings" }];
 const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "ask", "settings"];
 const tabFromHash = (): Tab => (ORDER.includes(location.hash.slice(1) as Tab) ? (location.hash.slice(1) as Tab) : "home");
-const SWATCH: Record<string, string> = { ember: "#c2412a", plum: "#6b1f4f", graphite: "#2c2f33", ocean: "#0f5f8a", mint: "#1f8f74", sand: "#a8875a", "icici-student": "#6e1a12", "axis-privilege": "#141416" };
+
+/** Website sidebar, "Main" group (reference: Cash, Cards, Invest, Rewards, Transfers, Statements). */
+const MAIN: { id: string; label: string; icon: string; tab: Tab; type?: string }[] = [
+  { id: "cash", label: "Cash", icon: "home", tab: "home" },
+  { id: "cards", label: "Cards", icon: "card", tab: "cards" },
+  { id: "invest", label: "Invest", icon: "trend", tab: "invest" },
+  { id: "budget", label: "Budget", icon: "pie", tab: "plan" },
+  { id: "transfers", label: "Transfers", icon: "swap", tab: "activity", type: "transfer" },
+  { id: "statements", label: "Statements", icon: "doc", tab: "activity", type: "" },
+];
+/** Website top pills. */
+const PILLS: { id: Tab; label: string; icon: string }[] = [
+  { id: "home", label: "Overview", icon: "home" }, { id: "activity", label: "Activity", icon: "doc" }, { id: "cards", label: "Wallets", icon: "card" }, { id: "settings", label: "Settings", icon: "gear" },
+];
+/** Phone tab bar: three main tabs and More. */
+const TABS: { id: Tab | "more"; label: string; icon: string }[] = [
+  { id: "home", label: "Cash", icon: "home" }, { id: "invest", label: "Invest", icon: "trend" }, { id: "cards", label: "Cards", icon: "card" }, { id: "more", label: "More", icon: "grid" },
+];
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [tab, setTab] = useState<Tab>(tabFromHash);
+  const [mainItem, setMainItem] = useState<string | null>(null); // which sidebar entry opened Activity
   const [version, setVersion] = useState(0);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [txn, setTxn] = useState<Txn | "new" | null>(null);
+  const [txn, setTxn] = useState<Txn | "new" | "new-income" | null>(null);
   const [importing, setImporting] = useState<{ text?: string } | null>(null);
   const [account, setAccount] = useState<Account | "new" | null>(null);
   const [tour, setTour] = useState<{ mode: "first" | "replay"; start: number } | null>(null);
   const [setup, setSetup] = useState<"first" | "replay" | null>(null);
-  // A new account goes through setup first, then (if they want it) the tour; both start by themselves
-  // only until the account has finished or skipped them, and resume where they were left.
+  const [more, setMore] = useState(false);
+  const [wallets, setWallets] = useState(false);
+  const [collapsed, setCollapsed] = usePref<"0" | "1">("folio-side", "0");
+  const [acctOpen, setAcctOpen] = usePref<"0" | "1">("folio-side-accts", "1");
+
+  // A new account goes through setup first, then (if they want it) the tour.
   useEffect(() => {
     if (!user || user.onboarded) return;
     if (!user.profile?.setupDone) setSetup((s) => s ?? "first");
     else setTour((t) => t ?? { mode: "first", start: Math.max(1, user.tourStep) });
   }, [user?.id]);
-  // The account's accent colours the app and its home-screen icon on every device it signs in on.
-  useEffect(() => { if (user) applyAccent(user.accent); }, [user?.accent]);
   const finishSetup = useCallback(({ tour: wantsTour, importNow }: { tour: boolean; importNow: boolean }) => {
     const firstRun = setup === "first";
     setSetup(null);
@@ -76,14 +81,12 @@ export function App() {
     window.addEventListener("hashchange", hash);
     return () => { window.removeEventListener("folio:signed-out", out); window.removeEventListener("hashchange", hash); };
   }, []);
-
   // Text shared into the installed app from the phone's share sheet opens the importer.
   useEffect(() => {
     if (!user) return;
     const shared = new URLSearchParams(location.search).get("share_text");
     if (shared) { setImporting({ text: shared }); history.replaceState(null, "", location.pathname + location.hash); }
   }, [user]);
-
   useEffect(() => {
     if (!user) return;
     api("/accounts").then((r) => setAccounts(r.accounts)).catch(() => {});
@@ -91,37 +94,21 @@ export function App() {
   }, [user?.id, version]);
 
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
-  /**
-   * Page changes slide in the direction of travel (left/right along the tab order) and cross-fade,
-   * using View Transitions so the old page animates out while the new one arrives.
-   * Tapping the current tab scrolls to the top, as on iOS.
-   */
   setCacheOwner(user?.id ?? null);
-  const ambient = useBackground();
-  const mainRef = useRef<HTMLElement>(null);
-  // Until the first screen is ready, the launch loader stays up: logo, then the finished page — no empty page between.
-  const [booted, setBooted] = useState(false);
-  useScreenEntrance(mainRef, `${tab}:${user?.id ?? ""}`, () => setBooted(true));
-  // Once the first screen is ready the launch screen fades away (the logo drifting up as it goes) while
-  // the page cascades in beneath it; it is removed once the fade has finished.
+  // Launch: the logo shows until the account is known, then fades as the first screen rises in.
   const [veilGone, setVeilGone] = useState(false);
-  useEffect(() => { if (booted && !veilGone) { const t = setTimeout(() => setVeilGone(true), reducedMotion() ? 0 : 700); return () => clearTimeout(t); } }, [booted]);
-  useEffect(() => { if (user === null) setBooted(true); }, [user]); // the sign-in screen has no data to wait for
-  const veil = !veilGone && <div key="veil" className={`auth boot-veil ${booted ? "leaving" : ""}`} aria-busy={!booted}><LogoLoader size={72} /></div>;
+  useEffect(() => { if (user !== undefined && !veilGone) { const t = setTimeout(() => setVeilGone(true), reducedMotion() ? 0 : 520); return () => clearTimeout(t); } }, [user]);
+  const veil = !veilGone && <div key="veil" className={`boot-veil ${user !== undefined ? "leaving" : ""}`} aria-busy={user === undefined}><LogoLoader size={72} /></div>;
+
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const go = useCallback((t: Tab) => {
+    setMainItem(null);
     if (location.hash.slice(1) !== t) history.pushState(null, "", `#${t}`);
     if (t === tabRef.current) { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return; }
-    const forward = ORDER.indexOf(t) > ORDER.indexOf(tabRef.current);
-    const swap = () => { flushSync(() => setTab(t)); window.scrollTo(0, 0); };
-    const vt = (document as any).startViewTransition;
-    if (!vt || reducedMotion()) return swap();
-    const root = document.documentElement;
-    root.dataset.nav = forward ? "forward" : "back";
-    vt.call(document, swap).finished.finally(() => { delete root.dataset.nav; });
+    setTab(t);
+    window.scrollTo(0, 0);
   }, []);
-  const openImportRef = useRef(() => setImporting({}));
   const goRef = useRef(go);
   goRef.current = go;
   const ctx = useMemo(() => ({
@@ -130,52 +117,95 @@ export function App() {
     openTxn: setTxn, openImport: (text?: string) => setImporting({ text }), openAccount: setAccount,
   }), [user, version, refresh, accounts, categories, go, tab]);
 
-  if (user === undefined) return <>{veil}{null}</>;
-  if (!user) return <><Auth onDone={(u) => { setUser(u); go("home"); }} />{veil}<ToastHost /></>;
+  if (user === undefined) return <><Sky />{veil}</>;
+  if (!user) return <><Sky /><Auth onDone={(u) => { setUser(u); go("home"); }} />{veil}<ToastHost /></>;
 
   const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, ask: Assistant, cards: Cards, settings: Settings }[tab];
+  const first = user.name.split(" ")[0];
+  const openMain = (m: (typeof MAIN)[number]) => { if (m.type !== undefined) handOff("type", m.type); go(m.tab); setMainItem(m.id); };
+  const activeMain = mainItem ?? MAIN.find((m) => m.tab === tab && m.type === undefined)?.id;
+  const groups = [...new Set(accounts.map((a) => a.currency))].map((c) => ({ ccy: c, items: accounts.filter((a) => a.currency === c) }));
+  const showCard = (a: Account) => { handOff("card", String(a.id)); go("cards"); };
   const search = (q: string) => { handOff("q", q); go("activity"); };
-  return (<>{veil}
+
+  return (<>
+    <Sky />
+    {veil}
     <Ctx.Provider value={ctx}>
-      <MotionConfig reducedMotion="user" transition={{ type: "spring", bounce: 0, duration: 0.42 }}>
-      <Mesh still={!ambient} />
-      <div className="app">
-        <nav className="sidebar" aria-label="Main">
-          <div className="brand"><LogoMark size={30} />Folio</div>
-          <form className="side-search" role="search" onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get("q"); search(String(q ?? "")); }}>
-            <Icon name="search" /><input name="q" type="search" placeholder="Search transactions" aria-label="Search transactions" style={{ border: 0, outline: 0, background: "none", minWidth: 0, flex: 1, font: "inherit", color: "var(--label)" }} /><kbd aria-hidden="true">↵</kbd>
+      <MotionConfig reducedMotion="user" transition={{ type: "spring", bounce: 0, duration: 0.4 }}>
+      <div className={`app ${collapsed === "1" ? "side-collapsed" : ""}`}>
+        <nav className="side d-only" aria-label="Main">
+          <div className="side-top">
+            <span className="brand"><LogoMark size={26} /><b>Folio</b></span>
+            <button className="icon-btn" aria-label={collapsed === "1" ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed === "1"} onClick={() => setCollapsed(collapsed === "1" ? "0" : "1")}><Icon name="sidebar" /></button>
+          </div>
+          <form className="side-search" role="search" onSubmit={(e) => { e.preventDefault(); search(String(new FormData(e.currentTarget).get("q") ?? "")); }}>
+            <Icon name="search" /><input name="q" type="search" placeholder="Search…" aria-label="Search transactions" />
           </form>
-          {SIDE.map((t) => <button key={t.id} className="side-link" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>{tab === t.id && <motion.span layoutId="side-pill" className="side-pill" aria-hidden="true" />}<Icon name={t.icon} /><span>{t.label}</span></button>)}
-          {accounts.length > 0 && <div className="side-label">Accounts</div>}
-          {accounts.slice(0, 6).map((a) => (
-            <button key={a.id} className="side-acct" onClick={() => setAccount(a)}>
-              <span className="sw" style={{ background: SWATCH[a.theme] ?? "var(--teal-700)" }} />
-              <span style={{ minWidth: 0 }}><b className="truncate">{a.name}</b><small>{a.last4 ? `•• ${a.last4} · ` : ""}{a.currency}</small></span>
+          <div className="side-label"><span>Main</span></div>
+          {MAIN.map((m) => (
+            <button key={m.id} className="side-link" aria-current={activeMain === m.id ? "page" : undefined} onClick={() => openMain(m)} title={m.label}>
+              {activeMain === m.id && <motion.span layoutId="side-pill" className="side-pill" aria-hidden="true" />}
+              <Icon name={m.icon} /><span>{m.label}</span>
             </button>
           ))}
-          <button className="side-acct" onClick={() => setAccount("new")}><span className="sw" style={{ display: "grid", placeItems: "center", background: "var(--fill)" }}><Icon name="plus" width={14} height={14} /></span><span><b>Add account</b></span></button>
-          <div style={{ flex: 1, minHeight: 16 }} />
-          <button className="side-link" aria-current={tab === "settings" ? "page" : undefined} onClick={() => go("settings")}>{tab === "settings" && <motion.span layoutId="side-pill" className="side-pill" aria-hidden="true" />}<Icon name="user" /><span>Profile & settings</span></button>
-        </nav>
-        <main className="main" data-section={tab} ref={mainRef}>
-          <div className="desk-top desk-only">
-            <nav className="top-pills" aria-label="Sections">
-              {PILLS.map((p) => <button key={p.id} aria-current={tab === p.id ? "page" : undefined} onClick={() => go(p.id)}>{tab === p.id && <motion.span layoutId="top-knob" className="knob" aria-hidden="true" />}<span>{p.label}</span></button>)}
-            </nav>
-            <div className="desk-actions">
-              <button className="btn gray" onClick={() => openImportRef.current()}><Icon name="tray" width={18} height={18} />Import</button>
-              <button className="btn primary" onClick={() => setTxn("new")}><Icon name="plus" width={18} height={18} />Add transaction</button>
+          <div className="side-sep" />
+          <div className="side-label"><span>Accounts</span><button aria-label="Show accounts" aria-expanded={acctOpen === "1"} onClick={() => setAcctOpen(acctOpen === "1" ? "0" : "1")}><Icon name="chevUp" /></button></div>
+          {acctOpen === "1" && groups.map((g) => (
+            <div className="acct-group" key={g.ccy}>
+              <div className="acct-head"><Flag ccy={g.ccy} /><span>{currencyName(g.ccy)}</span></div>
+              <div className="acct-tree">
+                {g.items.map((a) => <button key={a.id} className="acct-item" onClick={() => showCard(a)} title={a.name}><Icon name={a.kind === "wallet" || a.kind === "cash" ? "wallet" : "card"} /><span className="truncate">{a.name}</span></button>)}
+                <button className="acct-item add" onClick={() => setAccount("new")}><Icon name="plus" /><span>Add Card</span></button>
+              </div>
             </div>
-          </div>
+          ))}
+          {acctOpen === "1" && groups.length === 0 && <button className="acct-item add" onClick={() => setAccount("new")}><Icon name="plus" /><span>Add an account</span></button>}
+          <div style={{ flex: 1, minHeight: 16 }} />
+          <button className="side-promo" onClick={() => go("ask")}>
+            <b>Ask Folio</b><small>Questions about your spending, budget and income, answered from your own records.</small>
+            <span className="go">Open assistant<Icon name="chevron" width={14} height={14} /></span>
+          </button>
+        </nav>
+
+        <main className="main">
+          <header className="topbar d-only">
+            <nav className="pills" aria-label="Sections">
+              {PILLS.map((p) => p.id === "cards" ? (
+                <div key={p.id} style={{ position: "relative" }}>
+                  <button className="pill" aria-current={tab === "cards" ? "page" : undefined} aria-haspopup="menu" aria-expanded={wallets} onClick={() => setWallets((w) => !w)}>
+                    <span className="pi"><Icon name={p.icon} /></span>{p.label}<Icon name="chevDown" className="caret" />
+                  </button>
+                  {wallets && <WalletMenu accounts={accounts} onClose={() => setWallets(false)} onAll={() => { setWallets(false); go("cards"); }} onPick={(a) => { setWallets(false); showCard(a); }} onAdd={() => { setWallets(false); setAccount("new"); }} />}
+                </div>
+              ) : (
+                <button key={p.id} className="pill" aria-current={tab === p.id && !(p.id === "activity" && mainItem) ? "page" : undefined} onClick={() => go(p.id)}>
+                  <span className="pi"><Icon name={p.icon} /></span>{p.label}
+                </button>
+              ))}
+            </nav>
+            <div className="top-icons">
+              <button className="circle" aria-label="Assistant" onClick={() => go("ask")}><Icon name="chat" /></button>
+              <NewBell onClick={() => go("activity")} version={version} />
+              <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{first[0]?.toUpperCase()}</button>
+            </div>
+          </header>
           <Screen key={tab} />
         </main>
+
         <nav className="tabbar" aria-label="Main">
-          {TABS.map((t) => <button key={t.id} className="tab" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>{tab === t.id && <motion.span layoutId="tab-pill" className="tab-pill" aria-hidden="true" />}<Icon name={t.icon} /><span>{t.label}</span></button>)}
+          {TABS.map((t) => {
+            const on = t.id === "more" ? more || !["home", "invest", "cards"].includes(tab) : tab === t.id && !more;
+            return (
+              <button key={t.id} className="tab" aria-current={on ? "page" : undefined} onClick={() => (t.id === "more" ? setMore(true) : go(t.id))}>
+                {on && <motion.span layoutId="tab-pill" className="tab-pill" aria-hidden="true" />}
+                <Icon name={t.icon} /><span>{t.label}</span>
+              </button>
+            );
+          })}
         </nav>
-        {/* Progressive blur where content meets the screen edges and the floating tab bar. */}
-        <div className="edge-blur top" aria-hidden="true"><i /><i /><i /><i /></div>
-        <div className="edge-blur bottom" aria-hidden="true"><i /><i /><i /><i /></div>
       </div>
+      {more && <MoreSheet onClose={() => setMore(false)} onGo={(t, type) => { setMore(false); if (type !== undefined) handOff("type", type); go(t); }} onAdd={() => { setMore(false); setTxn("new"); }} onImport={() => { setMore(false); setImporting({}); }} />}
       {txn && <TxnSheet txn={txn} onClose={() => setTxn(null)} />}
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
@@ -186,4 +216,51 @@ export function App() {
       </MotionConfig>
     </Ctx.Provider>
   </>);
+}
+
+/** Bell: shows a dot while there are transactions since the last review. */
+export function NewBell({ onClick, version = 0, className = "circle" }: { onClick: () => void; version?: number; className?: string }) {
+  const [n, setN] = useState(0);
+  useEffect(() => { api("/transactions?newOnly=1").then((r) => setN(r.transactions?.length ?? 0)).catch(() => {}); }, [version]);
+  return <button className={className} aria-label={n ? `${n} new transactions since your last visit` : "Notifications: all caught up"} onClick={onClick}><Icon name="bell" />{n > 0 && <span className="ping" />}</button>;
+}
+
+function WalletMenu({ accounts, onClose, onAll, onPick, onAdd }: { accounts: Account[]; onClose: () => void; onAll: () => void; onPick: (a: Account) => void; onAdd: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest("[aria-haspopup]")) onClose(); };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("pointerdown", off); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", off); document.removeEventListener("keydown", key); };
+  }, [onClose]);
+  return (
+    <div className="menu" role="menu" ref={ref}>
+      <button role="menuitem" onClick={onAll}><Icon name="card" width={18} height={18} />All wallets</button>
+      {accounts.map((a) => <button key={a.id} role="menuitem" onClick={() => onPick(a)}><Flag ccy={a.currency} size={22} /><span className="truncate">{a.name}</span><small>{a.last4 ? `•• ${a.last4}` : a.currency}</small></button>)}
+      <button role="menuitem" onClick={onAdd}><Icon name="plus" width={18} height={18} />Add an account</button>
+    </div>
+  );
+}
+
+/** Phone "More": everything that isn't one of the three main tabs. */
+function MoreSheet({ onClose, onGo, onAdd, onImport }: { onClose: () => void; onGo: (t: Tab, type?: string) => void; onAdd: () => void; onImport: () => void }) {
+  const sheet = useSheetClose(onClose);
+  const items: { label: string; icon: string; run: () => void }[] = [
+    { label: "Activity", icon: "list", run: () => onGo("activity", "") },
+    { label: "Budget", icon: "pie", run: () => onGo("plan") },
+    { label: "Assistant", icon: "spark", run: () => onGo("ask") },
+    { label: "Transfers", icon: "swap", run: () => onGo("activity", "transfer") },
+    { label: "Statements", icon: "doc", run: () => onGo("activity", "") },
+    { label: "Profile", icon: "user", run: () => onGo("settings") },
+    { label: "Add expense", icon: "plus", run: onAdd },
+    { label: "Import", icon: "tray", run: onImport },
+    { label: "Wallets", icon: "card", run: () => onGo("cards") },
+  ];
+  return (
+    <Sheet closeRef={sheet.ref} title="More" onClose={onClose} cancelLabel="Close">
+      <div className="more-grid">
+        {items.map((i) => <button key={i.label} onClick={i.run}><span className="ic"><Icon name={i.icon} /></span>{i.label}</button>)}
+      </div>
+    </Sheet>
+  );
 }

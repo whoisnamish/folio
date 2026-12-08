@@ -2,9 +2,7 @@ import { useState } from "react";
 import { api, type User } from "../api.ts";
 import { CURRENCIES } from "../../shared/money.ts";
 import { LogoLoader } from "../ui/Logo.tsx";
-import { AsciiBackground } from "@/components/AsciiBackground";
-import { useBackground } from "../ui/kit.tsx";
-import { Reveal } from "../ui/Reveal.tsx";
+import { LogoMark } from "../ui/Logo.tsx";
 import { Field, Segmented } from "../ui/kit.tsx";
 
 export function Auth({ onDone }: { onDone: (u: User) => void }) {
@@ -20,16 +18,14 @@ export function Auth({ onDone }: { onDone: (u: User) => void }) {
     catch (err: any) { setError(err.message); }
     finally { setBusy(false); }
   }
-  const ambient = useBackground();
   return (
-    <div className="auth with-ascii">
-      {ambient && <AsciiBackground full />}
-      <form className="auth-card" onSubmit={submit}>
-        <div className="brand">
-          {/* The app icon, with the loading animation: the small star and the big one trade places. */}
-          <div className="app-icon auth-icon"><LogoLoader size={52} /></div>
-          <h1 className="large-title" style={{ fontSize: 44, lineHeight: "48px" }}><Reveal text="Your money, " /><Reveal text="understood." className="grad-words" delay={0.18} /></h1>
-          <p className="muted subhead">Spending, budgets, income and investments,<br />built from your own records.</p>
+    <div className="auth">
+      <form className="auth-card rise" onSubmit={submit}>
+        <div className="auth-head">
+          <span className="brand"><LogoMark size={28} /><b>Folio</b></span>
+          <div className="auth-icon"><LogoLoader size={44} /></div>
+          <h1>Your money, understood.</h1>
+          <p>Spending, budgets, income and investments, built from your own records.</p>
         </div>
         <Segmented label="Sign in or create account" value={mode} onChange={(m) => { setMode(m); setError(""); }} options={[{ value: "login", label: "Sign in" }, { value: "register", label: "Create account" }]} />
         {mode === "register" && <Field label="Name"><input className="input" value={f.name} onChange={set("name")} autoComplete="name" required /></Field>}

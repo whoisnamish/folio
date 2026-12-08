@@ -14,6 +14,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
     "@electric-sql/pglite": "^0.5.16",
+    "@fontsource/outfit": "^5.3.1",
     "clsx": "^2.1.1",
     "express": "^4.21.2",
     "motion": "^14.12.0",

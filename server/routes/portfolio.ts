@@ -4,7 +4,7 @@ import { h, bad } from "./core.js";
 import { HttpError, type User } from "../auth.js";
 import { CURRENCIES } from "../../shared/money.js";
 import { candles, credsFor, holdings as growwHoldings, isRange, MarketError, quote, type Range } from "../services/groww.js";
-import { liveRates } from "../services/fxlive.js";
+import { liveRates, previousRates } from "../services/fxlive.js";
 
 export const portfolio = Router();
 const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
@@ -115,7 +115,9 @@ portfolio.get("/fx/live", h(async (req, res) => {
   const base = String(req.query.base ?? req.user.base_currency).toUpperCase();
   const to = String(req.query.to ?? "INR,USD,JPY").split(",").filter((x) => CURRENCIES.includes(x.toUpperCase()));
   if (!CURRENCIES.includes(base)) bad("Unsupported currency.");
-  res.json(await liveRates(base, to));
+  const latest = await liveRates(base, to);
+  // ?change=1 adds the previous reference day's rates, for a daily % change.
+  res.json(req.query.change === "1" ? { ...latest, previous: await previousRates(base, to, latest.date) } : latest);
 }));
 
 function holdingFields(b: any, prev?: any) {
