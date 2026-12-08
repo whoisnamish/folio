@@ -13,8 +13,8 @@ export function Plan() {
   const [view, setView] = useState<"budget" | "income">(() => (sessionStorage.getItem("folio-plan") as any) ?? "budget");
   return (
     <div className="screen">
-      <header className="screen-head">
-        <Reveal as="h1" className="large-title" text="Plan" once="title-plan" />
+      <header className="top-bar">
+        <h1 className="page-title">Budget</h1>
         <div style={{ width: 210, paddingBottom: 4 }}><Segmented label="View" value={view} onChange={(v) => { setView(v); sessionStorage.setItem("folio-plan", v); }} options={[{ value: "budget", label: "Budget" }, { value: "income", label: "Income" }]} /></div>
       </header>
       {view === "budget" ? <Budget /> : <Income />}

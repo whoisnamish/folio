@@ -8,6 +8,8 @@ import { Icon } from "../ui/Icon.tsx";
 import { Empty, Field, Notice, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { CountUp } from "../ui/motion.tsx";
 import { handOff, useHideAmounts } from "../ui/prefs.ts";
+import TradingViewWidget from "@/components/TradingViewWidget";
+import { MarketSheet } from "./MarketSheet.tsx";
 
 const RANGES = ["1D", "1W", "1M", "3M", "1Y", "ALL"] as const;
 type Range = (typeof RANGES)[number];
@@ -25,6 +27,8 @@ export function Invest() {
   const [side, setSide] = useState<"up" | "down">("up");
   const [syncing, setSyncing] = useState(false);
   const [hide] = useHideAmounts();
+  const [market, setMarket] = useState(false);
+  const watch = useApp().user.marketSymbols ?? [];
 
   async function sync() {
     setSyncing(true);
@@ -117,6 +121,13 @@ export function Invest() {
           {others.length > 0 && <p className="footnote muted" style={{ padding: "8px 4px" }}>Holdings outside India are shown at cost: Groww prices NSE and BSE shares only.</p>}
         </section>
       </>)}
+      <section aria-label="Market watch" className="rise">
+        <div className="sec-head"><h2>Market watch</h2><button onClick={() => setMarket(true)}>{watch.length ? "Edit" : "Add"}</button></div>
+        {watch.length > 0
+          ? <div className="panel" style={{ padding: 10, overflow: "hidden" }}><TradingViewWidget symbols={watch} /></div>
+          : <div className="card"><Empty icon="trend" title="Watch your markets"><p className="footnote muted">Paste a TradingView link to a stock, index or crypto and its live chart shows here.</p><button className="btn tinted small" onClick={() => setMarket(true)}>Add a TradingView link</button></Empty></div>}
+      </section>
+      {market && <MarketSheet onClose={() => setMarket(false)} />}
       {stock && <StockSheet symbol={stock} onClose={() => setStock(null)} onEdit={(h) => { setStock(null); setEdit(h); }} />}
       {edit && <HoldingSheet holding={edit} onClose={() => setEdit(null)} />}
     </div>

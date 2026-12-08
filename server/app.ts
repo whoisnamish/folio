@@ -6,6 +6,7 @@ import { afterImport, core, h, ingestBody } from "./routes/core.js";
 import { scheduledRun } from "./services/notify.js";
 import { income } from "./routes/income.js";
 import { portfolio } from "./routes/portfolio.js";
+import { overview } from "./routes/overview.js";
 import { answer, SUGGESTIONS } from "./services/assistant.js";
 import { importMessages } from "./services/ingest.js";
 
@@ -61,7 +62,7 @@ app.get("/api/cron/notify", h(async (req, res) => {
 
 app.use("/api", requireUser);
 app.post("/api/me/password", h(changePassword));
-app.use("/api", core, income, portfolio);
+app.use("/api", core, income, portfolio, overview);
 app.get("/api/assistant/suggestions", (_req, res) => res.json({ suggestions: SUGGESTIONS }));
 app.post("/api/assistant", h(async (req, res) => {
   const question = String(req.body.question ?? "").trim().slice(0, 500);

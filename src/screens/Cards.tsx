@@ -35,7 +35,13 @@ export function Cards() {
     el.addEventListener("scroll", on, { passive: true });
     return () => { el.removeEventListener("scroll", on); cancelAnimationFrame(raf); };
   }, [list.length]);
-  const toCard = (k: number) => { const el = rail.current?.children[k] as HTMLElement | undefined; el?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", inline: "center", block: "nearest" }); };
+  // Select a card: it becomes the current one even when every card already fits on screen (website).
+  const toCard = (k: number) => { setI(k); const el = rail.current?.children[k] as HTMLElement | undefined; el?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", inline: "center", block: "nearest" }); };
+  // Picking another account from the sidebar or the Wallets menu while this screen is open.
+  useEffect(() => {
+    const on = () => { const want = Number(takeHandoff("card")); const at = list.findIndex((a) => a.id === want); if (at >= 0) toCard(at); };
+    window.addEventListener("folio:handoff", on); return () => window.removeEventListener("folio:handoff", on);
+  }, [list]);
   const a: Account | undefined = list[Math.min(i, list.length - 1)];
 
   return (

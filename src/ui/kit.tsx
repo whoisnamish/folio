@@ -70,9 +70,6 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
     if (desktop || reducedMotion()) el.style.opacity = String(p);
     if (backdrop.current) {
       backdrop.current.style.opacity = String(p);
-      // The scrim materialises with the sheet: blur grows with it instead of snapping on.
-      backdrop.current.style.backdropFilter = `blur(${6 * p}px)`;
-      backdrop.current.style.setProperty("-webkit-backdrop-filter", `blur(${6 * p}px)`);
     }
   }, [desktop]);
 

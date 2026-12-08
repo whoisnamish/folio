@@ -1,55 +1,68 @@
 import { useId } from "react";
 
 /**
- * Folio mark: a four-point spark whose upper ray is the longest (growth), folded down the middle
- * like a leaf of paper (folio), with a coin rising at its shoulder (money).
+ * Folio mark: a starburst of eight rounded rays, two of them bent into zigzags (an "N" folded in at
+ * top-left and bottom-right), set white on a warm-to-cool gradient tile.
  */
+export const GLYPH_PATHS = [
+  "M18.9 19.8L39.9 42.4L50 29.8V5.5", // top-left zigzag joining the top ray
+  "M81.1 80.2L60.1 57.6L50 70.2V94.5", // bottom-right zigzag joining the bottom ray
+  "M60.9 34.5L82.8 17.7", // top-right
+  "M63.9 50H97", // right
+  "M3 50H36.6", // left
+  "M17.7 81.5L39.9 63.4", // bottom-left
+];
+
+/** The glyph alone (white by default), in a 100 × 100 box. */
+export function Glyph({ color = "#fff", width = 7 }: { color?: string; width?: number }) {
+  return (
+    <g fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round">
+      {GLYPH_PATHS.map((d) => <path key={d} d={d} />)}
+    </g>
+  );
+}
+
+/** The gradient tile behind the glyph: orange top-left into rose, cooling to blue at the bottom. */
+function Tile({ id }: { id: string }) {
+  return (
+    <>
+      <defs>
+        <radialGradient id={`${id}a`} cx="0.15" cy="0.1" r="0.9"><stop offset="0" stopColor="#ff9a3c" /><stop offset="0.55" stopColor="#f0745a" stopOpacity=".9" /><stop offset="1" stopColor="#f0745a" stopOpacity="0" /></radialGradient>
+        <radialGradient id={`${id}b`} cx="0.75" cy="1" r="0.8"><stop offset="0" stopColor="#7fa7d8" /><stop offset="0.6" stopColor="#a68fc0" stopOpacity=".7" /><stop offset="1" stopColor="#a68fc0" stopOpacity="0" /></radialGradient>
+        <linearGradient id={`${id}c`} x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#ff8a3d" /><stop offset="0.5" stopColor="#e97a7a" /><stop offset="1" stopColor="#8fb0dc" /></linearGradient>
+      </defs>
+      <rect x="0" y="0" width="100" height="100" rx="24" fill={`url(#${id}c)`} />
+      <rect x="0" y="0" width="100" height="100" rx="24" fill={`url(#${id}b)`} />
+      <rect x="0" y="0" width="100" height="100" rx="24" fill={`url(#${id}a)`} />
+    </>
+  );
+}
+
+/** App mark. `mono` draws just the glyph in the current colour (on cards, small places). */
 export function LogoMark({ size = 28, mono = false }: { size?: number; mono?: boolean }) {
   const id = useId();
-  const fill = mono ? "currentColor" : `url(#${id})`;
+  if (mono) return <svg width={size} height={size} viewBox="-4 -4 108 108" role="img" aria-label="Folio"><Glyph color="currentColor" width={8} /></svg>;
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Folio">
-      <defs>
-        <linearGradient id={id} x1="0.1" y1="1" x2="0.9" y2="0">
-          <stop offset="0" style={{ stopColor: "var(--g1)" }} /><stop offset="0.5" style={{ stopColor: "var(--g2)" }} /><stop offset="1" style={{ stopColor: "var(--g3)" }} />
-        </linearGradient>
-      </defs>
-      <path d="M46 6Q51 51 90 56Q51 61 46 96Q41 61 8 56Q41 51 46 6Z" fill={fill} />
-      <path d="M46 6Q51 51 90 56Q51 61 46 96Z" fill="#fff" fillOpacity={mono ? 0.28 : 0.2} />
-      <circle cx="79" cy="19" r="8" fill={fill} />
+      <Tile id={id} />
+      <g transform="translate(19 19) scale(.62)"><Glyph width={10} /></g>
     </svg>
   );
 }
 
 export function AppIcon({ size = 76 }: { size?: number }) {
-  return (
-    <div className="app-icon" style={{ width: size, height: size, background: "linear-gradient(135deg,#16181d,#06070a)", display: "grid", placeItems: "center" }}>
-      <LogoMark size={size * 0.62} />
-    </div>
-  );
+  return <LogoMark size={size} />;
 }
 
-/**
- * Loading mark: the small star comes forward while the big one recedes into its place, then they
- * swap back. The receding star dims, so depth reads correctly while the two pass each other.
- */
+/** Loading mark: the tile with its rays drawing in, one after another, on a slow loop. */
 export function LogoLoader({ size = 64 }: { size?: number }) {
   const id = useId();
-  const star = (
-    <>
-      <path d="M46 6Q51 51 90 56Q51 61 46 96Q41 61 8 56Q41 51 46 6Z" fill={`url(#${id})`} />
-      <path d="M46 6Q51 51 90 56Q51 61 46 96Z" fill="#fff" fillOpacity={0.2} />
-    </>
-  );
   return (
     <svg className="logo-loader" width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Loading Folio">
-      <defs>
-        <linearGradient id={id} x1="0.1" y1="1" x2="0.9" y2="0">
-          <stop offset="0" style={{ stopColor: "var(--g1)" }} /><stop offset="0.5" style={{ stopColor: "var(--g2)" }} /><stop offset="1" style={{ stopColor: "var(--g3)" }} />
-        </linearGradient>
-      </defs>
-      <g className="lm-big">{star}</g>
-      <g className="lm-small">{star}</g>
+      <Tile id={id} />
+      <g transform="translate(19 19) scale(.62)" fill="none" stroke="#fff" strokeWidth={10} strokeLinecap="round" strokeLinejoin="round">
+        {GLYPH_PATHS.map((d, i) => <path key={d} d={d} pathLength={1} className="ray" style={{ animationDelay: `${i * 90}ms` }} />)}
+      </g>
     </svg>
   );
 }

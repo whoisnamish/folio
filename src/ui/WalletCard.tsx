@@ -3,7 +3,6 @@ import type { Account } from "../api.ts";
 import { Ctx } from "../ctx.ts";
 import { fmtDate, formatMoney } from "../format.ts";
 import { CardArt, Chip, isArtTheme } from "./CardArt.tsx";
-import { Icon } from "./Icon.tsx";
 import { CountUp } from "./motion.tsx";
 import { LogoMark } from "./Logo.tsx";
 
@@ -39,69 +38,39 @@ export function cardLine(a: Account, today = new Date()): string {
     : "No balance reported yet";
 }
 
-/** Digital payment card. Shows only the last four digits; never a full number or CVV. */
-export function WalletCard({ account, onClick, peek = false, masked = false }: { account: Account; onClick?: () => void; peek?: boolean; masked?: boolean }) {
+/** Look for an account's card: the user's own card art, or a reference finish for everything else. */
+const FINISH: Record<string, { label: string; dark: boolean }> = {
+  graphite: { label: "Platinum", dark: true }, plum: { label: "Signature", dark: true }, ember: { label: "Copper", dark: true },
+  ocean: { label: "Frost", dark: false }, mint: { label: "Mint", dark: false }, sand: { label: "Gold", dark: false },
+};
+const kindLabel = (a: Account) => a.cardType ?? (a.kind === "wallet" ? "Stored-value wallet" : a.kind === "cash" ? "Cash" : a.kind === "bank" ? "Bank account" : "Card");
+const network = (a: Account) => /visa/i.test(a.cardType ?? "") ? "VISA" : /master/i.test(a.cardType ?? "") ? "mastercard" : /amex|american/i.test(a.cardType ?? "") ? "AMEX" : /rupay/i.test(a.cardType ?? "") ? "RuPay" : null;
+
+/**
+ * A payment card. Shows the last four digits only — never a full number or CVV.
+ * `peek` keeps the face clean for stacked presentations; `masked` hides the balance line.
+ */
+export function WalletCard({ account, onClick, peek = false, masked = false, showBalance = false }: { account: Account; onClick?: () => void; peek?: boolean; masked?: boolean; showBalance?: boolean }) {
   const a = account;
   const holder = useContext(Ctx)?.user?.name;
-  const has = a.balanceMinor != null;
-  const bal = has ? (masked ? "••••••" : formatMoney(a.balanceMinor!, a.currency)) : "Balance unavailable";
-  const type = a.cardType ?? (a.kind === "wallet" ? "Stored-value wallet" : a.kind === "cash" ? "Cash" : "Account");
-  const updated = cardLine(a);
-  // A card behind the front one shows its balance if known, otherwise just the mark (not the word "Unavailable").
-  const peekMark = has ? <span className="pc-peek num">{bal}</span> : <span className="pc-mark" aria-hidden="true"><LogoMark size={20} mono /></span>;
   const art = isArtTheme(a.theme);
-
-  const body = art ? (
-    // The user's own card designs: the art sits underneath, Folio's balance hierarchy on top.
+  const f = FINISH[a.theme] ?? FINISH.graphite;
+  const has = a.balanceMinor != null;
+  const bal = has ? (masked ? "••••••" : formatMoney(a.balanceMinor!, a.currency)) : "No balance yet";
+  const label = `${a.bank ?? a.name} ${kindLabel(a)}${a.last4 ? ` ending ${a.last4}` : ""}${has && !masked ? `, ${formatMoney(a.balanceMinor!, a.currency)}` : ""}`;
+  const face = art ? <CardArt theme={a.theme} holder={holder} /> : (
     <>
-      <CardArt theme={a.theme} />
-      <div className="pc-top">
-        <div className="pc-brand">
-          <div className="bank">{a.bank ?? a.name}</div>
-          <div className="type">{type}</div>
-        </div>
-        {peek ? peekMark
-          : a.theme === "axis-privilege" ? <span className="pc-tier">PRIVILEGE</span> : <span className="pc-mark"><LogoMark size={20} mono /></span>}
-      </div>
-      <div className="pc-hardware" aria-hidden="true"><Chip /><Icon name="wave" className="pc-wave" /></div>
-      <div className="pc-foot">
-        <div className="pc-money">
-          <div className={`bal ${has ? "" : "none"}`}>{has && !masked ? <CountUp id={`card-${a.id}`} value={a.balanceMinor!} format={(v) => formatMoney(Math.round(v), a.currency)} /> : bal}</div>
-          <div className="meta">{updated}</div>
-        </div>
-        <div className="pc-bot">
-          <div className="row" style={{ gap: 8, minWidth: 0 }}>
-            {a.theme === "axis-privilege" && holder && <span className="pc-holder">{holder.toUpperCase()}</span>}
-            {a.last4 && <span className="digits" aria-label={`Card ending ${a.last4}`}>•••• {a.last4}</span>}
-            <span className="ccy">{a.currency}</span>
-          </div>
-          {a.theme === "icici-student" && <span className="pc-network" aria-label="Visa">VISA</span>}
-        </div>
-      </div>
-    </>
-  ) : (
-    <>
-      <div className="pc-top">
-        <div><div className="bank">{a.bank ?? a.name}</div><div className="type">{type}</div></div>
-        {peek ? peekMark : <span className="pc-mark"><LogoMark size={22} mono /></span>}
-      </div>
-      <div className="pc-mid">
-        <div className="bal-label">Available balance</div>
-        <div className={`bal ${has ? "" : "none"}`}>{has && !masked ? <CountUp id={`card-${a.id}`} value={a.balanceMinor!} format={(v) => formatMoney(Math.round(v), a.currency)} /> : bal}</div>
-      </div>
-      <div className="pc-bot">
-        <div className="row" style={{ gap: 10 }}>
-          <Icon name="wave" className="pc-wave" />
-          {a.last4 && <span className="digits" aria-label={`Card ending ${a.last4}`}>•••• {a.last4}</span>}
-          <span className="ccy">{a.currency}</span>
-        </div>
-        <div className="meta">{updated}</div>
+      <div className="bc-top"><span className="bc-type">{kindLabel(a)}</span><span className="bc-bank">{a.kind === "cash" ? <LogoMark size={22} mono /> : (a.bank ?? a.name)}</span></div>
+      {(a.kind === "card" || a.kind === "bank") && !peek && <svg className="bc-chip" viewBox="0 0 124 92" aria-hidden="true"><Chip /></svg>}
+      <div className="bc-bot">
+        <span className="bc-num">{a.last4 ? `•••• ${a.last4}` : a.name}</span>
+        <span className="bc-net">{network(a) ?? a.currency}</span>
       </div>
     </>
   );
-  const label = `${a.bank ?? a.name} ${type}${a.last4 ? ` ending ${a.last4}` : ""}, ${has ? bal : "balance unavailable"}`;
-  const cls = `pay-card ${a.theme} ${art ? "art" : ""} ${peek ? "peek" : ""}`;
+  const cls = `bcard ${art ? "art" : `pay-card ${a.theme} ${f.dark ? "dark" : "light"}`} ${peek ? "peek" : ""}`;
+  const body = <>{face}{showBalance && <span className="bc-bal num">{has && !masked ? <CountUp id={`card-${a.id}`} value={a.balanceMinor!} format={(v) => formatMoney(Math.round(v), a.currency)} /> : bal}</span>}</>;
   return onClick
-    ? <button className={cls} onClick={onClick} aria-label={label}>{body}</button>
-    : <div className={cls} aria-label={label}>{body}</div>;
+    ? <button type="button" className={cls} onClick={onClick} aria-label={label}>{body}</button>
+    : <div className={cls} role="img" aria-label={label}>{body}</div>;
 }
