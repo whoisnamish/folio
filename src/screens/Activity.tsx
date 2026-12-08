@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { takeHandoff } from "../ui/prefs.ts";
 import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { dayLabel, formatMoney } from "../format.ts";
@@ -11,9 +12,14 @@ const TYPES = [["", "All"], ["expense", "Expenses"], ["income", "Money in"], ["r
 
 export function Activity() {
   const { version, accounts, categories, openTxn, openImport } = useApp();
-  const [q, setQ] = useState("");
+  // The sidebar search and the Cards screen hand a query or an account filter over when they open Activity.
+  const [q, setQ] = useState(() => takeHandoff("q") ?? "");
   const [type, setType] = useState("");
-  const [f, setF] = useState({ category: "", account: "", from: "", to: "" });
+  const [f, setF] = useState(() => ({ category: "", account: takeHandoff("account") ?? "", from: "", to: "" }));
+  useEffect(() => {
+    const on = () => { const nq = takeHandoff("q"), na = takeHandoff("account"); if (nq != null) setQ(nq); if (na != null) setF((x) => ({ ...x, account: na })); };
+    window.addEventListener("folio:handoff", on); return () => window.removeEventListener("folio:handoff", on);
+  }, []);
   const [showFilters, setShowFilters] = useState(false);
   const active = Object.values(f).filter(Boolean).length;
   const query = useMemo(() => {

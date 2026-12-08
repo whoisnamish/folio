@@ -3,6 +3,7 @@ import { all, get, run, insert, now, tx } from "./db.js";
 import { sha256, randomToken, hashPassword, verifyPassword } from "./crypto.js";
 import { DEFAULT_CATEGORIES } from "../shared/categories.js";
 import { CURRENCIES } from "../shared/money.js";
+import { credsFor } from "./services/groww.js";
 
 const COOKIE = "folio_session";
 const SESSION_DAYS = 30;
@@ -10,7 +11,7 @@ const PROD = process.env.NODE_ENV === "production";
 
 export interface User {
   id: number; email: string; name: string; base_currency: string; monthly_budget_minor: number | null;
-  alert_threshold: number; last_reviewed_at: string; av_key_enc: string | null; anthropic_key_enc: string | null;
+  alert_threshold: number; last_reviewed_at: string; av_key_enc: string | null; groww_key_enc?: string | null; groww_secret_enc?: string | null; anthropic_key_enc: string | null;
   ingest_token_hash: string | null; created_at: string; pass_hash: string; onboarded_at: string | null; tour_step: number;
   accent: string | null; profile: string | null; market_symbols: string | null; notify: string | null;
 }
@@ -61,8 +62,8 @@ export function publicUser(u: User) {
   return {
     id: u.id, email: u.email, name: u.name, baseCurrency: u.base_currency, monthlyBudgetMinor: u.monthly_budget_minor,
     alertThreshold: u.alert_threshold, lastReviewedAt: u.last_reviewed_at,
-    hasMarketKey: !!u.av_key_enc, hasAssistantKey: !!u.anthropic_key_enc, hasIngestToken: !!u.ingest_token_hash, onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
-    accent: u.accent ?? "folio", profile: parseProfile(u.profile), notify: notifyPrefs(u.notify),
+    hasMarketKey: !!credsFor(u), marketSource: credsFor(u)?.kind ?? null, hasAssistantKey: !!u.anthropic_key_enc, hasIngestToken: !!u.ingest_token_hash, onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
+    accent: u.accent ?? "teal", profile: parseProfile(u.profile), notify: notifyPrefs(u.notify),
     marketSymbols: ((): string[] => { try { const v = JSON.parse(u.market_symbols ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })(),
   };
 }

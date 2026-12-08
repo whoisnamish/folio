@@ -114,6 +114,10 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS due_day INTEGER;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_topup TEXT;
 -- Your plan for a holding, in your words ("Long-term keep", "Watch").
 ALTER TABLE holdings ADD COLUMN IF NOT EXISTS plan TEXT;
+-- Groww: per-user key + secret (encrypted); holdings imported from Groww are marked so a re-sync updates them.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS groww_key_enc TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS groww_secret_enc TEXT;
+ALTER TABLE holdings ADD COLUMN IF NOT EXISTS source TEXT;
 CREATE TABLE IF NOT EXISTS market_cache (key TEXT PRIMARY KEY, payload TEXT NOT NULL, fetched_at TEXT COLLATE "C" NOT NULL);
 CREATE TABLE IF NOT EXISTS rate_hits (key TEXT NOT NULL, at BIGINT NOT NULL);
 CREATE INDEX IF NOT EXISTS rate_hits_key ON rate_hits(key, at);

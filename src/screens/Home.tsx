@@ -1,235 +1,349 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { motion } from "motion/react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { fmtMonth, formatMoney, relTime, slotColor } from "../format.ts";
+import { decimals, fromMinor } from "../../shared/money.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, ThemeToggle, toast, useLoad, useMedia } from "../ui/kit.tsx";
 import { TxnRow } from "../ui/TxnRow.tsx";
-import { Reveal } from "../ui/Reveal.tsx";
-import TradingViewWidget from "@/components/TradingViewWidget";
-import { MarketSheet } from "./MarketSheet.tsx";
-import { spring, SPRING, type SpringHandle } from "../ui/spring.ts";
 import { WalletCard } from "../ui/WalletCard.tsx";
 import { CountUp } from "../ui/motion.tsx";
+import { handOff, useHideAmounts, usePref } from "../ui/prefs.ts";
+import TradingViewWidget from "@/components/TradingViewWidget";
+import { MarketSheet } from "./MarketSheet.tsx";
+
+const MASK = "••••••";
+const greet = () => { const h = new Date().getHours(); return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
+/** minor units in `from` → minor units in `to` at `rate` (1 from = rate to). */
+const conv = (minor: number, from: string, to: string, rate: number) => Math.round(fromMinor(minor, from) * rate * 10 ** decimals(to));
+
+/** Live reference rates from the account's base currency, shared by Home and the dashboard. */
+function useRates(base: string) {
+  const { data } = useLoad(() => api(`/fx/live?base=${base}&to=INR,USD,JPY,EUR`), [base]);
+  return data as { base: string; date: string; rates: Record<string, number>; stale: boolean } | undefined;
+}
 
 export function Home() {
   const { user, setUser, version, refresh, go, openTxn, openImport, openAccount } = useApp();
   const { data, error } = useLoad(() => api("/home"), [version]);
-  const [front, setFront] = useState<number | null>(null);
+  const desktop = useMedia("(min-width: 900px)");
+  const rates = useRates(user.baseCurrency);
+  const [hide, setHide] = useHideAmounts();
+  const [shown, setShown] = usePref<string>("folio-display-ccy", user.baseCurrency);
   const [marketOpen, setMarketOpen] = useState(false);
-  const watch = user.marketSymbols ?? [];
-  // Card stack reorder animates with FLIP + springs: measure, reorder, then spring each card from
-  // where it was on screen (including mid-animation) to its new slot.
-  const slots = useRef(new Map<number, HTMLDivElement>());
-  const before = useRef<Map<number, number> | null>(null);
-  const moving = useRef(new Map<number, SpringHandle>());
-  // The card-stack hint is shown until the stack has been used once.
-  const [hintSeen, setHintSeen] = useState(() => { try { return localStorage.getItem("folio-stack-hint") === "1"; } catch { return false; } });
-  const bringForward = (id: number) => {
-    if (!hintSeen) { setHintSeen(true); try { localStorage.setItem("folio-stack-hint", "1"); } catch { /* private mode */ } }
-    before.current = new Map([...slots.current].map(([k, el]) => [k, el.getBoundingClientRect().top]));
-    setFront(id);
-  };
-  useLayoutEffect(() => {
-    const prev = before.current;
-    if (!prev) return;
-    before.current = null;
-    for (const [id, el] of slots.current) {
-      moving.current.get(id)?.stop();
-      el.style.transform = "";
-      const dy = (prev.get(id) ?? 0) - el.getBoundingClientRect().top;
-      if (!dy) continue;
-      el.style.transform = `translate3d(0, ${dy}px, 0)`;
-      moving.current.set(id, spring(dy, 0, SPRING.smooth, (v) => { el.style.transform = v ? `translate3d(0, ${v}px, 0)` : ""; }));
-    }
-  }, [front]);
-  const stacked = useMedia("(max-width: 639px), (min-width: 1100px)");
   const first = user.name.split(" ")[0];
-  const hour = new Date().getHours();
-  const greeting = hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  // Base currency first, then INR and USD (what the person asked to switch between), without repeats.
+  const ccys = [...new Set([user.baseCurrency, "INR", "USD"])];
+  const display = ccys.includes(shown) && (shown === user.baseCurrency || rates?.rates[shown]) ? shown : user.baseCurrency;
 
-  async function markReviewed() {
-    const r = await api("/review", { method: "POST" });
-    setUser(r.user); refresh(); toast("Marked as reviewed");
-  }
-  const head = (
-    <header className="home-head">
-      <div className="between">
-        <div className="wordmark hide-desktop"><LogoMark size={26} /><span>Folio</span></div>
-        <div className="eyebrow show-desktop">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</div>
-        <div className="row" style={{ gap: 8 }}>
-          <ThemeToggle />
-          <button className="avatar hide-desktop" aria-label="Settings" onClick={() => go("settings")}>{first[0]?.toUpperCase()}</button>
-        </div>
-      </div>
-      <div>
-        <div className="eyebrow hide-desktop">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</div>
-        <h1 className="greeting"><Reveal text={`${greeting}, `} once="greeting" /><Reveal text={first} className="name" delay={0.12} once="greeting-name" /></h1>
-        {data?.insights && <Insights change={data.insights.change} more={data.insights.more} />}
-      </div>
-    </header>
-  );
-  if (error) return <div className="screen">{head}<p className="error">{error}</p></div>;
-  if (!data) return <div className="screen">{head}<Skeleton h={220} /><Skeleton h={120} /><Skeleton h={220} /></div>;
+  if (error) return <div className="screen"><p className="error">{error}</p></div>;
+  if (!data) return <div className="screen"><Skeleton h={340} /><Skeleton h={80} /><Skeleton h={200} /></div>;
 
-  const { summary: s, sinceLastVisit: v } = data;
+  const bal = data.balance as { minor: number; currency: string; counted: number; skipped: number };
+  const rate = display === bal.currency ? 1 : rates?.rates[display] ?? null;
+  const shownMinor = rate == null ? bal.minor : conv(bal.minor, bal.currency, display, rate);
+  const money = (m: number, c: string) => (hide ? MASK : formatMoney(m, c));
   const cards = data.accounts.filter((a: any) => a.kind === "card" || a.kind === "bank");
-  const wallets = data.accounts.filter((a: any) => a.kind === "wallet" || a.kind === "cash");
-  // On a phone the cards overlap like a wallet; the chosen card sits in front.
-  const frontId = front ?? cards[0]?.id;
-  const ordered = stacked ? [...cards.filter((a: any) => a.id !== frontId), ...cards.filter((a: any) => a.id === frontId)] : cards;
-  const weekTotal = data.week.reduce((a: number, d: any) => a + d.total, 0), weekMax = Math.max(1, ...data.week.map((d: any) => d.total));
-  const freshChanges = v.changes.filter((c: any) => c.kind === "balance"), standing = v.changes.filter((c: any) => c.kind !== "balance");
-  const caughtUp = v.count === 0 && freshChanges.length === 0;
-  const state = s.budget == null ? "" : s.spent > s.budget ? "over" : s.pctUsed >= user.alertThreshold ? "warning" : "";
-  const changeRow = (c: any, i: number) => {
-    const [text, minor, ccy] = c.text.split("|");
-    return (
-      <div className="cell" key={`c${i}`}>
-        <span className="tx-icon" style={{ ["--tint" as any]: c.kind === "over" || c.kind === "overdue" ? "var(--negative)" : c.kind === "warning" ? "#ff9f0a" : "var(--s1)" }}><Icon name={c.kind === "balance" ? "card" : c.kind === "overdue" ? "calendar" : "bell"} /></span>
-        <span className="grow subhead">{text}</span>
-        {minor && <span className="tx-amount">{formatMoney(Number(minor), ccy)}</span>}
-      </div>
-    );
-  };
+  const openCard = (id: number) => { handOff("card", String(id)); go("cards"); };
+  const markReviewed = async () => { const r = await api("/review", { method: "POST" }); setUser(r.user); refresh(); toast("Marked as reviewed"); };
+  const insight = data.insights?.more?.[0];
+  const other = ccys.find((c) => c !== user.baseCurrency) ?? "USD";
+  const otherRate = rates?.rates[other];
+
+  if (desktop) return <Dashboard data={data} rates={rates} hide={hide} setHide={setHide} display={display} setShown={setShown} ccys={ccys} shownMinor={shownMinor} openCard={openCard} />;
 
   return (
-    <div className="screen home">
-      {head}
-
-      <div className="home-grid">
-      <div className="home-col">
-      <section aria-label="Cards" data-tour="cards">
-        <div className={`wallet-stack ${stacked ? "stacked" : ""}`}>
-          {ordered.map((a: any, i: number) => {
-            const peek = stacked && i < ordered.length - 1;
-            return (
-              <div className="card-slot" key={a.id} ref={(el) => { if (el) slots.current.set(a.id, el); else slots.current.delete(a.id); }}>
-                <WalletCard account={a} peek={peek} onClick={() => (peek ? bringForward(a.id) : openAccount(a))} />
-              </div>
-            );
-          })}
+    <div className="screen home stack" style={{ gap: 22 }}>
+      <header className="top-bar">
+        <button className="who" onClick={() => go("settings")} aria-label="Profile and settings">
+          <span className="avatar" aria-hidden="true">{first[0]?.toUpperCase()}</span>
+          <span><small>{greet()}</small><b>{first}</b></span>
+        </button>
+        <div className="row" style={{ gap: 8 }}>
+          <ThemeToggle />
+          <button className="circle-btn glass" aria-label="Assistant" onClick={() => go("ask")}><Icon name="spark" /></button>
+          <button className="circle-btn glass" aria-label={`${data.sinceLastVisit.count} new since your last visit`} onClick={() => go("activity")}><Icon name="bell" />{data.sinceLastVisit.count > 0 && <span className="dot" />}</button>
         </div>
-        {cards.length === 0 && <div className="card"><Empty icon="card" title="No cards yet"><button className="btn tinted small" onClick={() => openAccount("new")}>Add a card</button></Empty></div>}
-        {stacked && cards.length > 1 && !hintSeen && <p className="caption faint" style={{ textAlign: "center", marginTop: 10 }}>Tap a card behind to bring it forward</p>}
+      </header>
+
+      {/* The glass folder: cards tucked inside, the balance on the front pocket. */}
+      <section className="folder rise" aria-label="Balance and cards" data-tour="cards">
+        <div className="folder-back" />
+        <div className="folder-cards">
+          {[...cards].slice(0, 3).reverse().map((a: any) => (
+            <div className="folder-card" key={a.id}><WalletCard account={a} peek masked={hide} onClick={() => openCard(a.id)} /></div>
+          ))}
+          {cards.length === 0 && <button className="folder-card" onClick={() => openAccount("new")} style={{ height: "70%", borderRadius: 20, border: "1.5px dashed rgba(234,250,244,.35)", color: "#eafaf4", display: "grid", placeItems: "center", fontWeight: 600 }}>+ Add your first card</button>}
+        </div>
+        <div className="folder-pocket">
+          <div className="between">
+            <span className="lbl">Total balance
+              <button className="eye" onClick={() => setHide(!hide)} aria-label={hide ? "Show amounts" : "Hide amounts"} aria-pressed={hide}><Icon name={hide ? "eyeOff" : "eye"} /></button>
+            </span>
+            <CcySwitch value={display} options={ccys} onChange={setShown} disabled={(c) => c !== user.baseCurrency && !rates?.rates[c]} />
+          </div>
+          <div className="pocket-row">
+            <div style={{ minWidth: 0 }}>
+              <div className="big-num num">{hide ? MASK : <CountUp id={`bal-${display}`} value={shownMinor} format={(v) => formatMoney(Math.round(v), display)} />}</div>
+              <div className="sub">{display !== bal.currency ? `Converted from ${bal.currency} at today's rate` : `${bal.counted} account${bal.counted === 1 ? "" : "s"}${bal.skipped ? ` · ${bal.skipped} without a rate` : ""}`}</div>
+            </div>
+            <button className="circle-btn" style={{ background: "rgba(234,250,244,.16)", color: "#eafaf4" }} aria-label="All cards" onClick={() => go("cards")}><Icon name="chevron" /></button>
+          </div>
+        </div>
       </section>
 
-      <nav className="quick-pills" aria-label="Quick actions">
-        <button onClick={() => openTxn("new")}><Icon name="plus" />Add</button>
-        <button onClick={() => openImport()}><Icon name="tray" />Import</button>
+      <nav className="g-row rise" aria-label="Quick actions">
+        <button className="g-action" onClick={() => openTxn("new")}><span className="g-btn ink"><Icon name="plus" /></span>Add</button>
+        <button className="g-action" onClick={() => openImport()}><span className="g-btn"><Icon name="tray" /></span>Import</button>
+        <button className="g-action" onClick={() => go("plan")}><span className="g-btn"><Icon name="pie" /></span>Budget</button>
+        <button className="g-action" onClick={() => go("invest")}><span className="g-btn"><Icon name="trend" /></span>Invest</button>
       </nav>
 
-      {wallets.length > 0 && (
-        <div className="list">
-          {wallets.map((a: any) => (
-            <button className="cell" key={a.id} onClick={() => openAccount(a)}>
-              <span className="tx-icon" style={{ ["--tint" as any]: "var(--s3)" }}><Icon name="wallet" /></span>
-              <span className="grow"><span className="headline truncate" style={{ display: "block" }}>{a.name}</span><span className="footnote muted truncate" style={{ display: "block" }}>{a.kind === "cash" ? "Cash" : "Stored-value wallet"}</span></span>
-              <span className="value num subhead">{a.balanceMinor != null ? formatMoney(a.balanceMinor, a.currency) : "Unavailable"}</span>
-              <Icon name="chevron" className="chev" />
-            </button>
-          ))}
-        </div>
+      <div className="duo-cards rise">
+        <button className="gl-card" onClick={() => setShown(display === other ? user.baseCurrency : other)} aria-label="Exchange rate, tap to switch the balance currency">
+          <span className="k"><Icon name="swap" />Exchange rate</span>
+          <span className="v num">{otherRate ? `${fmtRate(otherRate)}` : "—"}</span>
+          <span className="s">{otherRate ? `${other} per 1 ${user.baseCurrency}${rates?.date ? ` · ${new Date(rates.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}` : "Rate unavailable offline"}</span>
+        </button>
+        <button className="gl-card ink" onClick={() => go("plan")}>
+          <span className="k"><Icon name="spark" />Insight</span>
+          <span className="s" style={{ fontSize: 13.5, lineHeight: 1.4 }}>{insight?.text ?? data.insights?.change ?? "Add a few transactions and Folio will start spotting patterns."}</span>
+        </button>
+      </div>
+
+      <MonthPanel s={data.summary} week={data.week} hide={hide} />
+
+      {data.sinceLastVisit.count > 0 && (
+        <section className="visit-line" aria-label="Since your last visit">
+          <button className="grow" onClick={() => go("activity")}>
+            <span className="count-pill">{data.sinceLastVisit.count}</span>
+            <span className="grow" style={{ minWidth: 0 }}><span className="headline" style={{ display: "block" }}>New since {relTime(data.sinceLastVisit.since)}</span></span>
+          </button>
+          <button className="btn small gray" onClick={markReviewed}>Mark reviewed</button>
+        </section>
       )}
 
-        <section aria-label="Latest transactions" data-tour="transactions">
-          <div className="between section-label"><span>Latest Transactions</span>{data.recent.length > 0 && <button className="btn plain small" style={{ minHeight: 24 }} onClick={() => go("activity")}>See all</button>}</div>
-          <div className="list">
-            {data.recent.slice(0, 5).map((t: any) => <TxnRow key={t.id} t={t} onClick={() => openTxn(t)} />)}
-            {data.recent.length === 0 && (
-              <Empty icon="tray" title="No transactions yet">
-                <p className="subhead">Paste your bank messages and Folio will read the amount, merchant, card and balance.</p>
-                <button className="btn primary small" onClick={() => openImport()}>Import bank messages</button>
-              </Empty>
-            )}
+      <section aria-label="Recent transactions" data-tour="transactions">
+        <div className="sec-head"><h2>Transactions</h2>{data.recent.length > 0 && <button onClick={() => go("activity")}>See all</button>}</div>
+        <div className="list">
+          {data.recent.slice(0, 5).map((t: any) => <TxnRow key={t.id} t={t} onClick={() => openTxn(t)} />)}
+          {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><p className="subhead">Paste your bank messages and Folio reads the amount, merchant, card and balance.</p><button className="btn primary small" onClick={() => openImport()}>Import bank messages</button></Empty>}
+        </div>
+        {data.needsReview > 0 && <button className="btn gray block" style={{ marginTop: 12 }} onClick={() => go("activity")}>{data.needsReview} to review</button>}
+      </section>
+
+      <Watch onEdit={() => setMarketOpen(true)} />
+      {marketOpen && <MarketSheet onClose={() => setMarketOpen(false)} />}
+    </div>
+  );
+}
+
+const fmtRate = (r: number) => (r >= 100 ? r.toFixed(1) : r >= 1 ? r.toFixed(3) : r.toFixed(4));
+
+/** Segmented currency switch; the light knob glides to the chosen currency. */
+function CcySwitch({ value, options, onChange, disabled }: { value: string; options: string[]; onChange: (c: string) => void; disabled: (c: string) => boolean }) {
+  return (
+    <div className="ccy-switch" role="group" aria-label="Show balance in">
+      {options.map((c) => (
+        <button key={c} aria-pressed={value === c} disabled={disabled(c)} onClick={() => onChange(c)} style={disabled(c) ? { opacity: 0.4 } : undefined}>
+          {value === c && <motion.span layoutId="ccy-knob" className="knob" style={{ left: 0, right: 0, top: 0, bottom: 0, zIndex: -1 }} />}
+          {c}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function MonthPanel({ s, week, hide }: { s: any; week: any[]; hide: boolean }) {
+  const { go } = useApp();
+  const weekMax = Math.max(1, ...week.map((d: any) => d.total));
+  return (
+    <button className="month-panel" data-tour="budget" onClick={() => go("plan")} aria-label={`${fmtMonth(s.month)} spending`}>
+      <span className="grow">
+        <span className="eyebrow">{fmtMonth(s.month)}</span>
+        {hide ? <span className="figure">{MASK}</span> : <CountUp id="home-month" className="figure" value={s.spent} format={(v) => formatMoney(Math.round(v), s.currency)} />}
+        <span className="footnote muted" style={{ display: "block" }}>
+          {s.budget != null ? (s.remaining >= 0 ? `${hide ? MASK : formatMoney(s.remaining, s.currency)} left of budget` : <span className="neg">Over budget</span>) : "spent · no budget set"}
+        </span>
+      </span>
+      <span className="week-wrap">
+        <span className="week" aria-hidden="true">
+          {week.map((d: any, i: number) => (
+            <span className={`day ${i === 6 ? "today" : ""}`} key={d.date}>
+              <span className="cap">{d.parts.filter((p: any) => p.value > 0).map((p: any) => <i key={p.slot} style={{ height: `${(p.value / weekMax) * 100}%`, background: slotColor(p.slot) }} />)}</span>
+              {new Date(`${d.date}T00:00:00`).toLocaleDateString("en-GB", { weekday: "narrow" })}
+            </span>
+          ))}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function Watch({ onEdit }: { onEdit: () => void }) {
+  const { user } = useApp();
+  const watch = user.marketSymbols ?? [];
+  return (
+    <section aria-label="Market watch">
+      <div className="sec-head"><h2>Market watch</h2><button onClick={onEdit}>{watch.length ? "Edit" : "Add"}</button></div>
+      {watch.length > 0
+        ? <div className="market-frame"><TradingViewWidget symbols={watch} /></div>
+        : <div className="card"><Empty icon="trend" title="Watch your markets"><p className="subhead">Paste a TradingView link to a stock, index or crypto and its live chart shows here.</p><button className="btn tinted small" onClick={onEdit}>Add a TradingView link</button></Empty></div>}
+    </section>
+  );
+}
+
+/* ============================== Website dashboard ============================== */
+
+/** A column of dots per value: how many are lit shows the size. */
+function DotBars({ values, rows = 6, alt = false }: { values: number[]; rows?: number; alt?: boolean }) {
+  const max = Math.max(1e-9, ...values.map(Math.abs));
+  return (
+    <div className="dotbars" aria-hidden="true">
+      {values.map((v, i) => { const n = v ? Math.max(1, Math.round((Math.abs(v) / max) * rows)) : 0; return <span key={i}>{Array.from({ length: rows }, (_, j) => <i key={j} className={j < n ? `on ${alt ? "alt" : ""}` : ""} />)}</span>; })}
+    </div>
+  );
+}
+
+function Dashboard({ data, rates, hide, setHide, display, setShown, ccys, shownMinor, openCard }: any) {
+  const { user, go, openTxn, openImport, openAccount } = useApp();
+  const port = useLoad(() => api("/portfolio?range=1M"), []);
+  const s = data.summary, flow: { date: string; in: number; out: number }[] = data.flow, base = data.balance.currency;
+  const money = (m: number, c = base) => (hide ? MASK : formatMoney(m, c));
+  const last14 = flow.slice(-14);
+  const tIn = flow.reduce((a, d) => a + d.in, 0), tOut = flow.reduce((a, d) => a + d.out, 0);
+  const cards = data.accounts.filter((a: any) => a.kind === "card" || a.kind === "bank");
+  const inr = port.data?.totals?.find((t: any) => t.value != null);
+  const portHist: number[] = inr?.history?.map((p: any) => p.value) ?? [];
+  const sample = (xs: number[], n: number) => (xs.length <= n ? xs : Array.from({ length: n }, (_, i) => xs[Math.round((i * (xs.length - 1)) / (n - 1))]));
+  let run = 0; const netRun = last14.map((d) => (run += d.in - d.out));
+  const first = user.name.split(" ")[0];
+
+  return (
+    <div className="screen stack" style={{ gap: 18 }}>
+      <div className="between dash-hello rise" style={{ alignItems: "flex-end" }}>
+        <div><h1>{greet()}, {first}</h1><p>{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · {data.insights?.change ?? "Here's where your money stands."}</p></div>
+        <div className="row" style={{ gap: 8 }}>
+          <ThemeToggle />
+          <button className="circle-btn glass" onClick={() => setHide(!hide)} aria-pressed={hide} aria-label={hide ? "Show amounts" : "Hide amounts"}><Icon name={hide ? "eyeOff" : "eye"} /></button>
+        </div>
+      </div>
+
+      <div className="dash">
+        <section className="glass panel c-4 rise" aria-label="Cards">
+          <div className="panel-h"><h3>My cards</h3><button className="btn plain small" onClick={() => go("cards")}>Manage</button></div>
+          <div className="fan">
+            {cards.slice(0, 3).map((a: any) => <div key={a.id}><WalletCard account={a} peek masked={hide} onClick={() => openCard(a.id)} /></div>)}
+            {cards.length === 0 && <Empty icon="card" title="No cards yet"><button className="btn tinted small" onClick={() => openAccount("new")}>Add a card</button></Empty>}
           </div>
-          {data.needsReview > 0 && <button className="btn gray block" style={{ marginTop: 12 }} onClick={() => go("activity")}>{data.needsReview} transaction{data.needsReview === 1 ? "" : "s"} to review</button>}
         </section>
-      </div>
-      <div className="home-col">
-      <button className="month-panel" data-tour="budget" onClick={() => go("plan")} aria-label={`${fmtMonth(s.month)}: ${formatMoney(s.spent, s.currency)} spent`}>
-        <span className="grow">
-          <span className="eyebrow">{fmtMonth(s.month)}</span>
-          <CountUp id="home-month" className="figure" value={s.spent} format={(v) => formatMoney(Math.round(v), s.currency)} />
-          <span className="footnote muted" style={{ display: "block" }}>
-            {s.budget != null ? <>{s.remaining >= 0 ? `${formatMoney(s.remaining, s.currency)} left of ${formatMoney(s.budget, s.currency)}` : <span className="neg">{formatMoney(-s.remaining, s.currency)} over budget</span>}</> : "spent · no budget set"}
-          </span>
-          {s.budget != null && <span className={`progress thin ${state}`} style={{ display: "block", marginTop: 10 }}><i style={{ width: `${Math.min(100, s.pctUsed)}%` }} /></span>}
-        </span>
-        <span className="week-wrap">
-          <span className="caption faint" style={{ display: "block", textAlign: "right" }}>{formatMoney(weekTotal, s.currency)} · 7 days</span>
-          <span className="week" aria-hidden="true">
-            {data.week.map((d: any, i: number) => (
-              <span className={`day ${i === 6 ? "today" : ""}`} key={d.date}>
-                <span className="cap">{d.parts.filter((p: any) => p.value > 0).map((p: any) => <i key={p.slot} style={{ height: `${(p.value / weekMax) * 100}%`, background: slotColor(p.slot) }} />)}</span>
-                {new Date(`${d.date}T00:00:00`).toLocaleDateString("en-GB", { weekday: "narrow" })}
-              </span>
-            ))}
-          </span>
-        </span>
-      </button>
 
-      {standing.length > 0 && <div className="list">{standing.map(changeRow)}</div>}
+        <div className="c-8" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+          <div className="glass stat rise">
+            <div className="between"><span className="k"><span className="ic"><Icon name="wallet" /></span>Total balance</span>
+              <div className="ccy-switch" style={{ background: "var(--fill)" }} role="group" aria-label="Currency">
+                {ccys.map((c: string) => <button key={c} style={{ color: display === c ? "var(--on-ink)" : "var(--label-2)" }} aria-pressed={display === c} disabled={c !== base && !rates?.rates[c]} onClick={() => setShown(c)}>{display === c && <motion.span layoutId="dash-ccy" className="knob" style={{ inset: 0, background: "var(--ink)", zIndex: -1 }} />}{c}</button>)}
+              </div>
+            </div>
+            <span className="v">{money(shownMinor, display)}</span>
+            <span className="d">{display !== base ? `Converted from ${base} at the ECB reference rate` : `${data.balance.counted} account${data.balance.counted === 1 ? "" : "s"}`}</span>
+            <DotBars values={netRun} />
+          </div>
+          <button className="glass stat rise" style={{ textAlign: "left" }} onClick={() => go("invest")}>
+            <span className="k"><span className="ic"><Icon name="trend" /></span>Portfolio</span>
+            <span className="v">{inr ? money(Math.round(inr.value * 100), "INR") : port.data ? (port.data.hasKey ? "No priced holdings" : "Connect Groww") : "…"}</span>
+            <span className={`d ${inr?.dayChange > 0 ? "pos" : inr?.dayChange < 0 ? "neg" : ""}`}>{inr ? `${inr.dayChangePct > 0 ? "+" : ""}${inr.dayChangePct ?? 0}% today` : "Live prices from Groww"}</span>
+            <DotBars values={sample(portHist, 14)} alt />
+          </button>
+          <button className="glass stat rise" style={{ textAlign: "left" }} onClick={() => { handOff("q", ""); go("activity"); }}>
+            <span className="k"><span className="ic"><Icon name="in" /></span>Money in</span>
+            <span className="v pos">{money(tIn)}</span><span className="d">Last 30 days</span>
+            <DotBars values={last14.map((d) => d.in)} alt />
+          </button>
+          <button className="glass stat rise" style={{ textAlign: "left" }} onClick={() => go("plan")}>
+            <span className="k"><span className="ic"><Icon name="send" /></span>Money out</span>
+            <span className="v">{money(tOut)}</span><span className="d">Last 30 days</span>
+            <DotBars values={last14.map((d) => d.out)} />
+          </button>
+        </div>
 
-      <div className="stack" style={{ gap: 24 }}>
-        {!caughtUp && (
-          // One compact line: new items are marked with a dot in Latest Transactions above.
-          <section className="visit-line" aria-label="Since your last visit">
-            <button className="grow" onClick={() => go("activity")}>
-              <span className="count-pill">{v.count}</span>
-              <span className="grow" style={{ minWidth: 0 }}>
-                <span className="headline" style={{ display: "block" }}>New since {relTime(v.since)}</span>
-                <span className="footnote muted truncate" style={{ display: "block" }}>
-                  {[...v.totals.map((t: any) => [t.spentMinor !== 0 && `${formatMoney(t.spentMinor, t.currency)} spent`, t.inMinor > 0 && `${formatMoney(t.inMinor, t.currency)} in`, t.movedMinor > 0 && `${formatMoney(t.movedMinor, t.currency)} moved`].filter(Boolean).join(" · ")), freshChanges.length ? `${freshChanges.length} balance update${freshChanges.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")}
-                </span>
-              </span>
-            </button>
-            <button className="btn small gray" onClick={markReviewed}>Mark reviewed</button>
-          </section>
-        )}
-
-        <section className="market-card" aria-label="Market watch">
-          <div className="between section-label"><span>Market watch</span>
-            <button className="btn plain small" style={{ minHeight: 0, padding: 0 }} onClick={() => setMarketOpen(true)}>{watch.length ? "Edit" : "Add"}</button></div>
-          {watch.length > 0
-            ? <div className="market-frame"><TradingViewWidget symbols={watch} /></div>
-            : <div className="card"><Empty icon="trend" title="Watch your markets">
-                <p className="subhead">Paste a TradingView link to a stock, index or crypto, and its live chart shows here in your colours.</p>
-                <button className="btn tinted small" onClick={() => setMarketOpen(true)}>Add a TradingView link</button>
-              </Empty></div>}
+        <section className="glass panel c-8 rise" aria-label="Money flow">
+          <div className="panel-h"><h3>Money flow</h3><div className="legend2"><span><i style={{ background: "var(--mint-500)" }} />In</span><span><i style={{ background: "var(--teal-600)" }} />Out</span><span className="meta">30 days</span></div></div>
+          <Flow flow={flow} />
         </section>
-        {marketOpen && <MarketSheet onClose={() => setMarketOpen(false)} />}
 
-      </div>
-      </div>
+        <section className="glass panel c-4 rise" aria-label="Spending">
+          <div className="panel-h"><h3>Spending</h3><span className="meta">{fmtMonth(s.month)}</span></div>
+          <Gauge pct={s.budget ? (s.spent / s.budget) * 100 : 0} over={s.budget != null && s.spent > s.budget}>
+            <b>{money(s.spent, s.currency)}</b>
+            <small>{s.budget != null ? `of ${money(s.budget, s.currency)} budget` : "No budget set"}</small>
+          </Gauge>
+          <button className="btn gray small" onClick={() => go("plan")}>{s.budget != null ? "Open budget" : "Set a budget"}</button>
+        </section>
+
+        <section className="glass panel c-4 rise" aria-label="Monthly overview">
+          <div className="panel-h"><h3>Monthly overview</h3><span className="meta">Daily spend</span></div>
+          <MonthDots flow={flow} />
+        </section>
+
+        <section className="glass panel c-8 rise" aria-label="Transactions">
+          <div className="panel-h"><h3>Transactions</h3><div className="row" style={{ gap: 6 }}><button className="btn plain small" onClick={() => openImport()}>Import</button><button className="btn plain small" onClick={() => go("activity")}>See all</button></div></div>
+          <div className="list">
+            {data.recent.slice(0, 6).map((t: any) => <TxnRow key={t.id} t={t} onClick={() => openTxn(t)} />)}
+            {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><button className="btn primary small" onClick={() => openImport()}>Import bank messages</button></Empty>}
+          </div>
+        </section>
       </div>
     </div>
   );
 }
 
-/** Which insight to show this visit: a new one each time the app is opened, the same one while it stays open. */
-function visitIndex(): number {
-  try {
-    let n = Number(sessionStorage.getItem("folio-visit"));
-    if (!sessionStorage.getItem("folio-visit")) {
-      n = (Number(localStorage.getItem("folio-visits")) || 0) + 1;
-      localStorage.setItem("folio-visits", String(n)); sessionStorage.setItem("folio-visit", String(n));
-    }
-    return n;
-  } catch { return 0; }
+function Flow({ flow }: { flow: { date: string; in: number; out: number }[] }) {
+  const rows = 8, max = Math.max(1, ...flow.flatMap((d) => [d.in, d.out]));
+  const lit = (v: number) => (v > 0 ? Math.max(1, Math.round((v / max) * rows)) : 0);
+  return (
+    <div className="flow" role="img" aria-label="Money in and out per day over the last 30 days">
+      {flow.map((d) => (
+        <div className="col" key={d.date} title={`${d.date}`}>
+          <div className="up">{Array.from({ length: rows }, (_, j) => <i key={j} className={rows - j <= lit(d.in) ? "on" : ""} />)}</div>
+          <div className="dn">{Array.from({ length: rows }, (_, j) => <i key={j} className={j < lit(d.out) ? "on" : ""} />)}</div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
-/**
- * Two lines under the greeting: what changed since the last visit, and one insight from the person's
- * own records, chosen by what they said they care about. Warnings always come first.
- */
-function Insights({ change, more }: { change: string; more: { key: string; text: string; tone: string }[] }) {
-  const pick = more.length ? (more[0].tone === "warn" ? more[0] : more[Math.max(0, visitIndex() - 1) % more.length]) : null;
+/** Half-circle made of dots on three arcs; lit dots show the share of the budget used. */
+function Gauge({ pct, over, children }: { pct: number; over: boolean; children: React.ReactNode }) {
+  const arcs = useMemo(() => [{ r: 96, n: 26 }, { r: 82, n: 22 }, { r: 68, n: 18 }], []);
+  const frac = Math.max(0, Math.min(1, pct / 100));
   return (
-    <div className="insights" aria-live="polite">
-      <Reveal as="p" text={change} className="insight-change" delay={0.25} once={`insight-1-${change}`} />
-      {pick && <p className={`insight-more ${pick.tone}`}><span className="insight-dot" aria-hidden="true" /><Reveal text={pick.text} delay={0.45} once={`insight-2-${pick.key}-${pick.text}`} /></p>}
+    <div className="gauge">
+      <svg viewBox="0 0 220 120" role="img" aria-label={`${Math.round(pct)}% of budget used`}>
+        {arcs.map(({ r, n }) => Array.from({ length: n }, (_, i) => {
+          const a = Math.PI - (i / (n - 1)) * Math.PI, on = i < Math.round(frac * n);
+          return <circle key={`${r}-${i}`} cx={110 + r * Math.cos(a)} cy={112 - r * Math.sin(a)} r={4.2} className={on ? (over ? "over" : "on") : ""} />;
+        }))}
+      </svg>
+      <div className="c">{children}</div>
+    </div>
+  );
+}
+
+function MonthDots({ flow }: { flow: { date: string; in: number; out: number }[] }) {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const days = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() + 6) % 7;
+  const byDate = new Map(flow.map((d) => [d.date, d.out]));
+  const vals = Array.from({ length: days }, (_, i) => byDate.get(`${y}-${String(m + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`) ?? 0);
+  const max = Math.max(1, ...vals);
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <div className="dow" aria-hidden="true">{["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={i}>{d}</span>)}</div>
+      <div className="month-dots" role="img" aria-label="Spending per day this month">
+        {Array.from({ length: lead }, (_, i) => <span key={`l${i}`} />)}
+        {vals.map((v, i) => <i key={i} data-l={v > 0 ? Math.max(1, Math.ceil((v / max) * 4)) : 0} className={i + 1 === now.getDate() ? "today" : i + 1 > now.getDate() ? "future" : ""} title={`${i + 1}`} />)}
+      </div>
     </div>
   );
 }

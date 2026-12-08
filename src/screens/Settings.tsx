@@ -10,13 +10,14 @@ import { CategorySheet } from "./Plan.tsx";
 import { Reveal } from "../ui/Reveal.tsx";
 import { ACCENTS } from "../../shared/accents.ts";
 import { applyAccent } from "../ui/accent.ts";
+import { takeHandoff } from "../ui/prefs.ts";
 import { disablePush, enablePush, isIOS, pushState, type PushState } from "../ui/push.ts";
 
 export function Settings() {
   const { user, setUser, accounts, categories, version, refresh, openAccount, openImport, startTour } = useApp();
   const [theme, setTheme_] = useState(localStorage.getItem("folio-theme") ?? "system");
   const [cat, setCat] = useState<Category | "new" | null>(null);
-  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "ai" | "fx" | "categories" | null>(null);
+  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "ai" | "fx" | "categories" | "look" | "notify" | "privacy" | "accounts" | null>(() => (takeHandoff("settings") === "groww" ? "market" : null));
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 
@@ -33,103 +34,107 @@ export function Settings() {
     if (!(await confirmAction({ title: "Delete your account?", message: "This permanently deletes your account and every record in it. It cannot be undone.", confirm: "Delete Account", destructive: true, requireText: "DELETE" }))) return;
     await api("/me", { method: "DELETE" }); setUser(null);
   }
-  const Row = ({ icon, tint, title, value, onClick }: { icon: string; tint: string; title: string; value?: string; onClick: () => void }) => (
-    <button className="cell" onClick={onClick}><span className="tx-icon" style={{ ["--tint" as any]: tint, width: 30, height: 30, borderRadius: 8 }}><Icon name={icon} style={{ width: 17, height: 17 }} /></span><span className="grow">{title}</span>{value && <span className="value subhead">{value}</span>}<Icon name="chevron" className="chev" /></button>
+  const Row = ({ icon, title, sub, value, onClick, danger }: { icon: string; title: string; sub?: string; value?: string; onClick: () => void; danger?: boolean }) => (
+    <button className="r" onClick={onClick} style={danger ? { color: "var(--negative)" } : undefined}>
+      <span className="ri" style={danger ? { color: "var(--negative)" } : undefined}><Icon name={icon} /></span>
+      <span className="rt">{title}{sub && <small>{sub}</small>}</span>
+      {value && <span className="rv">{value}</span>}<Icon name="chevron" className="chev" />
+    </button>
   );
+  const handle = "@" + user.email.split("@")[0].toLowerCase().replace(/[^a-z0-9._]/g, "");
+  async function invite() {
+    const data = { title: "Folio", text: "Folio reads your bank messages and keeps track of your money.", url: location.origin };
+    try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(data.url); toast("Link copied"); } } catch { /* share cancelled */ }
+  }
 
   return (
-    <div className="screen">
-      <header className="screen-head"><Reveal as="h1" className="large-title" text="Settings" once="title-settings" /></header>
+    <div className="screen stack" style={{ gap: 18 }}>
+      <header className="top-bar phone-only"><h1 className="page-title">Profile</h1><button className="circle-btn glass" aria-label="Sign out" onClick={signOut}><Icon name="out" /></button></header>
 
-      <div className="list">
-        <button className="cell" onClick={() => setSheet("profile")} style={{ padding: "14px 16px" }}>
-          <span className="avatar" style={{ width: 52, height: 52, fontSize: 22 }}>{user.name[0]?.toUpperCase()}</span>
-          <span className="grow"><span className="title" style={{ fontSize: 20 }}>{user.name}</span><span className="footnote muted" style={{ display: "block" }}>{user.email} · budgets in {user.baseCurrency}</span></span>
-          <Icon name="chevron" className="chev" />
-        </button>
-      </div>
-
-      <Notifications />
-
-      <section>
-        <div className="section-label">Appearance</div>
-        <div className="card stack"><Segmented label="Theme" value={theme} onChange={applyTheme} options={[{ value: "system", label: "Automatic" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
-          <div className="stack" style={{ gap: 8 }}>
-            <span className="footnote muted">Colour · also your app icon</span>
-            <div className="accent-row" role="radiogroup" aria-label="Accent colour">
-              {ACCENTS.map((a) => (
-                <button key={a.key} role="radio" aria-checked={user.accent === a.key} aria-label={a.name} title={a.name} className="accent-dot"
-                  style={{ background: `linear-gradient(135deg, ${a.stops[0]}, ${a.stops[1]} 55%, ${a.stops[2]})` }}
-                  onClick={async () => { applyAccent(a.key); try { const r = await api("/me", { method: "PATCH", body: { accent: a.key } }); setUser(r.user); } catch (e: any) { toast(e.message); } }} />
-              ))}
-            </div>
-          </div>
-          <Segmented label="Background animation" value={ambient ? "on" : "off"} onChange={(v) => setBackground(v === "on")} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} /></div>
+      <section className="profile-head rise">
+        <button className="avatar xl" onClick={() => setSheet("profile")} aria-label="Edit profile">{user.name[0]?.toUpperCase()}</button>
+        <h1>{user.name}</h1>
+        <span className="handle">{handle} · budgets in {user.baseCurrency}</span>
+        <button className="btn gray small" style={{ marginTop: 6, borderRadius: 980 }} onClick={() => setSheet("profile")}>Edit profile</button>
       </section>
 
-      <div className="grid-2">
-        <section>
-          <div className="section-label">Accounts</div>
-          <div className="list">
-            {accounts.map((a) => (
-              <button className="cell" key={a.id} onClick={() => openAccount(a)}>
-                <span className={`pay-card ${a.theme}`} style={{ width: 40, height: 26, aspectRatio: "auto", borderRadius: 6, padding: 0, flex: "none" }} />
-                <span className="grow"><span className="truncate" style={{ display: "block" }}>{a.name}</span><span className="footnote muted">{a.last4 ? `•••• ${a.last4} · ` : ""}{a.balanceMinor != null ? formatMoney(a.balanceMinor, a.currency) : "Balance unavailable"}</span></span>
-                <Icon name="chevron" className="chev" />
-              </button>
-            ))}
-            <button className="cell" style={{ color: "var(--accent)" }} onClick={() => openAccount("new")}><Icon name="plus" style={{ width: 20, height: 20 }} />Add account</button>
-          </div>
-        </section>
-
-        <section>
-          <div className="section-label">Connections</div>
-          <div className="list">
-            <Row icon="trend" tint="var(--s1)" title="Market data (Alpha Vantage)" value={user.hasMarketKey ? "Connected" : "Not set"} onClick={() => setSheet("market")} />
-            <Row icon="spark" tint="var(--s7)" title="AI answers (Claude)" value={user.hasAssistantKey ? "Connected" : "Off"} onClick={() => setSheet("ai")} />
-            <Row icon="tray" tint="var(--s3)" title="Bank message import" value={user.hasIngestToken ? "Token active" : ""} onClick={() => openImport()} />
-            <Row icon="swap" tint="var(--s4)" title="Exchange rates" value={fx.data?.rates.length ? `${fx.data.rates.length} set` : "None"} onClick={() => setSheet("fx")} />
-          </div>
-        </section>
+      <div className="tile-duo rise">
+        <button className="gl-card" onClick={invite}><span className="ti"><Icon name="gift" /></span><span><b>Invite</b><small>Share Folio</small></span></button>
+        <button className="gl-card" onClick={startTour}><span className="ti"><Icon name="question" /></span><span><b>Get help</b><small>Replay the guide</small></span></button>
       </div>
 
       <div className="grid-2">
-        <section>
-          <div className="section-label">Organise</div>
-          <div className="list">
-            <Row icon="pie" tint="var(--s5)" title="Categories and budgets" value={`${categories.length}`} onClick={() => setSheet("categories")} />
-            <Row icon="repeat" tint="var(--s3)" title="Learned merchants" value={`${rules.data?.rules.length ?? 0}`} onClick={() => setSheet("categories")} />
-            <Row icon="spark" tint="var(--s1)" title="Replay setup" onClick={startTour} />
-            <Row icon="repeat" tint="var(--s4)" title="Show setup next time" value={user.onboarded ? "Off" : "On"} onClick={async () => {
-              try {
-                const r = await api("/me", { method: "PATCH", body: { onboarded: !user.onboarded } });
-                setUser(r.user);
-                toast(r.user.onboarded ? "Setup won't show next time" : "Setup will show next time you open Folio");
-              } catch (e: any) { toast(e.message); }
+        <section className="rise">
+          <div className="group-label">Account</div>
+          <div className="list rows2">
+            <Row icon="user" title="Personal info" sub={user.email} onClick={() => setSheet("profile")} />
+            <Row icon="inbox" title="Inbox" sub="Alerts and notifications" onClick={() => setSheet("notify")} />
+            <Row icon="doc" title="Statements" sub="Export all your records" onClick={exportData} />
+            <Row icon="card" title="Accounts and cards" value={`${accounts.length}`} onClick={() => setSheet("accounts")} />
+          </div>
+        </section>
+
+        <section className="rise">
+          <div className="group-label">Connections</div>
+          <div className="list rows2">
+            <Row icon="trend" title="Groww" sub="Live Indian share prices" value={user.marketSource === "owner" ? "Owner key" : user.hasMarketKey ? "Connected" : "Not set"} onClick={() => setSheet("market")} />
+            <Row icon="spark" title="AI answers (Claude)" value={user.hasAssistantKey ? "Connected" : "Off"} onClick={() => setSheet("ai")} />
+            <Row icon="tray" title="Bank message import" value={user.hasIngestToken ? "Token active" : ""} onClick={() => openImport()} />
+            <Row icon="swap" title="Exchange rates" sub="Your own rates for budgets" value={fx.data?.rates.length ? `${fx.data.rates.length} set` : "Live"} onClick={() => setSheet("fx")} />
+          </div>
+        </section>
+
+        <section className="rise">
+          <div className="group-label">Settings</div>
+          <div className="list rows2">
+            <Row icon="pie" title="Categories and budgets" value={`${categories.length}`} onClick={() => setSheet("categories")} />
+            <Row icon="repeat" title="Learned merchants" value={`${rules.data?.rules.length ?? 0}`} onClick={() => setSheet("categories")} />
+            <Row icon="sun" title="Appearance" sub="Theme, colour and background" onClick={() => setSheet("look")} />
+            <Row icon="refresh" title="Show setup next time" value={user.onboarded ? "Off" : "On"} onClick={async () => {
+              try { const r = await api("/me", { method: "PATCH", body: { onboarded: !user.onboarded } }); setUser(r.user); toast(r.user.onboarded ? "Setup won't show next time" : "Setup will show next time you open Folio"); } catch (e: any) { toast(e.message); }
             }} />
           </div>
         </section>
 
-        <div className="stack" style={{ gap: 24 }}>
-          <section>
-            <div className="section-label">Security and data</div>
-            <div className="list">
-              <Row icon="shield" tint="var(--s6)" title="Change password" onClick={() => setSheet("password")} />
-              <Row icon="tray" tint="var(--s0)" title="Export my data" onClick={exportData} />
-              <Row icon="out" tint="var(--s0)" title="Sign out" onClick={signOut} />
-              <button className="cell" style={{ color: "var(--negative)" }} onClick={deleteAccount}>Delete account and all data</button>
-            </div>
-            <p className="caption faint" style={{ padding: "8px 16px 0" }}>Passwords are hashed with scrypt, API keys are encrypted at rest, and every record is tied to your account. Folio stores only the last four digits of a card.</p>
-          </section>
-        </div>
+        <section className="rise">
+          <div className="group-label">Security and privacy</div>
+          <div className="list rows2">
+            <Row icon="lock" title="Change password" onClick={() => setSheet("password")} />
+            <Row icon="shield" title="Privacy" sub="How your data is kept" onClick={() => setSheet("privacy")} />
+            <Row icon="out" title="Sign out" onClick={signOut} />
+            <Row icon="trash" title="Delete account and all data" danger onClick={deleteAccount} />
+          </div>
+        </section>
       </div>
 
-
+      {sheet === "look" && <SimpleSheet title="Appearance" onClose={() => setSheet(null)}>
+        <Segmented label="Theme" value={theme} onChange={applyTheme} options={[{ value: "system", label: "Automatic" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+        <span className="footnote muted">Colour · also your app icon</span>
+        <div className="accent-row" role="radiogroup" aria-label="Accent colour">
+          {ACCENTS.map((a) => (
+            <button key={a.key} role="radio" aria-checked={user.accent === a.key} aria-label={a.name} title={a.name} className="accent-dot"
+              style={{ background: `linear-gradient(135deg, ${a.stops[0]}, ${a.stops[1]} 55%, ${a.stops[2]})` }}
+              onClick={async () => { applyAccent(a.key); try { const r = await api("/me", { method: "PATCH", body: { accent: a.key } }); setUser(r.user); } catch (e: any) { toast(e.message); } }} />
+          ))}
+        </div>
+        <Segmented label="Background motion" value={ambient ? "on" : "off"} onChange={(v) => setBackground(v === "on")} options={[{ value: "on", label: "Moving" }, { value: "off", label: "Still" }]} />
+      </SimpleSheet>}
+      {sheet === "notify" && <SimpleSheet title="Inbox" onClose={() => setSheet(null)}><Notifications /></SimpleSheet>}
+      {sheet === "privacy" && <SimpleSheet title="Privacy" onClose={() => setSheet(null)}>
+        <p className="subhead">Passwords are hashed with scrypt, API keys are encrypted at rest, and every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV.</p>
+        <p className="subhead">Exchange rates come from the European Central Bank via Frankfurter; share prices from Groww using your own key. Nothing about you is sent to either.</p>
+        <button className="btn gray block" onClick={exportData}><Icon name="doc" />Download my data</button>
+      </SimpleSheet>}
+      {sheet === "accounts" && <SimpleSheet title="Accounts and cards" onClose={() => setSheet(null)}>
+        <div className="list rows2">
+          {accounts.map((a) => <Row key={a.id} icon={a.kind === "wallet" || a.kind === "cash" ? "wallet" : "card"} title={a.name} sub={`${a.last4 ? `•••• ${a.last4} · ` : ""}${a.balanceMinor != null ? formatMoney(a.balanceMinor, a.currency) : a.currency}`} onClick={() => { setSheet(null); openAccount(a); }} />)}
+          <Row icon="plus" title="Add account" onClick={() => { setSheet(null); openAccount("new"); }} />
+        </div>
+      </SimpleSheet>}
       {cat && <CategorySheet category={cat} onClose={() => setCat(null)} />}
       {sheet === "profile" && <ProfileSheet onClose={() => setSheet(null)} />}
       {sheet === "password" && <PasswordSheet onClose={() => setSheet(null)} />}
-      {sheet === "market" && <KeySheet field="alphaVantage" title="Market data" has={user.hasMarketKey} onClose={() => setSheet(null)}
-        blurb="Folio loads share prices, news and earnings dates from Alpha Vantage using your own key. A free key allows about 25 requests a day, so prices are saved and refreshed a few times daily. Get a key at alphavantage.co." />}
+      {sheet === "market" && <GrowwSheet onClose={() => setSheet(null)} />}
       {sheet === "ai" && <KeySheet field="anthropic" title="AI answers" has={user.hasAssistantKey} onClose={() => setSheet(null)}
         blurb="Without a key, the assistant answers common questions directly from your records. With an Anthropic API key, questions it cannot answer that way are sent to Claude together with a summary of your records (totals, recent transactions, income and holdings — never passwords, card numbers or the original bank messages). Those answers are labelled AI-generated. If Claude declines a request, the API retries it once on a fallback model." />}
       {sheet === "fx" && <FxSheet data={fx.data} onClose={() => setSheet(null)} />}
@@ -304,5 +309,37 @@ function Notifications() {
         </div>
       </div>
     </section>
+  );
+}
+
+function SimpleSheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const sheet = useSheetClose(onClose);
+  return <Sheet closeRef={sheet.ref} title={title} onClose={onClose} cancelLabel="Done">{children}</Sheet>;
+}
+
+/** Groww: an API key + secret (needs the day's approval on Groww), or a daily access token. */
+function GrowwSheet({ onClose }: { onClose: () => void }) {
+  const sheet = useSheetClose(onClose);
+  const { user, setUser, refresh } = useApp();
+  const [key, setKey] = useState(""), [secret, setSecret] = useState(""), [error, setError] = useState("");
+  async function save(clear = false) {
+    try {
+      const r = await api("/me/keys", { method: "PUT", body: clear ? { growwKey: null, growwSecret: null } : { growwKey: key.trim(), growwSecret: secret.trim() || null } });
+      setUser(r.user); refresh(); toast(clear ? "Groww disconnected" : "Groww connected"); sheet.dismiss();
+    } catch (e: any) { setError(e.message); }
+  }
+  return (
+    <Sheet closeRef={sheet.ref} title="Groww" onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} disabled={!key.trim()} onClick={() => save()}>Save</button>}>
+      {user.marketSource === "owner"
+        ? <p className="subhead">This account uses the owner's Groww key from the server. Nothing to set here.</p>
+        : <>
+          <p className="subhead muted">Folio reads live NSE prices and your demat holdings with your own Groww Trade API key. Create one on Groww → Profile → Trading APIs. A key and secret need that day's approval on Groww; or paste a daily access token alone.</p>
+          <Field label="API key or access token"><input className="input" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={user.hasMarketKey ? "A key is saved (hidden)" : "Paste your key"} /></Field>
+          <Field label="API secret"><input className="input" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Leave empty for an access token" /></Field>
+          <p className="caption faint">Encrypted on the server, never shown again or sent to your browser, and used only for your account.</p>
+          {error && <p className="error" role="alert">{error}</p>}
+          {user.hasMarketKey && <button className="btn danger block" onClick={() => save(true)}>Disconnect Groww</button>}
+        </>}
+    </Sheet>
   );
 }

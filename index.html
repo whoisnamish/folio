@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eef5f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#04110f" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Folio" />
-    <link rel="icon" href="/icons/folio.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/icons/folio-180.png" />
-    <link rel="manifest" href="/manifests/folio.webmanifest" />
+    <link rel="icon" href="/icons/teal.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/teal-180.png" />
+    <link rel="manifest" href="/manifests/teal.webmanifest" />
     <title>Folio</title>
     <!-- Apply the chosen theme and accent before the first paint (no light flash, no colour flash) and point the icons at the accent. -->
-    <script>try{var d=document.documentElement,t=localStorage.getItem("folio-theme"),a=localStorage.getItem("folio-accent");if(t==="light"||t==="dark")d.dataset.theme=t;if(a&&/^[a-z]+$/.test(a)){d.dataset.accent=a;document.querySelector('link[rel="icon"]').href="/icons/"+a+".svg";document.querySelector('link[rel="apple-touch-icon"]').href="/icons/"+a+"-180.png";document.querySelector('link[rel="manifest"]').href="/manifests/"+a+".webmanifest"}}catch(e){}</script>
+    <script>try{var d=document.documentElement,t=localStorage.getItem("folio-theme"),a=localStorage.getItem("folio-accent");if(t==="light"||t==="dark")d.dataset.theme=t;d.dataset.accent="teal";if(a&&/^[a-z]+$/.test(a)){d.dataset.accent=a;document.querySelector('link[rel="icon"]').href="/icons/"+a+".svg";document.querySelector('link[rel="apple-touch-icon"]').href="/icons/"+a+"-180.png";document.querySelector('link[rel="manifest"]').href="/manifests/"+a+".webmanifest"}}catch(e){}</script>
   </head>
   <body>
     <div id="root"></div>

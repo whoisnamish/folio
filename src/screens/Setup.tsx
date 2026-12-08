@@ -77,7 +77,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
   const [currency, setCurrency] = useState(user.baseCurrency);
   const [budget, setBudget] = useState<string>(user.monthlyBudgetMinor != null ? "set" : "");
   const [budgetValue, setBudgetValue] = useState<number | null>(user.monthlyBudgetMinor);
-  const [accent, setAccent] = useState(user.accent ?? "folio");
+  const [accent, setAccent] = useState(user.accent ?? "teal");
   const [importNow, setImportNow] = useState<boolean | null>(null);
   const [reply, setReply] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

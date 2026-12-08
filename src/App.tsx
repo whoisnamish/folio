@@ -9,7 +9,10 @@ import { Tour } from "./screens/Tour.tsx";
 import { Setup } from "./screens/Setup.tsx";
 import { applyAccent } from "./ui/accent.ts";
 import { ConfirmHost, setCacheOwner, ToastHost, useBackground } from "./ui/kit.tsx";
-import { AsciiBackground } from "@/components/AsciiBackground";
+import { Mesh } from "./ui/Mesh.tsx";
+import { Cards } from "./screens/Cards.tsx";
+import { handOff } from "./ui/prefs.ts";
+import { motion } from "motion/react";
 import { Auth } from "./screens/Auth.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Activity } from "./screens/Activity.tsx";
@@ -21,12 +24,21 @@ import { AccountSheet, ImportSheet, TxnSheet } from "./screens/sheets.tsx";
 import { MotionConfig } from "motion/react";
 import { useScreenEntrance } from "./ui/motion.tsx";
 
+/** Phone tab bar. Assistant opens from Home; Profile from the avatar. */
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "home" }, { id: "activity", label: "Activity", icon: "list" }, { id: "plan", label: "Plan", icon: "pie" },
-  { id: "invest", label: "Invest", icon: "trend" }, { id: "ask", label: "Ask", icon: "spark" },
+  { id: "invest", label: "Invest", icon: "trend" }, { id: "cards", label: "Cards", icon: "card" },
 ];
-const ORDER: Tab[] = ["home", "activity", "plan", "invest", "ask", "settings"];
-const tabFromHash = (): Tab => (["home", "activity", "plan", "invest", "ask", "settings"].includes(location.hash.slice(1)) ? (location.hash.slice(1) as Tab) : "home");
+/** Website sidebar. */
+const SIDE: { id: Tab; label: string; icon: string }[] = [
+  { id: "home", label: "Overview", icon: "grid" }, { id: "activity", label: "Activity", icon: "list" }, { id: "cards", label: "Cards", icon: "card" },
+  { id: "invest", label: "Invest", icon: "trend" }, { id: "plan", label: "Budget & plan", icon: "pie" }, { id: "ask", label: "Assistant", icon: "spark" },
+];
+/** Website top pills. */
+const PILLS: { id: Tab; label: string }[] = [{ id: "home", label: "Overview" }, { id: "activity", label: "Activity" }, { id: "cards", label: "Wallets" }, { id: "settings", label: "Settings" }];
+const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "ask", "settings"];
+const tabFromHash = (): Tab => (ORDER.includes(location.hash.slice(1) as Tab) ? (location.hash.slice(1) as Tab) : "home");
+const SWATCH: Record<string, string> = { ember: "#c2412a", plum: "#6b1f4f", graphite: "#2c2f33", ocean: "#0f5f8a", mint: "#1f8f74", sand: "#a8875a", "icici-student": "#6e1a12", "axis-privilege": "#141416" };
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
@@ -109,6 +121,7 @@ export function App() {
     root.dataset.nav = forward ? "forward" : "back";
     vt.call(document, swap).finished.finally(() => { delete root.dataset.nav; });
   }, []);
+  const openImportRef = useRef(() => setImporting({}));
   const goRef = useRef(go);
   goRef.current = go;
   const ctx = useMemo(() => ({
@@ -120,21 +133,44 @@ export function App() {
   if (user === undefined) return <>{veil}{null}</>;
   if (!user) return <><Auth onDone={(u) => { setUser(u); go("home"); }} />{veil}<ToastHost /></>;
 
-  const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, ask: Assistant, settings: Settings }[tab];
+  const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, ask: Assistant, cards: Cards, settings: Settings }[tab];
+  const search = (q: string) => { handOff("q", q); go("activity"); };
   return (<>{veil}
     <Ctx.Provider value={ctx}>
-      <MotionConfig reducedMotion="user">
-      {ambient && <AsciiBackground />}
+      <MotionConfig reducedMotion="user" transition={{ type: "spring", bounce: 0, duration: 0.42 }}>
+      <Mesh still={!ambient} />
       <div className="app">
         <nav className="sidebar" aria-label="Main">
           <div className="brand"><LogoMark size={30} />Folio</div>
-          {TABS.map((t) => <button key={t.id} className="side-link" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>{tab === t.id && <span className="side-pill" aria-hidden="true" />}<Icon name={t.icon} />{t.label === "Ask" ? "Assistant" : t.label}</button>)}
-          <div style={{ flex: 1 }} />
-          <button className="side-link" aria-current={tab === "settings" ? "page" : undefined} onClick={() => go("settings")}>{tab === "settings" && <span className="side-pill" aria-hidden="true" />}<Icon name="gear" />Settings</button>
+          <form className="side-search" role="search" onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get("q"); search(String(q ?? "")); }}>
+            <Icon name="search" /><input name="q" type="search" placeholder="Search transactions" aria-label="Search transactions" style={{ border: 0, outline: 0, background: "none", minWidth: 0, flex: 1, font: "inherit", color: "var(--label)" }} /><kbd aria-hidden="true">↵</kbd>
+          </form>
+          {SIDE.map((t) => <button key={t.id} className="side-link" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>{tab === t.id && <motion.span layoutId="side-pill" className="side-pill" aria-hidden="true" />}<Icon name={t.icon} /><span>{t.label}</span></button>)}
+          {accounts.length > 0 && <div className="side-label">Accounts</div>}
+          {accounts.slice(0, 6).map((a) => (
+            <button key={a.id} className="side-acct" onClick={() => setAccount(a)}>
+              <span className="sw" style={{ background: SWATCH[a.theme] ?? "var(--teal-700)" }} />
+              <span style={{ minWidth: 0 }}><b className="truncate">{a.name}</b><small>{a.last4 ? `•• ${a.last4} · ` : ""}{a.currency}</small></span>
+            </button>
+          ))}
+          <button className="side-acct" onClick={() => setAccount("new")}><span className="sw" style={{ display: "grid", placeItems: "center", background: "var(--fill)" }}><Icon name="plus" width={14} height={14} /></span><span><b>Add account</b></span></button>
+          <div style={{ flex: 1, minHeight: 16 }} />
+          <button className="side-link" aria-current={tab === "settings" ? "page" : undefined} onClick={() => go("settings")}>{tab === "settings" && <motion.span layoutId="side-pill" className="side-pill" aria-hidden="true" />}<Icon name="user" /><span>Profile & settings</span></button>
         </nav>
-        <main className="main" data-section={tab} ref={mainRef}><Screen key={tab} /></main>
+        <main className="main" data-section={tab} ref={mainRef}>
+          <div className="desk-top desk-only">
+            <nav className="top-pills" aria-label="Sections">
+              {PILLS.map((p) => <button key={p.id} aria-current={tab === p.id ? "page" : undefined} onClick={() => go(p.id)}>{tab === p.id && <motion.span layoutId="top-knob" className="knob" aria-hidden="true" />}<span>{p.label}</span></button>)}
+            </nav>
+            <div className="desk-actions">
+              <button className="btn gray" onClick={() => openImportRef.current()}><Icon name="tray" width={18} height={18} />Import</button>
+              <button className="btn primary" onClick={() => setTxn("new")}><Icon name="plus" width={18} height={18} />Add transaction</button>
+            </div>
+          </div>
+          <Screen key={tab} />
+        </main>
         <nav className="tabbar" aria-label="Main">
-          {TABS.map((t) => <button key={t.id} className="tab" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>{tab === t.id && <span className="tab-pill" aria-hidden="true" />}<Icon name={t.icon} />{t.label}</button>)}
+          {TABS.map((t) => <button key={t.id} className="tab" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>{tab === t.id && <motion.span layoutId="tab-pill" className="tab-pill" aria-hidden="true" />}<Icon name={t.icon} /><span>{t.label}</span></button>)}
         </nav>
         {/* Progressive blur where content meets the screen edges and the floating tab bar. */}
         <div className="edge-blur top" aria-hidden="true"><i /><i /><i /><i /></div>
