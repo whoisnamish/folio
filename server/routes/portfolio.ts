@@ -91,7 +91,8 @@ portfolio.get("/portfolio/stock/:symbol", h(async (req, res) => {
   const symbol = String(req.params.symbol).toUpperCase();
   if (!/^[A-Z0-9:&.\-]{1,24}$/.test(symbol)) bad("Enter a valid symbol.");
   const c = needCreds(req.user), range = rangeOf(req.query.range);
-  const q = await quote(c, symbol).catch(marketFail);
+  // ?refresh=1 asks Groww for the price right now instead of the copy cached for up to two minutes.
+  const q = await quote(c, symbol, req.query.refresh === "1").catch(marketFail);
   const k = await candles(c, symbol, range).catch(() => null);
   const holding = await get<any>("SELECT id, quantity, avg_price AS \"avgPrice\", name FROM holdings WHERE user_id = ? AND symbol = ?", req.user.id, symbol);
   res.json({ symbol, quote: q.data, stale: q.stale, fetchedAt: q.fetchedAt, range, points: k?.data ?? [], holding: holding ?? null });
