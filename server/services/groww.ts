@@ -9,7 +9,7 @@
  * the Groww Cloud API keys page, so when a token can't be made the last saved prices are shown and
  * marked stale. Nothing here is ever synthesised.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { get, run, now } from "../db.js";
 import { decrypt } from "../crypto.js";
 import type { User } from "../auth.js";
@@ -17,6 +17,14 @@ import type { User } from "../auth.js";
 export class MarketError extends Error { constructor(message: string, public code: "no_key" | "auth" | "rate_limit" | "not_found" | "network") { super(message); } }
 
 const BASE = "https://api.groww.in/v1";
+/** Headers Groww's official client sends with every request (growwapi 1.5.0). */
+const growwHeaders = (bearer: string) => ({
+  Authorization: `Bearer ${bearer}`, Accept: "application/json", "Content-Type": "application/json",
+  "x-request-id": randomUUID(), "x-api-version": "1.0", "x-client-id": "growwapi",
+});
+/** Groww's reason, from any of the error shapes it uses (never echoes a key). */
+const growwReason = (data: any) => String(data?.error?.displayMessage ?? data?.error?.errorMessage?.message ?? data?.error?.errorMessage ?? data?.error?.message ?? data?.errorMessage?.message ?? data?.message ?? "")
+  .replace(/[A-Za-z0-9_.-]{24,}/g, "…").slice(0, 200);
 const HOUR = 3600e3;
 
 export interface GrowwCreds { kind: "owner" | "user"; apiKey?: string; secret?: string; token?: string; id: string }
@@ -46,22 +54,23 @@ async function accessToken(c: GrowwCreds): Promise<string> {
   if (c.token) return c.token;
   const hit = tokens.get(c.id);
   if (hit && hit.until > Date.now() + 60e3) return hit.token;
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const checksum = createHash("sha256").update(c.secret! + timestamp).digest("hex");
+  // Exactly as Groww's own client: checksum = sha256(secret + timestamp), timestamp sent as a number.
+  const timestamp = Math.floor(Date.now() / 1000);
+  const checksum = createHash("sha256").update(c.secret! + String(timestamp)).digest("hex");
   let res: Response;
   try {
     res = await fetch(`${BASE}/token/api/access`, {
-      method: "POST", signal: AbortSignal.timeout(15000),
-      headers: { Authorization: `Bearer ${c.apiKey}`, "Content-Type": "application/json", Accept: "application/json" },
+      method: "POST", signal: AbortSignal.timeout(15000), headers: growwHeaders(c.apiKey!),
       body: JSON.stringify({ key_type: "approval", checksum, timestamp }),
     });
   } catch { throw new MarketError("Could not reach Groww.", "network"); }
   const data: any = await res.json().catch(() => null);
-  if (!res.ok || !data?.token) {
-    // Groww's own reason (never the key): e.g. an unapproved key, a wrong secret, or an expired key.
-    const why = String(data?.error?.message ?? data?.message ?? "").replace(/[A-Za-z0-9_-]{24,}/g, "…").slice(0, 160);
-    throw new MarketError(`Groww didn't issue a token (HTTP ${res.status}${why ? `: ${why}` : ""}). Check the key and secret, and approve today's access on the Groww Cloud API keys page.`, "auth");
+  const token = data?.token ?? data?.payload?.token ?? data?.response?.token;
+  if (!res.ok || !token) {
+    const why = growwReason(data);
+    throw new MarketError(`Groww didn't issue a token (HTTP ${res.status}${why ? `: ${why}` : ""}). ${/approv/i.test(why) ? "" : "Check the key and secret, and approve today's access on the Groww Cloud API keys page."}`.trim(), "auth");
   }
+  data.token = token;
   const exp = Date.parse(data.expiry ?? "");
   tokens.set(c.id, { token: data.token, until: isFinite(exp) ? Math.min(exp, nextExpiry()) : nextExpiry() });
   return data.token;
@@ -73,10 +82,10 @@ async function call(c: GrowwCreds, path: string, params: Record<string, string>)
   try {
     res = await fetch(`${BASE}${path}?${new URLSearchParams(params)}`, {
       signal: AbortSignal.timeout(15000),
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "X-API-VERSION": "1.0" },
+      headers: growwHeaders(token),
     });
   } catch { throw new MarketError("Could not reach Groww.", "network"); }
-  if (res.status === 401 || res.status === 403) { tokens.delete(c.id); throw new MarketError(`Groww refused the request (HTTP ${res.status}). The access token may have expired (they expire daily at 06:00 IST) or today's access isn't approved.`, "auth"); }
+  if (res.status === 401 || res.status === 403) { tokens.delete(c.id); const why = growwReason(await res.clone().json().catch(() => null)); throw new MarketError(`Groww refused the request (HTTP ${res.status}${why ? `: ${why}` : ""}). The access token may have expired (they expire daily at 06:00 IST) or today's access isn't approved.`, "auth"); }
   if (res.status === 429) throw new MarketError("Groww's rate limit was reached. Showing the last saved prices.", "rate_limit");
   const data: any = await res.json().catch(() => null);
   if (!res.ok || data?.status !== "SUCCESS") {
