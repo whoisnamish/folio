@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -24,6 +24,7 @@ export function Invest() {
   const { data, error, loading } = useLoad(() => api(`/portfolio?range=${range}${force ? "&refresh=1" : ""}`), [version, range, force]);
   const [edit, setEdit] = useState<any | "new" | null>(null);
   const [stock, setStock] = useState<string | null>(null);
+  const [live, setLive] = useState(false);
   const [side, setSide] = useState<"up" | "down">("up");
   const [syncing, setSyncing] = useState(false);
   const [hide] = useHideAmounts();
@@ -43,6 +44,7 @@ export function Invest() {
       <h1 className="page-title">Invest</h1>
       <div className="row" style={{ gap: 8 }}>
         {data?.hasKey && <button className="circle-btn glass" aria-label="Sync holdings from Groww" onClick={sync} disabled={syncing}><Icon name="refresh" style={syncing || loading ? { opacity: 0.4 } : undefined} /></button>}
+        <button className="btn gray small" onClick={() => setLive(true)}><Icon name="trend" />Live price</button>
         <button className="circle-btn glass" aria-label="Add holding" onClick={() => setEdit("new")}><Icon name="plus" /></button>
       </div>
     </header>
@@ -105,7 +107,7 @@ export function Invest() {
         </section>}
 
         <section aria-label="Holdings" className="rise">
-          <div className="sec-head"><h2>Holdings</h2><span className="footnote muted">{data.fetchedAt ? `Updated ${relTime(data.fetchedAt)}` : ""}</span></div>
+          <div className="sec-head"><h2>Holdings</h2>{data.hasKey ? <button onClick={() => setForce((n) => n + 1)} disabled={loading}><Icon name="refresh" width={14} height={14} style={{ verticalAlign: -2, marginRight: 4 }} />{loading ? "Updating…" : data.fetchedAt ? `Updated ${relTime(data.fetchedAt)} · refresh` : "Refresh prices"}</button> : null}</div>
           <div className="list rows2">
             {data.holdings.map((h: any) => (
               <button className="r" key={h.id} onClick={() => (h.currency === "INR" && data.hasKey ? setStock(h.symbol) : setEdit(h))}>
@@ -128,6 +130,7 @@ export function Invest() {
           : <div className="card"><Empty icon="trend" title="Watch your markets"><p className="footnote muted">Paste a TradingView link to a stock, index or crypto and its live chart shows here.</p><button className="btn tinted small" onClick={() => setMarket(true)}>Add a TradingView link</button></Empty></div>}
       </section>
       {market && <MarketSheet onClose={() => setMarket(false)} />}
+      {live && <LiveSheet suggestions={(data?.holdings ?? []).filter((h: any) => h.currency === "INR").map((h: any) => h.symbol)} onClose={() => setLive(false)} onPick={(sym) => { setLive(false); setTimeout(() => setStock(sym), 280); }} />}
       {stock && <StockSheet symbol={stock} onClose={() => setStock(null)} onEdit={(h) => { setStock(null); setEdit(h); }} />}
       {edit && <HoldingSheet holding={edit} onClose={() => setEdit(null)} />}
     </div>
@@ -184,7 +187,10 @@ function LineChart({ points, range, hide }: { points: { t: number; v: number }[]
 function StockSheet({ symbol, onClose, onEdit }: { symbol: string; onClose: () => void; onEdit: (h: any) => void }) {
   const sheet = useSheetClose(onClose);
   const [range, setRange] = useState<Range>("1M");
-  const { data, error } = useLoad(() => api(`/portfolio/stock/${encodeURIComponent(symbol)}?range=${range}`), [symbol, range]);
+  // Always the price right now: every load (and the refresh button, and every 30 s while open) skips the cache.
+  const [tick, setTick] = useState(0);
+  const { data, error, loading } = useLoad(() => api(`/portfolio/stock/${encodeURIComponent(symbol)}?range=${range}&refresh=1`), [symbol, range, tick]);
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") setTick((n) => n + 1); }, 30000); return () => clearInterval(t); }, []);
   const [buy, setBuy] = useState(false);
   const [hide] = useHideAmounts();
   const q = data?.quote;
@@ -195,7 +201,8 @@ function StockSheet({ symbol, onClose, onEdit }: { symbol: string; onClose: () =
       {!data && !error && <Skeleton h={260} />}
       {q && <>
         <div className="inv-hero">
-          <div className="row" style={{ gap: 12 }}><span className="stock-logo">{initials(symbol)}</span><div><b style={{ fontSize: 17 }}>{symbol}</b><div className="footnote muted">NSE · {data.stale ? "last saved price" : `live ${relTime(data.fetchedAt)}`}</div></div></div>
+          <div className="row" style={{ gap: 12 }}><span className="stock-logo">{initials(symbol)}</span><div><b style={{ fontSize: 17 }}>{symbol}</b><div className="footnote muted">NSE · {data.stale ? "last saved price (Groww unreachable)" : `live price · ${new Date(data.fetchedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`}</div></div>
+            <button className="circle-btn" style={{ marginLeft: "auto" }} aria-label="Refresh the live price" disabled={loading} onClick={() => setTick((n) => n + 1)}><Icon name="refresh" style={loading ? { opacity: 0.4 } : undefined} /></button></div>
           <div className="big-num num" style={{ marginTop: 12 }}>{plain(q.last, "INR")}</div>
           {q.dayChangePct != null && <div className={`chg ${q.dayChange >= 0 ? "up" : "down"}`}><span className="pill num">{pct(q.dayChangePct)}</span><span className={`num ${cls(q.dayChange)}`}>{signed(q.dayChange, "INR")} today</span></div>}
         </div>
@@ -281,6 +288,28 @@ function HoldingSheet({ holding, onClose }: { holding: any | "new"; onClose: () 
       <p className="footnote muted">Use the NSE trading symbol (BSE: prefix with BSE:). Groww prices Indian shares; others are shown at cost.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {h && <button className="btn danger block" onClick={remove}><Icon name="trash" />Remove holding</button>}
+    </Sheet>
+  );
+}
+
+/** Live price: any NSE share, straight from Groww at this moment. */
+function LiveSheet({ suggestions, onClose, onPick }: { suggestions: string[]; onClose: () => void; onPick: (symbol: string) => void }) {
+  const sheet = useSheetClose(onClose);
+  const [q, setQ] = useState("");
+  const sym = q.trim().toUpperCase();
+  const ok = /^[A-Z0-9:&.\-]{1,24}$/.test(sym);
+  return (
+    <Sheet closeRef={sheet.ref} title="Live price" onClose={onClose} cancelLabel="Close">
+      <p className="subhead muted">Type an NSE symbol to see its price from Groww right now, with today's change and chart.</p>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); if (ok) onPick(sym); }}>
+        <div className="search grow"><Icon name="search" /><input className="input" autoFocus autoCapitalize="characters" placeholder="e.g. RELIANCE, INFY, TCS" value={q} onChange={(e) => setQ(e.target.value)} aria-label="NSE symbol" /></div>
+        <button className="btn primary" disabled={!ok}>Show</button>
+      </form>
+      {suggestions.length > 0 && <>
+        <span className="footnote muted">Your holdings</span>
+        <div className="chips">{suggestions.map((s) => <button key={s} className="chip" onClick={() => onPick(s)}>{s}</button>)}</div>
+      </>}
+      <p className="caption faint">Prices come from your Groww connection. Use the exchange prefix for BSE, e.g. BSE:RELIANCE.</p>
     </Sheet>
   );
 }
