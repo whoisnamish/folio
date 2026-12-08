@@ -87,8 +87,10 @@ core.put("/me/keys", h(async (req, res) => {
   for (const [field, col] of [["growwKey", "groww_key_enc"], ["growwSecret", "groww_secret_enc"], ["anthropic", "anthropic_key_enc"]] as const) {
     const v = req.body[field];
     if (v === undefined) continue;
-    const key = v === null ? null : String(v).trim();
-    if (key !== null && (key.length < 8 || key.length > 300)) bad("That key does not look right.");
+    // Keys never contain whitespace: drop spaces and line breaks a copy may carry, and a pasted "Bearer " prefix.
+    const key = v === null ? null : String(v).replace(/^\s*Bearer\s+/i, "").replace(/\s+/g, "");
+    // Groww API keys and access tokens are long signed tokens (often 500+ characters).
+    if (key !== null && (key.length < 8 || key.length > 8000)) bad(key.length < 8 ? "That key looks too short. Paste the whole key." : "That key is longer than any Groww or Anthropic key. Check that only the key was pasted.");
     await run(`UPDATE users SET ${col} = ? WHERE id = ?`, key ? encrypt(key) : null, req.user.id);
   }
   res.json({ user: publicUser(await userRow(req.user.id)) });
