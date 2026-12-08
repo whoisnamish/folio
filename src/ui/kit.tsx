@@ -218,9 +218,10 @@ export function ThemeToggle() {
   return <button className="icon-btn" aria-label={t === "dark" ? "Switch to light mode" : "Switch to dark mode"} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setTheme(t === "dark" ? "light" : "dark", { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }}><Icon name={t === "dark" ? "sun" : "moon"} /></button>;
 }
 /** Ambient background animation (Settings → Appearance); on unless turned off on this device. */
-export const backgroundOn = () => { try { return localStorage.getItem("folio-bg") !== "off"; } catch { return true; } };
+/** The mesh background drifts only when turned on (it is still by default, which keeps scrolling cheap). */
+export const backgroundOn = () => { try { return localStorage.getItem("folio-bg") === "on"; } catch { return false; } };
 export function setBackground(on: boolean) {
-  try { on ? localStorage.removeItem("folio-bg") : localStorage.setItem("folio-bg", "off"); } catch { /* storage off */ }
+  try { localStorage.setItem("folio-bg", on ? "on" : "off"); } catch { /* storage off */ }
   window.dispatchEvent(new Event("folio:bg"));
 }
 export function useBackground() {

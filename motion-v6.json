@@ -1,0 +1,352 @@
+[
+  {
+    "scenario": "launch: loader → setup",
+    "frames": 85,
+    "p50": 16.7,
+    "p95": 33.3,
+    "worst": 150,
+    "jankPct": 8.2,
+    "longFrames": 3,
+    "cls": 0
+  },
+  {
+    "scenario": "setup: hello → goals",
+    "frames": 60,
+    "p50": 16.7,
+    "p95": 16.8,
+    "worst": 33.3,
+    "jankPct": 3.3,
+    "longFrames": 0,
+    "cls": 0
+  },
+  {
+    "scenario": "setup: tap tiles (reply hop)",
+    "frames": 107,
+    "p50": 16.7,
+    "p95": 16.8,
+    "worst": 50,
+    "jankPct": 2.8,
+    "longFrames": 2,
+    "cls": 0
+  },
+  {
+    "scenario": "setup: goals → currency",
+    "frames": 58,
+    "p50": 16.7,
+    "p95": 16.7,
+    "worst": 33.3,
+    "jankPct": 1.7,
+    "longFrames": 0,
+    "cls": 0
+  },
+  {
+    "scenario": "setup: currency → income",
+    "frames": 59,
+    "p50": 16.7,
+    "p95": 16.7,
+    "worst": 16.8,
+    "jankPct": 0,
+    "longFrames": 0,
+    "cls": 0
+  },
+  {
+    "scenario": "setup: budget → colour",
+    "frames": 57,
+    "p50": 16.7,
+    "p95": 16.8,
+    "worst": 33.3,
+    "jankPct": 3.5,
+    "longFrames": 0,
+    "cls": 0
+  },
+  {
+    "scenario": "setup: pick colours (recolour app)",
+    "frames": 142,
+    "p50": 16.7,
+    "p95": 16.8,
+    "worst": 66.6,
+    "jankPct": 2.1,
+    "longFrames": 3,
+    "cls": 0
+  },
+  {
+    "scenario": "setup: add a card",
+    "frames": 111,
+    "p50": 16.7,
+    "p95": 16.8,
+    "worst": 66.7,
+    "jankPct": 1.8,
+    "longFrames": 1,
+    "cls": 0
+  },
+  {
+    "scenario": "setup: finish (confetti)",
+    "frames": 119,
+    "p50": 16.7,
+    "p95": 16.8,
+    "worst": 300,
+    "jankPct": 4.2,
+    "longFrames": 3,
+    "cls": 0
+  },
+  {
+    "scenario": "tour: start (spotlight in)",
+    "frames": 121,
+    "p50": 16.7,
+    "p95": 50,
+    "worst": 216.6,
+    "jankPct": 33.9,
+    "longFrames": 6,
+    "cls": 0
+  },
+  {
+    "scenario": "tour: step 1 → 2",
+    "frames": 50,
+    "p50": 33.3,
+    "p95": 50,
+    "worst": 100,
+    "jankPct": 54,
+    "longFrames": 2,
+    "cls": 0
+  },
+  {
+    "scenario": "tour: step 2 → 3",
+    "frames": 58,
+    "p50": 16.7,
+    "p95": 50.1,
+    "worst": 133.3,
+    "jankPct": 37.9,
+    "longFrames": 2,
+    "cls": 0
+  },
+  {
+    "scenario": "tour: step 3 → 4",
+    "frames": 55,
+    "p50": 16.7,
+    "p95": 66.6,
+    "worst": 166.7,
+    "jankPct": 32.7,
+    "longFrames": 5,
+    "cls": 0
+  },
+  {
+    "scenario": "tour: step 4 → 5",
+    "frames": 60,
+    "p50": 16.7,
+    "p95": 50,
+    "worst": 183.3,
+    "jankPct": 45,
+    "longFrames": 4,
+    "cls": 0
+  },
+  {
+    "scenario": "tour: close",
+    "frames": 98,
+    "p50": 16.7,
+    "p95": 33.4,
+    "worst": 50,
+    "jankPct": 41.8,
+    "longFrames": 0,
+    "cls": 0
+  },
+  {
+    "scenario": "launch: loader → home (cold)",
+    "frames": 82,
+    "p50": 16.7,
+    "p95": 50,
+    "worst": 116.8,
+    "jankPct": 34.1,
+    "longFrames": 4,
+    "cls": 0
+  },
+  {
+    "scenario": "page: Home → Activity",
+    "frames": 55,
+    "p50": 16.7,
+    "p95": 50,
+    "worst": 83.4,
+    "jankPct": 25.5,
+    "longFrames": 1,
+    "cls": 0
+  },
+  {
+    "scenario": "page: Activity → Plan",
+    "frames": 57,
+    "p50": 16.7,
+    "p95": 33.4,
+    "worst": 83.3,
+    "jankPct": 15.8,
+    "longFrames": 2,
+    "cls": 0
+  },
+  {
+    "scenario": "page: Plan → Invest",
+    "frames": 60,
+    "p50": 16.7,
+    "p95": 33.4,
+    "worst": 83.3,
+    "jankPct": 13.3,
+    "longFrames": 1,
+    "cls": 0
+  },
+  {
+    "scenario": "page: Invest → Cards",
+    "frames": 57,
+    "p50": 16.7,
+    "p95": 33.4,
+    "worst": 116.6,
+    "jankPct": 15.8,
+    "longFrames": 1,
+    "cls": 0
+  },
+  {
+    "scenario": "page: Cards → Home",
+    "frames": 45,
+    "p50": 16.7,
+    "p95": 33.4,
+    "worst": 133.4,
+    "jankPct": 44.4,
+    "longFrames": 1,
+    "cls": 0
+  },
+  {
+    "scenario": "page: Home → Plan",
+    "frames": 62,
+    "p50": 16.7,
+    "p95": 33.3,
+    "worst": 50,
+    "jankPct": 11.3,
+    "longFrames": 0,
+    "cls": 0
+  },
+  {
+    "scenario": "page: Plan → Home",
+    "frames": 40,
+    "p50": 33.3,
+    "p95": 50,
+    "worst": 116.6,
+    "jankPct": 57.5,
+    "longFrames": 1,
+    "cls": 0
+  },
+  {
+    "scenario": "scroll: home fling",
+    "frames": 70,
+    "p50": 16.7,
+    "p95": 33.4,
+    "worst": 50,
+    "jankPct": 20,
+    "longFrames": 0,
+    "cls": 0
+  },
+  {
+    "scenario": "balance: switch currency (knob glide)",
+    "frames": 93,
+    "p50": 16.7,
+    "p95": 33.4,
+    "worst": 50.1,
+    "jankPct": 21.5,
+    "longFrames": 0,
+    "cls": 0
+  },
+  {
+    "scenario": "balance: hide and show",
+    "frames": 57,
+    "p50": 16.8,
+    "p95": 33.4,
+    "worst": 33.4,
+    "jankPct": 49.1,
+    "longFrames": 0,
+    "cls": 0
+  },
+  {
+    "scenario": "folder: card → Cards screen",
+    "frames": 57,
+    "p50": 16.7,
+    "p95": 33.4,
+    "worst": 116.7,
+    "jankPct": 22.8,
+    "longFrames": 1,
+    "cls": 0
+  },
+  {
+    "scenario": "cards: swipe the rail",
+    "frames": 81,
+    "p50": 16.7,
+    "p95": 16.8,
+    "worst": 16.8,
+    "jankPct": 0,
+    "longFrames": 0,
+    "cls": 0
+  },
+  {
+    "scenario": "sheet: open transaction",
+    "frames": 30,
+    "p50": 33.4,
+    "p95": 50.1,
+    "worst": 100,
+    "jankPct": 96.7,
+    "longFrames": 1,
+    "cls": 0
+  },
+  {
+    "scenario": "sheet: close",
+    "frames": 42,
+    "p50": 16.7,
+    "p95": 49.9,
+    "worst": 100,
+    "jankPct": 40.5,
+    "longFrames": 1,
+    "cls": 0
+  },
+  {
+    "scenario": "sheet: open import",
+    "frames": 31,
+    "p50": 33.3,
+    "p95": 83.3,
+    "worst": 100,
+    "jankPct": 74.2,
+    "longFrames": 2,
+    "cls": 0
+  },
+  {
+    "scenario": "sheet: swipe down to close",
+    "frames": 57,
+    "p50": 16.7,
+    "p95": 49.9,
+    "worst": 66.7,
+    "jankPct": 49.1,
+    "longFrames": 1,
+    "cls": 0
+  },
+  {
+    "scenario": "theme: dark → light",
+    "frames": 36,
+    "p50": 33.3,
+    "p95": 66.6,
+    "worst": 99.9,
+    "jankPct": 55.6,
+    "longFrames": 2,
+    "cls": 0
+  },
+  {
+    "scenario": "theme: light → dark",
+    "frames": 29,
+    "p50": 33.3,
+    "p95": 66.6,
+    "worst": 66.7,
+    "jankPct": 75.9,
+    "longFrames": 3,
+    "cls": 0
+  },
+  {
+    "scenario": "idle: home with background animation (3 s)",
+    "frames": 119,
+    "p50": 16.7,
+    "p95": 33.4,
+    "worst": 50.1,
+    "jankPct": 45.4,
+    "longFrames": 1,
+    "cls": 0
+  }
+]

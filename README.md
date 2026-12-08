@@ -52,7 +52,7 @@ New users answer a few short questions: what they want help with, their currency
 
 ## Built with
 
-React, TypeScript and Vite on the front end. An Express API runs on Vercel, with Supabase Postgres for data. Market prices come from Alpha Vantage, and charts from TradingView. The design follows Apple's Human Interface Guidelines.
+React, TypeScript and Vite on the front end. An Express API runs on Vercel, with Supabase Postgres for data. Share prices come from the Groww Trade API, exchange rates from the ECB (via Frankfurter), and market-watch charts from TradingView. The design follows Apple's Human Interface Guidelines.
 
 ## Run it locally
 
@@ -77,7 +77,7 @@ For hot reload while you work, run `npm run dev`. Run `npm test` for the tests.
 | `FOLIO_SECRET` | Yes | A long random string (`openssl rand -hex 32`) |
 | `CRON_SECRET` | No | Protects the scheduled notification jobs |
 
-Folio creates its own tables on first run. Add your Alpha Vantage and Anthropic API keys from the app's Settings.
+Folio creates its own tables on first run. Add your Groww and Anthropic API keys from the app's Profile screen, or put the owner's Groww key in `.env` (see `.env.example`).
 
 ## Privacy
 

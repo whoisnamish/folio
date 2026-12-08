@@ -44,7 +44,8 @@ export function Settings() {
   const handle = "@" + user.email.split("@")[0].toLowerCase().replace(/[^a-z0-9._]/g, "");
   async function invite() {
     const data = { title: "Folio", text: "Folio reads your bank messages and keeps track of your money.", url: location.origin };
-    try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(data.url); toast("Link copied"); } } catch { /* share cancelled */ }
+    if (navigator.share) { try { await navigator.share(data); } catch { /* share cancelled */ } return; }
+    try { await navigator.clipboard.writeText(data.url); toast("Link copied"); } catch { toast(`Share this link: ${data.url}`, undefined, 6000); }
   }
 
   return (
