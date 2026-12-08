@@ -19,7 +19,7 @@ import { decrypt, encrypt } from "../crypto.js";
 import { notifyPrefs, type NotifyPrefs, type User } from "../auth.js";
 import { formatMoney } from "../../shared/money.js";
 import { incomeSummary, monthSummary, spending, thisMonth, today } from "./summary.js";
-import { series } from "./market.js";
+import { credsFor, quote } from "./groww.js";
 
 export interface Push { title: string; body: string; url?: string; tag?: string }
 type Kind = keyof NotifyPrefs;
@@ -87,7 +87,7 @@ export async function notify(user: User, kind: Kind | "test", key: string, push:
     const claimed = await run("INSERT INTO notify_log(user_id, key, sent_at) VALUES (?,?,?) ON CONFLICT DO NOTHING", user.id, key, now());
     if (!claimed.changes) return 0;
   }
-  const payload = JSON.stringify({ title: push.title, body: push.body, url: push.url ?? "/", tag: push.tag ?? key, accent: user.accent ?? "folio" });
+  const payload = JSON.stringify({ title: push.title, body: push.body, url: push.url ?? "/", tag: push.tag ?? key, accent: user.accent ?? "teal" });
   const quietOk = kind !== "test" && notifyPrefs(user.notify).quiet;
   let reached = 0;
   for (const s of subs) {
@@ -294,20 +294,16 @@ export async function dailyChecks(user: User, day = today()): Promise<string[]> 
 }
 
 async function investmentMoves(user: User, day: string): Promise<string[]> {
-  const holdings = await all<{ symbol: string; quantity: number; currency: string }>("SELECT symbol, quantity, currency FROM holdings WHERE user_id = ?", user.id);
-  const key = decrypt(user.av_key_enc);
+  const holdings = await all<{ symbol: string; quantity: number; currency: string }>("SELECT symbol, quantity, currency FROM holdings WHERE user_id = ? AND currency = 'INR'", user.id);
+  const creds = credsFor(user);
   const moves: { sym: string; pct: number; gain: number; ccy: string; qty: number; date: string }[] = [];
   for (const h of holdings) {
-    let pts: { date: string; close: number }[] = [];
-    try {
-      // Saved prices when fresh enough; otherwise one cached request (12-hour cache, paced).
-      if (key) pts = (await series(key, h.symbol)).data.points;
-      else { const row = await get<{ payload: string }>("SELECT payload FROM market_cache WHERE key = ?", `series:${h.symbol}`); pts = row ? JSON.parse(row.payload).points : []; }
-    } catch { continue; }
-    if (pts.length < 2) continue;
-    const a = pts[pts.length - 1], b = pts[pts.length - 2];
-    const pct = ((a.close - b.close) / b.close) * 100;
-    if (Math.abs(pct) >= 4) moves.push({ sym: h.symbol.split(".")[0], pct, gain: h.quantity * (a.close - b.close), ccy: h.currency, qty: h.quantity, date: a.date });
+    if (!creds) break;
+    let q;
+    try { q = (await quote(creds, h.symbol)).data; } catch { continue; }
+    if (q.dayChangePct == null || q.dayChange == null) continue;
+    const pct = q.dayChangePct;
+    if (Math.abs(pct) >= 4) moves.push({ sym: h.symbol, pct, gain: h.quantity * q.dayChange, ccy: h.currency, qty: h.quantity, date: day });
   }
   const sent: string[] = [];
   for (const mv of moves.sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct)).slice(0, 2)) {

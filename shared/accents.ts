@@ -14,6 +14,7 @@ export interface Accent {
 }
 
 export const ACCENTS: Accent[] = [
+  { key: "teal", name: "Teal", stops: ["#b8f5df", "#3cc9a4", "#0e6b63"], light: "#0f6b62", onLight: "#ffffff", dark: "#7be3c6", onDark: "#00261f" },
   { key: "folio", name: "Folio", stops: ["#19c37d", "#20b7c9", "#6c7bff"], light: "#0a7d5a", onLight: "#ffffff", dark: "#3ad07f", onDark: "#04210f" },
   { key: "ocean", name: "Ocean", stops: ["#64d2ff", "#0a84ff", "#5e5ce6"], light: "#0062cc", onLight: "#ffffff", dark: "#409cff", onDark: "#00132b" },
   { key: "violet", name: "Violet", stops: ["#e0a8ff", "#bf5af2", "#5e5ce6"], light: "#8944ab", onLight: "#ffffff", dark: "#c38bff", onDark: "#1f0636" },
@@ -23,7 +24,7 @@ export const ACCENTS: Accent[] = [
   { key: "lime", name: "Lime", stops: ["#e4f56b", "#a6e22e", "#34c759"], light: "#3c7a00", onLight: "#ffffff", dark: "#b2ec4b", onDark: "#142400" },
   { key: "graphite", name: "Graphite", stops: ["#ffffff", "#c7c7cc", "#8e8e93"], light: "#3a3a3c", onLight: "#ffffff", dark: "#e5e5ea", onDark: "#000000" },
 ];
-export const DEFAULT_ACCENT = "folio";
+export const DEFAULT_ACCENT = "teal";
 export const accentOf = (key: string | null | undefined) => ACCENTS.find((a) => a.key === key) ?? ACCENTS[0];
 
 /** The app icon: the mark in the accent's gradient on a near-black tile (rounded corners for favicons only). */
@@ -46,7 +47,7 @@ export function iconSvg(a: Accent, rounded = true): string {
 export function manifestFor(a: Accent) {
   return {
     name: "Folio", short_name: "Folio", description: "Personal finance and investments",
-    start_url: "/", display: "standalone", background_color: "#000000", theme_color: "#000000",
+    start_url: "/", display: "standalone", background_color: "#06201d", theme_color: "#06201d",
     icons: [
       { src: `/icons/${a.key}.svg`, sizes: "any", type: "image/svg+xml", purpose: "any" },
       { src: `/icons/${a.key}-192.png`, sizes: "192x192", type: "image/png", purpose: "any" },

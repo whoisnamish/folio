@@ -40,11 +40,11 @@ export function cardLine(a: Account, today = new Date()): string {
 }
 
 /** Digital payment card. Shows only the last four digits; never a full number or CVV. */
-export function WalletCard({ account, onClick, peek = false }: { account: Account; onClick?: () => void; peek?: boolean }) {
+export function WalletCard({ account, onClick, peek = false, masked = false }: { account: Account; onClick?: () => void; peek?: boolean; masked?: boolean }) {
   const a = account;
   const holder = useContext(Ctx)?.user?.name;
   const has = a.balanceMinor != null;
-  const bal = has ? formatMoney(a.balanceMinor!, a.currency) : "Balance unavailable";
+  const bal = has ? (masked ? "••••••" : formatMoney(a.balanceMinor!, a.currency)) : "Balance unavailable";
   const type = a.cardType ?? (a.kind === "wallet" ? "Stored-value wallet" : a.kind === "cash" ? "Cash" : "Account");
   const updated = cardLine(a);
   // A card behind the front one shows its balance if known, otherwise just the mark (not the word "Unavailable").
@@ -66,7 +66,7 @@ export function WalletCard({ account, onClick, peek = false }: { account: Accoun
       <div className="pc-hardware" aria-hidden="true"><Chip /><Icon name="wave" className="pc-wave" /></div>
       <div className="pc-foot">
         <div className="pc-money">
-          <div className={`bal ${has ? "" : "none"}`}>{has ? <CountUp id={`card-${a.id}`} value={a.balanceMinor!} format={(v) => formatMoney(Math.round(v), a.currency)} /> : bal}</div>
+          <div className={`bal ${has ? "" : "none"}`}>{has && !masked ? <CountUp id={`card-${a.id}`} value={a.balanceMinor!} format={(v) => formatMoney(Math.round(v), a.currency)} /> : bal}</div>
           <div className="meta">{updated}</div>
         </div>
         <div className="pc-bot">
@@ -87,7 +87,7 @@ export function WalletCard({ account, onClick, peek = false }: { account: Accoun
       </div>
       <div className="pc-mid">
         <div className="bal-label">Available balance</div>
-        <div className={`bal ${has ? "" : "none"}`}>{has ? <CountUp id={`card-${a.id}`} value={a.balanceMinor!} format={(v) => formatMoney(Math.round(v), a.currency)} /> : bal}</div>
+        <div className={`bal ${has ? "" : "none"}`}>{has && !masked ? <CountUp id={`card-${a.id}`} value={a.balanceMinor!} format={(v) => formatMoney(Math.round(v), a.currency)} /> : bal}</div>
       </div>
       <div className="pc-bot">
         <div className="row" style={{ gap: 10 }}>

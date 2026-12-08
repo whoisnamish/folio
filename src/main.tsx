@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./tailwind.css";
 import "./styles.css";
+import "./redesign.css";
 import { App } from "./App.tsx";
 import { applyAccent } from "./ui/accent.ts";
 import { registerWorker } from "./ui/push.ts";

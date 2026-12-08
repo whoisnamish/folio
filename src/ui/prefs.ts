@@ -1,0 +1,23 @@
+import { useEffect, useState } from "react";
+
+/** A small per-device preference (localStorage) that every component using it sees change at once. */
+export function usePref<T extends string>(key: string, fallback: T): [T, (v: T) => void] {
+  const read = () => { try { return (localStorage.getItem(key) as T) ?? fallback; } catch { return fallback; } };
+  const [v, setV] = useState<T>(read);
+  useEffect(() => {
+    const f = (e: Event) => { if ((e as CustomEvent).detail === key) setV(read()); };
+    window.addEventListener("folio:pref", f); return () => window.removeEventListener("folio:pref", f);
+  }, [key]);
+  return [v, (nv: T) => { try { localStorage.setItem(key, nv); } catch { /* private mode */ } setV(nv); window.dispatchEvent(new CustomEvent("folio:pref", { detail: key })); }];
+}
+
+/** Amounts hidden behind the eye toggle (shared by Home, Cards and the dashboard). */
+export const useHideAmounts = () => {
+  const [v, set] = usePref<"0" | "1">("folio-hide", "0");
+  return [v === "1", (on: boolean) => set(on ? "1" : "0")] as const;
+};
+
+/** One-shot values passed to the next screen (a search, an account filter, a card to show). */
+const handoff = new Map<string, string>();
+export function handOff(key: string, value: string) { handoff.set(key, value); window.dispatchEvent(new Event("folio:handoff")); }
+export function takeHandoff(key: string): string | null { const v = handoff.get(key) ?? null; handoff.delete(key); return v; }

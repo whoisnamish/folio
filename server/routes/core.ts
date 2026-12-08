@@ -10,6 +10,7 @@ import { identifyMerchant, merchantKey } from "../../shared/merchants.js";
 import { messagesFromFile, splitMessages } from "../../shared/sms.js";
 import { categoryByKey, ensureWallet, fingerprint, findDuplicate, importMessages, previewMessages, resolveCategory, type IncomingSms } from "../services/ingest.js";
 import { homeInsights } from "../services/insights.js";
+import { liveRates } from "../services/fxlive.js";
 import { afterTransactions, budgetCheck, notify, vapidKeys } from "../services/notify.js";
 import { NOTIFY_KINDS } from "../auth.js";
 import { incomeSummary, monthComparison, monthSummary, rates, recurring, thisMonth, today, userRow } from "../services/summary.js";
@@ -83,7 +84,7 @@ core.patch("/me", h(async (req, res) => {
   res.json({ user: publicUser(await userRow(u.id)) });
 }));
 core.put("/me/keys", h(async (req, res) => {
-  for (const [field, col] of [["alphaVantage", "av_key_enc"], ["anthropic", "anthropic_key_enc"]] as const) {
+  for (const [field, col] of [["growwKey", "groww_key_enc"], ["growwSecret", "groww_secret_enc"], ["anthropic", "anthropic_key_enc"]] as const) {
     const v = req.body[field];
     if (v === undefined) continue;
     const key = v === null ? null : String(v).trim();
@@ -463,10 +464,34 @@ core.get("/home", h(async (req, res) => {
     const part = d.parts.find((x) => x.slot === r.slot);
     if (part) part.value += v; else d.parts.push({ slot: r.slot, value: v });
   }
+  // Thirty days of money in and out (base currency) for the dashboard's flow chart and stat tiles.
+  const flow = Array.from({ length: 30 }, (_, i) => ({ date: new Date(t0 - (29 - i) * dayMs).toISOString().slice(0, 10), in: 0, out: 0 }));
+  const accounts = await listAccounts(u.id);
+  const ccys = [...new Set([...accounts.map((a: any) => a.currency), ...(await all<{ currency: string }>("SELECT DISTINCT currency FROM transactions WHERE user_id = ?", u.id)).map((r) => r.currency)])];
+  const live = await liveRates(u.base_currency, ccys);
+  // A user-set rate wins; otherwise the live reference rate (base → X, so X → base is its inverse).
+  const toBase = (minor: number, ccy: string): number | null => {
+    if (ccy === u.base_currency) return minor;
+    const r = fx[ccy] ?? (live.rates[ccy] ? 1 / live.rates[ccy] : null);
+    return r == null ? null : convertMinor(minor, ccy, u.base_currency, r);
+  };
+  for (const r of await all<any>("SELECT date, type, amount_minor, currency FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund','income')", u.id, flow[0].date, flow[29].date)) {
+    const d = flow.find((w) => w.date === r.date), v = toBase(r.amount_minor, r.currency);
+    if (!d || v == null) continue;
+    if (r.type === "income") d.in += v; else d.out += r.type === "refund" ? -v : v;
+  }
+  let balanceMinor = 0, counted = 0, skipped = 0;
+  for (const a of accounts as any[]) {
+    if (a.balanceMinor == null || a.kind === "card" && a.cardType === "credit") continue;
+    const v = toBase(a.balanceMinor, a.currency);
+    if (v == null) { skipped++; continue; }
+    balanceMinor += v; counted++;
+  }
+  const balance = { minor: balanceMinor, currency: u.base_currency, counted, skipped, rateDate: live.date };
   const totalTxns = (await get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ?", u.id))!.n;
   const insights = await homeInsights(u, { today: today(), summary, fresh, income, totalTxns });
   res.json({
-    user: publicUser(u), accounts: await listAccounts(u.id), summary, week, insights,
+    user: publicUser(u), accounts, summary, week, insights, flow, balance,
     sinceLastVisit: { since: u.last_reviewed_at, count: fresh.length, totals: [...totals.values()], transactions: fresh, changes },
     recent: await queryTransactions(u, {}, 8), needsReview: review, incomeTotals: income.totals,
   });

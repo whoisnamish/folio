@@ -79,26 +79,30 @@ function stats(name, r) {
   // Data for the app screens
   const text = fs.readFileSync(path.join(__dirname, "../tests/fixtures-sample-messages.txt"), "utf8");
   await p.evaluate((text) => fetch("/api/sms/import", { method: "POST", headers: { "content-type": "application/json", "X-Folio": "1" }, body: JSON.stringify({ text }) }), text);
-  await measure("launch: loader → home (cold)", async () => { await p.reload(); await p.waitForSelector(".month-panel", { timeout: 15000 }); }, 1500);
+  await measure("launch: loader → home (cold)", async () => { await p.reload(); await p.waitForSelector(".folder-pocket", { timeout: 15000 }); }, 1500);
 
   const tab = (name) => p.locator(".tabbar .tab", { hasText: name }).tap();
-  for (const [from, to] of [["Home", "Activity"], ["Activity", "Plan"], ["Plan", "Invest"], ["Invest", "Ask"], ["Ask", "Home"], ["Home", "Plan"], ["Plan", "Home"]])
+  for (const [from, to] of [["Home", "Activity"], ["Activity", "Plan"], ["Plan", "Invest"], ["Invest", "Cards"], ["Cards", "Home"], ["Home", "Plan"], ["Plan", "Home"]])
     await measure(`page: ${from} → ${to}`, () => tab(to), 1100);
 
   await measure("scroll: home fling", async () => { await p.mouse.wheel(0, 900); await p.waitForTimeout(500); await p.mouse.wheel(0, -900); }, 900);
   await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(400);
-  await measure("cards: bring the back card forward", async () => { await p.locator("button.pay-card.peek").first().tap({ position: { x: 150, y: 16 }, force: true }); }, 1200);
+  await measure("balance: switch currency (knob glide)", async () => { await p.locator(".ccy-switch button", { hasText: "INR" }).tap(); await p.waitForTimeout(500); await p.locator(".ccy-switch button", { hasText: "USD" }).tap(); }, 1200);
+  await measure("balance: hide and show", async () => { await p.locator(".folder-pocket .eye").tap(); await p.waitForTimeout(300); await p.locator(".folder-pocket .eye").tap(); }, 900);
+  await measure("folder: card → Cards screen", async () => { await p.locator(".folder-card button.pay-card").last().tap({ position: { x: 150, y: 20 }, force: true }); }, 1200);
+  await measure("cards: swipe the rail", async () => { await p.locator(".cards-rail").evaluate((el) => el.scrollBy({ left: el.clientWidth * 0.8, behavior: "smooth" })); }, 1000);
+  await tab("Home"); await p.waitForTimeout(900);
   await measure("sheet: open transaction", async () => { await p.locator(".list .cell.txn").first().tap(); await p.waitForSelector(".sheet"); }, 900);
   await measure("sheet: close", async () => { await p.getByRole("button", { name: "Done" }).tap(); }, 900);
-  await measure("sheet: open import", async () => { await p.locator(".quick-pills button", { hasText: "Import" }).tap(); await p.waitForSelector(".sheet"); }, 900);
+  await measure("sheet: open import", async () => { await p.locator(".g-action", { hasText: "Import" }).tap(); await p.waitForSelector(".sheet"); }, 900);
   await measure("sheet: swipe down to close", async () => {
     const h = await p.locator(".sheet-grab, .sheet-head").first().boundingBox();
     await p.mouse.move(h.x + h.width / 2, h.y + 8); await p.mouse.down();
     for (let i = 1; i <= 12; i++) { await p.mouse.move(h.x + h.width / 2, h.y + 8 + i * 30); await p.waitForTimeout(12); }
     await p.mouse.up();
   }, 1000);
-  await measure("theme: dark → light", async () => { await p.locator(".home-head button.icon-btn").first().tap(); }, 900);
-  await measure("theme: light → dark", async () => { await p.locator(".home-head button.icon-btn").first().tap(); }, 900);
+  await measure("theme: dark → light", async () => { await p.locator(".top-bar .row button").first().tap(); }, 900);
+  await measure("theme: light → dark", async () => { await p.locator(".top-bar .row button").first().tap(); }, 900);
   await measure("idle: home with background animation (3 s)", async () => { await p.waitForTimeout(3000); }, 0);
 
   await b.close();

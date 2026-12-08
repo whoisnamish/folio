@@ -87,7 +87,7 @@ async function engine(user: User, question: string): Promise<Answer | null> {
       provenance: "verified",
       text: pricedTotals.map((t) => `Your ${t.currency} holdings are worth ${t.currency} ${t.value!.toLocaleString()}: ${n(t.gain, t.currency)} (${t.gainPct ?? "—"}%) against cost, ${n(t.dayChange, t.currency)} on the latest trading day.`).join(" "),
       facts: pv.holdings.map((h) => ({ label: `${h.symbol} · ${h.quantity} @ ${h.avgPrice}`, value: h.value == null ? "Price unavailable" : `${h.currency} ${h.value.toLocaleString()} (${n(h.gain, h.currency)}, ${h.gainPct}%)` })),
-      note: `Prices are Alpha Vantage daily closes${pv.holdings.find((h) => h.priceDate) ? ` as of ${pv.holdings.find((h) => h.priceDate)!.priceDate}` : ""}.${pv.notice ? " " + pv.notice : ""}`,
+      note: `Prices are live Groww quotes (Indian shares only).${pv.notice ? " " + pv.notice : ""}`,
     };
   }
   if (/budget|on track|over ?spen|within/.test(q)) {
