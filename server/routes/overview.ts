@@ -19,7 +19,10 @@ overview.get("/overview", h(async (req, res) => {
   const n = Math.max(3, Math.min(12, Number(req.query.months) || 7));
   const now = new Date(`${today()}T00:00:00`);
   const months = Array.from({ length: n }, (_, i) => monthKey(new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 1)));
-  const from = `${months[0]}-01`, to = today();
+  // Through the end of the current month, not "today": the server runs in UTC while people record
+  // payments in their own time zone (a payment received on the 9th in Japan is still the 8th in UTC).
+  const from = `${months[0]}-01`, last = months[months.length - 1];
+  const to = `${last}-${String(new Date(Number(last.slice(0, 4)), Number(last.slice(5)), 0).getDate()).padStart(2, "0")}`;
 
   const own = await rates(u);
   const ccys = (await all<{ currency: string }>("SELECT DISTINCT currency FROM transactions WHERE user_id = ? UNION SELECT DISTINCT currency FROM income_sources WHERE user_id = ?", u.id, u.id)).map((r) => r.currency);

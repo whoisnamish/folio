@@ -39,7 +39,7 @@ export function Invest() {
   const connect = () => { handOff("settings", "groww"); go("settings"); };
 
   const head = (
-    <header className="top-bar">
+    <header className="top-bar" data-tour="invest">
       <h1 className="page-title">Invest</h1>
       <div className="row" style={{ gap: 8 }}>
         {data?.hasKey && <button className="circle-btn glass" aria-label="Sync holdings from Groww" onClick={sync} disabled={syncing}><Icon name="refresh" style={syncing || loading ? { opacity: 0.4 } : undefined} /></button>}

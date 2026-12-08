@@ -61,7 +61,7 @@ export function LogoLoader({ size = 64 }: { size?: number }) {
     <svg className="logo-loader" width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Loading Folio">
       <Tile id={id} />
       <g transform="translate(19 19) scale(.62)" fill="none" stroke="#fff" strokeWidth={10} strokeLinecap="round" strokeLinejoin="round">
-        {GLYPH_PATHS.map((d, i) => <path key={d} d={d} pathLength={1} className="ray" style={{ animationDelay: `${i * 90}ms` }} />)}
+        {GLYPH_PATHS.map((d, i) => <path key={d} d={d} pathLength={1} className="ray" style={{ animationDelay: `${i * 160}ms` }} />)}
       </g>
     </svg>
   );

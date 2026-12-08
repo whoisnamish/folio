@@ -48,7 +48,7 @@ export function Settings() {
       <header className="top-bar"><h1 className="page-title">Profile</h1><button className="circle-btn glass" aria-label="Sign out" onClick={signOut}><Icon name="out" /></button></header>
 
       <div className="profile-layout">
-      <aside className="profile-side panel rise">
+      <aside className="profile-side panel rise" data-tour="profile">
       <section className="profile-head">
         <button className="avatar xl" onClick={() => setSheet("profile")} aria-label="Edit profile">{user.name[0]?.toUpperCase()}</button>
         <h1>{user.name}</h1>
@@ -59,7 +59,7 @@ export function Settings() {
       <div className="profile-stats">
         <div><b>{accounts.length}</b><small>Accounts</small></div>
         <div><b>{categories.length}</b><small>Categories</small></div>
-        <div><b>{user.baseCurrency}</b><small>Budget currency</small></div>
+        <div><b>{user.baseCurrency}</b><small>Currency</small></div>
       </div>
       <div className="tile-duo">
         <button className="gl-card" onClick={invite}><span className="ti"><Icon name="gift" /></span><span><b>Invite</b><small>Share Folio</small></span></button>
