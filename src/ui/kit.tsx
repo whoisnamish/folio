@@ -39,8 +39,14 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
  * finger 1:1 with a rubber band at the top, and decides dismissal from where a flick is heading.
  * On wide screens it is a centred dialog. Escape, the backdrop and Cancel all close it.
  */
+/** Whether the most recent input was the keyboard (focus is only restored visibly for keyboard users). */
+let lastInputWasKeyboard = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key === "Enter" || e.key === " " || e.key === "Escape") lastInputWasKeyboard = true; }, true);
+  window.addEventListener("pointerdown", () => { lastInputWasKeyboard = false; }, true);
+}
 export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel", variant = "sheet", closeRef }: {
-  title: string; onClose: () => void; children: ReactNode | ((close: () => void) => ReactNode); action?: ReactNode; cancelLabel?: string; variant?: "sheet" | "action";
+  title: string; onClose: () => void; children: ReactNode | ((close: () => void) => ReactNode); action?: ReactNode; cancelLabel?: string; variant?: "sheet" | "action" | "plain";
   /** Filled with a function that closes the sheet with its exit animation. */
   closeRef?: React.MutableRefObject<(() => void) | null>;
 }) {
@@ -93,7 +99,11 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     ref.current?.focus({ preventScroll: true });
-    return () => { anim.current?.stop(); document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; prev?.focus?.(); };
+    return () => {
+      anim.current?.stop(); document.removeEventListener("keydown", onKey); document.body.style.overflow = "";
+      // Keyboard users get focus back where they were; after a tap or click no focus ring is left behind.
+      if (lastInputWasKeyboard) prev?.focus?.({ preventScroll: true }); else prev?.blur?.();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -129,7 +139,7 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
   return createPortal(
     <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="scrim" ref={backdrop} aria-hidden="true" />
-      <div className={`sheet ${variant === "action" ? "action" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref} style={{ outline: "none" }}>
+      <div className={`sheet ${variant === "sheet" ? "" : variant}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref} style={{ outline: "none" }}>
         {variant === "sheet" ? (
           <div className="sheet-head" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
             <button className="btn plain" onClick={() => close()}>{cancelLabel}</button>

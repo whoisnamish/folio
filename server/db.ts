@@ -135,7 +135,7 @@ CREATE INDEX IF NOT EXISTS txn_category ON transactions(category_id);
  * Detects whether the newest schema change is already in place (one query on a warm database).
  * When adding to SCHEMA, write the change idempotently and point this check at it.
  */
-const SCHEMA_CHECK = "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.push_subs') AND attname = 'tz' AND NOT attisdropped) AS t";
+const SCHEMA_CHECK = "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.holdings') AND attname = 'source' AND NOT attisdropped) AS t";
 const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue"];
 /**
  * Supabase exposes the public schema through its Data API. Row-level security with no policies

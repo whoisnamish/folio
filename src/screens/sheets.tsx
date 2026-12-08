@@ -1,3 +1,4 @@
+import { takeHandoff } from "../ui/prefs.ts";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Account, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -14,16 +15,16 @@ const TYPES = [{ value: "expense", label: "Expense" }, { value: "refund", label:
 const isCash = (t: Txn | null) => !!t && t.type === "transfer" && t.categoryKey === "cash";
 
 // ---------------------------------------------------------------- transaction
-export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income"; onClose: () => void }) {
+export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "new-transfer"; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { user, accounts, categories, refresh } = useApp();
   const t = typeof txn === "string" ? null : txn;
   // Existing: details first. New: amount keypad first, then details.
   const [mode, setMode] = useState<"view" | "amount" | "edit">(t ? "view" : "amount");
   const [f, setF] = useState({
-    type: (txn === "new-income" ? "income" : isCash(t) ? "withdrawal" : t?.type ?? "expense") as string, amount: t ? String(fromMinor(t.amountMinor, t.currency)) : "", currency: t?.currency ?? user.baseCurrency,
+    type: (txn === "new-income" ? "income" : txn === "new-transfer" ? "transfer" : isCash(t) ? "withdrawal" : t?.type ?? "expense") as string, amount: t ? String(fromMinor(t.amountMinor, t.currency)) : "", currency: t?.currency ?? user.baseCurrency,
     merchant: t?.merchant ?? "", date: t?.date ?? todayIso(), time: t?.time?.slice(0, 5) ?? "", categoryId: t?.categoryId ? String(t.categoryId) : "",
-    accountId: t?.accountId ? String(t.accountId) : accounts.length === 1 ? String(accounts[0].id) : "", transferAccountId: t?.transferAccountId ? String(t.transferAccountId) : "", note: t?.note ?? "",
+    accountId: t?.accountId ? String(t.accountId) : takeHandoff("txn-account") ?? (accounts.length === 1 ? String(accounts[0].id) : ""), transferAccountId: t?.transferAccountId ? String(t.transferAccountId) : "", note: t?.note ?? "",
   });
   const [learn, setLearn] = useState(true);
   const [error, setError] = useState("");
@@ -113,18 +114,42 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income"; on
       ["Category", t.type === "income" ? null : txnCategory(t)], ["Card", t.last4 ? `•••• ${t.last4}` : null], ["Amount", `${formatMoney(t.amountMinor, t.currency)} ${t.currency}`], ["Shown by bank as", t.rawDescriptor && t.rawDescriptor !== t.merchant ? t.rawDescriptor : null],
       ["Repeats", t.recurring ? "Looks recurring (estimate)" : null], ["Note", t.note], ["Source", t.source === "manual" ? "Entered by you" : "Bank message"],
     ];
+    const acct = accounts.find((x) => x.id === t.accountId);
+    const inflow = t.type === "income" || t.type === "refund";
     return (
-      <Sheet closeRef={sheet.ref} title="Details" cancelLabel="Done" onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 600 }} onClick={() => setMode("edit")}>Edit</button>}>
-        <div className="detail-hero">
-          <span className="tx-icon xl" style={{ ["--tint" as any]: tint }}><Icon name={txnIcon(t)} /></span>
-          <div className="headline">{t.merchant}</div>
-          <div className={`amount-xl ${t.type === "income" || t.type === "refund" ? "pos" : ""}`}>{txnAmount(t)}</div>
-          <div className="footnote muted">{txnCategory(t)}</div>
-          {t.needsReview && <span className="badge estimate">Needs review</span>}
+      <Sheet closeRef={sheet.ref} title={`${t.merchant} details`} onClose={onClose} variant="plain">
+        <div className="cs-top">
+          <button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="back" /></button>
+          <div className="cs-month"><span>{fmtDate(t.date, { day: "numeric", month: "short", year: "numeric" })}</span></div>
+          <div className="cs-tools">
+            <button aria-label="Edit transaction" onClick={() => setMode("edit")}><Icon name="pencil" /></button>
+            <button aria-label="Delete transaction" onClick={remove} style={{ color: "var(--negative)" }}><Icon name="trash" /></button>
+          </div>
         </div>
-        <div className="list rows">
-          {rows.filter(([, v]) => v).map(([k, v]) => <div className="cell" key={k}><span className="muted">{k}</span><span className="value">{v}</span></div>)}
-        </div>
+
+        <section className="td-hero">
+          <span className="td-ic" style={{ ["--tint" as any]: tint }}><Icon name={txnIcon(t)} /></span>
+          <div className="td-name">{t.merchant}</div>
+          <div className={`td-amt num ${inflow ? "pos" : ""}`}>{txnAmount(t)}</div>
+          <div className="row" style={{ gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
+            <span className="badge" style={{ background: "rgba(23,34,31,.06)", color: "var(--ink-2)" }}>{txnCategory(t)}</span>
+            {t.needsReview && <span className="badge estimate">Needs review</span>}
+            {t.recurring && <span className="badge">Recurring</span>}
+          </div>
+        </section>
+
+        {acct && <button className="td-acct" onClick={() => setMode("edit")} aria-label={`Paid with ${acct.name}. Edit`}>
+          <span className="td-mini"><WalletCard account={acct} peek /></span>
+          <span className="grow" style={{ minWidth: 0 }}><b className="truncate" style={{ display: "block" }}>{acct.name}</b><small>{t.type === "transfer" ? txnCard(t) : acct.last4 ? `Card ending ${acct.last4}` : acct.currency}</small></span>
+          <Icon name="chevron" className="chev" />
+        </button>}
+
+        <section className="cs-bal" style={{ padding: "6px 18px" }}>
+          <div className="cs-rows">
+            {rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
+          </div>
+        </section>
+
         {t.type !== "income" && t.type !== "transfer" && (
           <div>
             <div className="footnote muted" style={{ padding: "0 4px 8px" }}>Wrong category? Pick one and Folio remembers it for {t.merchant}.</div>
@@ -146,7 +171,11 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income"; on
         )}
         {error && <p className="error" role="alert">{error}</p>}
         {t.rawSms && <details className="card footnote muted"><summary style={{ cursor: "pointer" }}>Original bank message</summary><p style={{ marginTop: 8, overflowWrap: "anywhere" }}>{t.rawSms}</p></details>}
-        <div className="duo"><button className="btn gray" onClick={() => setMode("edit")}><Icon name="pencil" />Edit</button><button className="btn gray" style={{ color: "var(--negative)" }} onClick={remove}><Icon name="trash" />Delete</button></div>
+        <div style={{ height: 70 }} />
+        <div className="cs-bar">
+          <button className="cs-transfer" onClick={() => setMode("edit")}><Icon name="pencil" />Edit transaction</button>
+          <button className="cs-add" aria-label="Delete transaction" onClick={remove} style={{ color: "var(--negative)" }}><Icon name="trash" /></button>
+        </div>
       </Sheet>
     );
   }

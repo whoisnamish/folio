@@ -12,7 +12,9 @@ export interface AppCtx {
   tab: Tab;
   /** Replay the guided tour (Settings). */
   startTour: () => void;
-  openTxn: (t: Txn | "new" | "new-income") => void;
+  openTxn: (t: Txn | "new" | "new-income" | "new-transfer") => void;
+  /** Card/account detail sheet: the card, its month and its transactions. */
+  openCard: (a: Account) => void;
   openImport: (text?: string) => void;
   openAccount: (a: Account | "new") => void;
 }

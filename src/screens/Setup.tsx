@@ -19,6 +19,7 @@ import { formatMoney } from "../format.ts";
 /** Round amounts without decimals: ₹25,000, ¥50,000. */
 const whole = (minor: number, currency: string) => formatMoney(minor, currency).replace(/\.00(?!\d)/, "");
 import { Icon } from "../ui/Icon.tsx";
+import { Dots, Scene } from "../ui/Onboard.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { toast, useLeave } from "../ui/kit.tsx";
 
@@ -134,9 +135,8 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
           <button className="icon-btn" onClick={step === 0 && mode === "replay" ? () => finish({ tour: false, importNow: false }) : back} disabled={step === 0 && mode === "first"} aria-label={step === 0 ? "Close" : "Back"}>
             <Icon name={step === 0 ? "x" : "back"} />
           </button>
-          <div className="setup-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-label="Setup progress">
-            <motion.i initial={false} animate={{ scaleX: Math.max(0.04, progress) }} transition={{ type: "spring", visualDuration: 0.5, bounce: 0 }} />
-          </div>
+          <Dots n={STEPS.length - 1} at={step} />
+          <button className="ob-skip" onClick={() => finish({ tour: false, importNow: false })}>Skip</button>
         </header>
       )}
 
@@ -145,6 +145,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
           <motion.div key={s} className="setup-step" {...slide} transition={{ type: "spring", visualDuration: 0.35, bounce: 0 }}>
             {s === "done" ? <Done first={first} goals={goals} currency={currency} budgetMinor={budget === "set" ? budgetValue : null} accent={accent} cards={cards} /> : (
               <>
+                <Scene step={s} />
                 <Guide text={reply ?? QUESTION[s](first)} big={s === "hello"} hop={reply} />
                 {s === "goals" && (
                   <Tiles label="What would you like help with?">

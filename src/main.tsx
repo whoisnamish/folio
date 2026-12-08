@@ -5,6 +5,7 @@ import "@fontsource/outfit/500.css";
 import "@fontsource/outfit/600.css";
 import "./ds.css";
 import "./flows.css";
+import "./onboarding.css";
 import { App } from "./App.tsx";
 import { registerWorker } from "./ui/push.ts";
 

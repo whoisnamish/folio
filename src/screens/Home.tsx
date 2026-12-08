@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { fmtMonth, formatMoney } from "../format.ts";
+import { fmtDate, fmtMonth, formatMoney } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";
-import { WalletCard } from "../ui/WalletCard.tsx";
+import { Folder } from "../ui/Folder.tsx";
 import { Amt, Delta, Flag, MASK, Squares, TxRow, convMinor, currencyName, useRates } from "../ui/parts.tsx";
 import { handOff, useHideAmounts, usePref } from "../ui/prefs.ts";
 import { NewBell } from "../App.tsx";
@@ -13,14 +13,17 @@ import { NewBell } from "../App.tsx";
 const greet = () => { const h = new Date().getHours(); return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 const monthShort = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short" });
 const pctChange = (now: number, before: number) => (before ? ((now - before) / Math.abs(before)) * 100 : null);
+const shortDate = (d: string) => fmtDate(d, { day: "numeric", month: "short" });
 
-interface Overview {
+export interface Overview {
   currency: string;
   months: { month: string; in: number; out: number; moved: number; byCategory: Record<string, number>; card: number; other: number; thirds: [number, number, number]; days: number }[];
   week: { in: number; out: number; net: number };
   categories: { id: string; name: string; icon: string; slot: number }[];
   points: { date: string; row: string; v: number }[];
+  expected: { date: string; v: number; name: string; kind: string }[];
 }
+interface IncomeSource { id: number; kind: string; name: string; currency: string; receivedMinor: number; outstandingMinor: number; next: { expectedDate: string | null; outstandingMinor: number; status: string } | null }
 
 /** Shared by both layouts: data, display currency and the balance converted into it. */
 function useHomeData() {
@@ -42,26 +45,31 @@ function useHomeData() {
 
 /** Cards and bank accounts first, then wallets and cash. */
 const faceOrder = (accounts: Account[]) => [...accounts].sort((a, b) => Number(b.kind === "card") - Number(a.kind === "card"));
+/** The next scholarship (or other) payment still owed, for "expected" notes. */
+const nextIncome = (income: IncomeSource[] | undefined) => (income ?? []).find((s) => s.next && s.next.outstandingMinor > 0 && s.next.expectedDate);
 
 export function Home() {
   const desktop = useMedia("(min-width: 900px)");
-  return desktop ? <Overview /> : <Cash />;
+  return desktop ? <OverviewScreen /> : <Cash />;
 }
 
 /* ================================ Website: Overview ================================ */
 
-function Overview() {
-  const { user, go, openTxn, openImport, openAccount } = useApp();
+function OverviewScreen() {
+  const { user, go, openTxn, openImport, openAccount, openCard } = useApp();
   const d = useHomeData();
   const port = useLoad(() => api("/portfolio?range=1M"), []);
   const [frontId, setFrontId] = useState<number | null>(null);
-  const [flowMonth, setFlowMonth] = useState<string | null>(null);
   const data = d.home.data, ov = d.ov.data;
   const first = user.name.split(" ")[0];
 
   const hello = (
-    <div className="hello rise">
-      <div><h1>{greet()}, {first}</h1><p>{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>{d.home.data?.insights?.change && <p className="insight">{d.home.data.insights.change}</p>}</div>
+    <div className="hello g12 rise">
+      <div>
+        <h1>{greet()}, {first}</h1>
+        <p>{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+        {data?.insights?.change && <p className="insight">{data.insights.change}</p>}
+      </div>
       <div className="hello-actions">
         <label className="ccy-glass" title="Show amounts in another currency"><Flag ccy={d.display} size={26} />{d.display}<Icon name="chevDown" />
           <select value={d.display} onChange={(e) => d.setShown(e.target.value)} aria-label="Show amounts in">{d.ccys.map((c) => <option key={c} value={c} disabled={c !== user.baseCurrency && !d.rates?.rates[c]}>{c} · {currencyName(c)}</option>)}</select>
@@ -72,25 +80,17 @@ function Overview() {
     </div>
   );
   if (d.home.error) return <div className="screen">{hello}<p className="error">{d.home.error}</p></div>;
-  if (!data || !ov) return <div className="screen">{hello}<Skeleton h={220} /><Skeleton h={110} /><div className="dash"><Skeleton h={420} /><Skeleton h={300} /><Skeleton h={300} /></div></div>;
+  if (!data || !ov) return <div className="screen ov-grid">{hello}<div className="g4"><Skeleton h={330} /></div><div className="g8"><Skeleton h={330} /></div><div className="g8"><Skeleton h={380} /></div><div className="g4"><Skeleton h={380} /></div></div>;
 
-  const cards = faceOrder(data.accounts).slice(0, 5);
+  const cards = faceOrder(data.accounts);
   const front = cards.find((a) => a.id === frontId) ?? cards[0];
-  // Fan: the chosen card in front, the rest alternating left and right behind it.
-  const others = cards.filter((a) => a.id !== front?.id);
-  const slots: [Account, number][] = front ? [[front, 0], ...others.map((a, i): [Account, number] => [a, i % 2 === 0 ? -(Math.floor(i / 2) + 1) : Math.floor(i / 2) + 1])] : [];
-  const fanStyle = (s: number) => {
-    const a = Math.abs(s), dir = Math.sign(s);
-    return { left: "50%", zIndex: 10 - a, transform: `translateX(calc(-50% + ${dir * (a === 1 ? 58 : 108)}%)) translateY(${a * 14}px) rotateY(${s === 0 ? -6 : -dir * (16 + a * 6)}deg) scale(${1 - a * 0.07})` };
-  };
-
   const months = ov.months, cur = months[months.length - 1], prev = months[months.length - 2];
   const bal = data.balance as { minor: number; currency: string; counted: number };
   const monthNet = cur.in - cur.out;
-  const balDelta = pctChange(bal.minor, bal.minor - monthNet);
   const pf = port.data?.totals?.find((t: any) => t.currency === "INR" && t.value != null);
   const pfHist: number[] = pf?.history?.map((p: any) => p.value) ?? [];
-  // Twelve weekly columns for the stat-strip staircases, from the same per-day points as Money Flow.
+  const sample = (xs: number[], n: number) => (xs.length <= n ? xs : Array.from({ length: n }, (_, i) => xs[Math.round((i * (xs.length - 1)) / (n - 1))]));
+  // Twelve weekly columns for the tile sparklines, from the same per-day points as Money Flow.
   const weekly = (pick: (row: string) => boolean) => {
     const out = Array(12).fill(0), now = Date.now();
     for (const p of ov.points) if (pick(p.row)) { const age = Math.floor((now - Date.parse(`${p.date}T12:00:00`)) / (7 * 864e5)); if (age >= 0 && age < 12) out[11 - age] += p.v; }
@@ -99,154 +99,161 @@ function Overview() {
   const wIn = weekly((r) => r === "in"), wOut = weekly((r) => r !== "in" && r !== "moved");
   let back = bal.minor;
   const wBal = wIn.map((_, i) => 11 - i).map((k) => { const v = back; back -= wIn[k] - wOut[k]; return v; }).reverse();
-  const sample = (xs: number[], n: number) => (xs.length <= n ? xs : Array.from({ length: n }, (_, i) => xs[Math.round((i * (xs.length - 1)) / (n - 1))]));
+  const owed = nextIncome(data.income);
+  const expectedThisMonth = ov.expected.filter((e) => e.date.startsWith(cur.month)).reduce((a, e) => a + e.v, 0);
 
   return (
-    <div className="screen" style={{ gap: 0 }}>
+    <div className="screen ov-grid">
       {hello}
 
-      <section className="stage rise d1" aria-label="Your cards" data-tour="cards">
-        <span className="stage-label">Your cards</span>
-        <div className="stage-cards">
-          {slots.map(([a, s]) => (
-            <div key={a.id} className="sc" style={fanStyle(s)}>
-              <WalletCard account={a} peek={s !== 0} masked={d.hide} onClick={() => { if (s === 0) { handOff("card", String(a.id)); go("cards"); } else setFrontId(a.id); }} />
+      <section className="panel g4 cards-panel rise d1" aria-label="Your cards" data-tour="cards">
+        <div className="panel-h"><h3>Your cards</h3><button className="btn plain small" onClick={() => go("cards")}>Manage</button></div>
+        {cards.length ? (
+          <Folder cards={cards} frontId={front?.id ?? null} onPick={setFrontId} onOpen={openCard} masked={d.hide}>
+            <div className="row2">
+              <div style={{ minWidth: 0 }}>
+                <div className="k truncate">{front.name}</div>
+                <div className="v">{front.balanceMinor != null ? <Amt minor={front.balanceMinor} ccy={front.currency} hide={d.hide} className="light" /> : <span style={{ fontSize: 18 }}>No balance yet</span>}</div>
+              </div>
+              <button className="f-open" onClick={() => openCard(front)} aria-label={`Open ${front.name}`}><Icon name="chevron" /></button>
             </div>
-          ))}
-          {cards.length === 0 && <button className="btn gray" style={{ position: "absolute", left: "50%", top: "30%", transform: "translateX(-50%)" }} onClick={() => openAccount("new")}><Icon name="plus" />Add your first card</button>}
-        </div>
-        {front && <div className="stage-side"><b>{front.cardType ?? front.name}</b><small>{front.balanceMinor != null ? <Amt minor={front.balanceMinor} ccy={front.currency} hide={d.hide} /> : "No balance yet"}</small></div>}
+          </Folder>
+        ) : <Empty icon="card" title="No cards yet"><button className="btn tinted small" onClick={() => openAccount("new")}>Add a card</button></Empty>}
       </section>
 
-      <section className="stats rise d2" aria-label="Summary">
-        <div className="stat2">
-          <div style={{ minWidth: 0 }}>
-            <div className="k">Total Balance <Delta pct={balDelta} /></div>
-            <div className="v"><Amt minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} /></div>
-          </div>
+      <section className="g8 tiles rise d2" aria-label="Summary">
+        <button className="tile2" onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show amounts" : "Hide amounts"}>
+          <span className="tk"><span className="ti"><Icon name="wallet" /></span>Total balance<Delta pct={pctChange(bal.minor, bal.minor - monthNet)} /></span>
+          <span className="tv"><Amt minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} /></span>
+          <span className="tsub">{bal.counted} account{bal.counted === 1 ? "" : "s"}{d.display !== bal.currency ? ` · converted from ${bal.currency}` : ""}</span>
           <Squares values={wBal.map((v) => Math.max(0, v))} />
-        </div>
-        <button className="stat2" onClick={() => { handOff("type", "income"); go("activity"); }}>
-          <div style={{ minWidth: 0 }}>
-            <div className="k">Money In <Delta pct={pctChange(cur.in, prev?.in ?? 0)} /></div>
-            <div className="v"><Amt minor={d.toDisplay(cur.in)} ccy={d.display} hide={d.hide} /></div>
-          </div>
+        </button>
+        <button className="tile2" onClick={() => go("plan")}>
+          <span className="tk"><span className="ti"><Icon name="in" /></span>Money in<Delta pct={pctChange(cur.in, prev?.in ?? 0)} /></span>
+          <span className="tv pos"><Amt minor={d.toDisplay(cur.in)} ccy={d.display} hide={d.hide} /></span>
+          <span className="tsub">{owed ? <>{owed.name.split(" (")[0]} · <Amt minor={owed.next!.outstandingMinor} ccy={owed.currency} hide={d.hide} /> {owed.next!.status === "overdue" ? "overdue since" : "due"} {shortDate(owed.next!.expectedDate!)}</> : `${fmtMonth(cur.month)}`}</span>
           <Squares values={wIn} />
         </button>
-        <button className="stat2" onClick={() => go("plan")}>
-          <div style={{ minWidth: 0 }}>
-            <div className="k">Money Out <Delta pct={pctChange(cur.out, prev?.out ?? 0)} invert /></div>
-            <div className="v"><Amt minor={d.toDisplay(cur.out)} ccy={d.display} hide={d.hide} /></div>
-          </div>
+        <button className="tile2" onClick={() => go("plan")}>
+          <span className="tk"><span className="ti"><Icon name="arrowUR" /></span>Money out<Delta pct={pctChange(cur.out, prev?.out ?? 0)} invert /></span>
+          <span className="tv"><Amt minor={d.toDisplay(cur.out)} ccy={d.display} hide={d.hide} /></span>
+          <span className="tsub">{fmtMonth(cur.month)} · vs <Amt minor={d.toDisplay(prev?.out ?? 0)} ccy={d.display} hide={d.hide} /> last month</span>
           <Squares values={wOut} tone="red" />
         </button>
-        <button className="stat2" onClick={() => go("invest")}>
-          <div style={{ minWidth: 0 }}>
-            <div className="k">Portfolio <Delta pct={pf?.dayChangePct} /></div>
-            <div className="v">{pf ? <Amt minor={Math.round(pf.value * 100)} ccy="INR" hide={d.hide} /> : <span className="v-note">{port.data ? (port.data.hasKey ? "No priced holdings" : "Connect Groww") : "…"}</span>}</div>
-          </div>
+        <button className="tile2" onClick={() => go("invest")}>
+          <span className="tk"><span className="ti"><Icon name="trend" /></span>Portfolio<Delta pct={pf?.dayChangePct} /></span>
+          <span className="tv">{pf ? <Amt minor={Math.round(pf.value * 100)} ccy="INR" hide={d.hide} /> : <span className="v-note">{port.data ? (port.data.hasKey ? "No priced holdings" : "Connect Groww") : "…"}</span>}</span>
+          <span className="tsub">{pf ? "Live prices from Groww" : "Indian shares via your Groww key"}</span>
           <Squares values={sample(pfHist, 12)} />
         </button>
       </section>
 
-      <div className="dash">
-        <MoneyFlow ov={ov} month={flowMonth ?? cur.month} setMonth={setFlowMonth} hide={d.hide} />
-        <SpendingPanel month={cur} currency={ov.currency} hide={d.hide} />
-        <MonthlyPanel months={months} currency={ov.currency} hide={d.hide} />
-        <section className="panel a-tx rise d5" aria-label="Transactions" data-tour="transactions">
-          <div className="panel-h">
-            <div className="tx-head"><h3>Transactions</h3><small><Amt minor={Math.abs(ov.week.net)} ccy={ov.currency} hide={d.hide} sign={ov.week.net >= 0 ? "+" : "−"} /> net this week</small></div>
-            <div className="row" style={{ gap: 4 }}><button className="btn plain small" onClick={() => openImport()}>Import</button><button className="btn plain small" style={{ color: "var(--ink)" }} onClick={() => go("activity")}>View All</button></div>
-          </div>
-          <div className="tx-list">
-            {data.recent.slice(0, 6).map((t: any) => <TxRow key={t.id} t={t} hide={d.hide} onClick={() => openTxn(t)} />)}
-            {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><button className="btn primary small" onClick={() => openImport()}>Import bank messages</button></Empty>}
-          </div>
-        </section>
-      </div>
+      <MoneyFlow ov={ov} hide={d.hide} className="g8" />
+      <SpendingPanel month={cur} budget={data.summary.budget} currency={ov.currency} hide={d.hide} className="g4" />
+      <MonthlyPanel months={months} currency={ov.currency} hide={d.hide} expected={expectedThisMonth} className="g4" />
+
+      <section className="panel g8 rise d5" aria-label="Transactions" data-tour="transactions">
+        <div className="panel-h">
+          <div className="tx-head"><h3>Transactions</h3><small><Amt minor={Math.abs(ov.week.net)} ccy={ov.currency} hide={d.hide} sign={ov.week.net >= 0 ? "+" : "−"} /> net this week</small></div>
+          <div className="row" style={{ gap: 4 }}><button className="btn plain small" onClick={() => openImport()}>Import</button><button className="btn plain small" style={{ color: "var(--ink)" }} onClick={() => go("activity")}>View all</button></div>
+        </div>
+        <div className="tx-list">
+          {data.recent.slice(0, 6).map((t: any) => <TxRow key={t.id} t={t} hide={d.hide} onClick={() => openTxn(t)} />)}
+          {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><button className="btn primary small" onClick={() => openImport()}>Import bank messages</button></Empty>}
+        </div>
+      </section>
     </div>
   );
 }
 
-/** Money Flow: one row per kind of money, dots across the months sized by amount. */
-function MoneyFlow({ ov, month, setMonth, hide }: { ov: Overview; month: string; setMonth: (m: string) => void; hide: boolean }) {
-  const { go } = useApp();
+/** Category colours for Money Flow: distinct, readable on the light panels. */
+const FLOW_COLORS = ["#e5484d", "#f08c4a", "#e7b23e", "#8d6ad8", "#3d7fd6"];
+
+/**
+ * Money Flow: one column per month. Money in rises above the line (solid = received, outlined =
+ * still expected); spending hangs below it, stacked by category. Hovering or tapping a month shows
+ * its totals in the header.
+ */
+export function MoneyFlow({ ov, hide, className = "" }: { ov: Overview; hide: boolean; className?: string }) {
   const months = ov.months;
-  const sel = months.find((m) => m.month === month) ?? months[months.length - 1];
-  // Rows: income, the four biggest spending categories over the period, then money moved between accounts.
+  const [sel, setSel] = useState(months[months.length - 1].month);
+  const m = months.find((x) => x.month === sel) ?? months[months.length - 1];
   const totals = new Map<string, number>();
-  for (const m of months) for (const [k, v] of Object.entries(m.byCategory)) totals.set(k, (totals.get(k) ?? 0) + v);
-  const top = [...totals].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k);
-  const catName = (k: string) => ov.categories.find((c) => c.id === k)?.name ?? "Other";
-  const rows: { key: string; label: string; tone: "in" | "out" | "moved" }[] = [
-    { key: "in", label: "Income", tone: "in" },
-    ...top.map((k) => ({ key: k, label: catName(k).split(/[ &/]/)[0], tone: "out" as const })),
-    { key: "moved", label: "Moved", tone: "moved" },
-  ];
-  const max = Math.max(1, ...ov.points.map((p) => p.v));
-  const n = months.length, selIdx = months.indexOf(sel);
-  const place = (date: string) => {
-    const i = months.findIndex((m) => m.month === date.slice(0, 7));
-    if (i < 0) return null;
-    const day = Number(date.slice(8, 10)), m = months[i];
-    return { i, x: (i + 0.18 + 0.64 * ((day - 1) / Math.max(1, m.days - 1))) / n };
+  for (const x of months) for (const [k, v] of Object.entries(x.byCategory)) totals.set(k, (totals.get(k) ?? 0) + v);
+  const top = [...totals].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k]) => k);
+  const name = (k: string) => (k === "none" ? "Uncategorised" : ov.categories.find((c) => c.id === k)?.name ?? "Other");
+  const expectedBy = (mm: string) => ov.expected.filter((e) => e.date.startsWith(mm)).reduce((a, e) => a + e.v, 0);
+  const segs = (x: (typeof months)[number]) => {
+    const parts = top.map((k, i) => ({ k, v: Math.max(0, x.byCategory[k] ?? 0), c: FLOW_COLORS[i] }));
+    const rest = Math.max(0, x.out - parts.reduce((a, p) => a + p.v, 0));
+    return [...parts, { k: "other", v: rest, c: "#b9c3c6" }];
   };
+  const maxIn = Math.max(1, ...months.map((x) => x.in + expectedBy(x.month)));
+  const maxOut = Math.max(1, ...months.map((x) => x.out));
+  const max = Math.max(maxIn, maxOut);
+  const net = m.in - m.out;
   return (
-    <section className="panel a-flow rise d3" aria-label="Money flow">
+    <section className={`panel flow2 rise d3 ${className}`} aria-label="Money flow">
       <div className="panel-h">
-        <h3>Money Flow</h3>
-        <label className="month-select">{fmtMonth(sel.month).split(" ")[0]}<Icon name="chevDown" />
-          <select value={sel.month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">{months.map((m) => <option key={m.month} value={m.month}>{fmtMonth(m.month)}</option>)}</select>
+        <div><h3>Money Flow</h3><small className="faint">Money in and out by month · {fmtMonth(months[0].month).split(" ")[0]} – {fmtMonth(months[months.length - 1].month)}</small></div>
+        <label className="month-select">{fmtMonth(m.month)}<Icon name="chevDown" />
+          <select value={m.month} onChange={(e) => setSel(e.target.value)} aria-label="Month">{months.map((x) => <option key={x.month} value={x.month}>{fmtMonth(x.month)}</option>)}</select>
         </label>
       </div>
-      <button className="flow-big" onClick={() => { handOff("type", "income"); go("activity"); }}>
-        <small>Money in</small>
-        <b><Amt minor={sel.in} ccy={ov.currency} hide={hide} /></b>
-      </button>
-      <div className="flow-chart" role="img" aria-label={`Money in and out by month, ${fmtMonth(months[0].month)} to ${fmtMonth(months[n - 1].month)}`}>
-        <div className="flow-grid" style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}>{months.map((m, i) => <i key={m.month} className={i === selIdx ? "on" : ""} />)}</div>
-        {rows.map((r) => {
-          const color = (i: number) => r.tone === "in" ? (i === selIdx ? "var(--green-900)" : "#c4cdd0") : r.tone === "moved" ? (i === selIdx ? "var(--red-500)" : "#f1aeb1") : (i === selIdx ? "#ec7075" : "#f5c2c4");
-          const pts = ov.points.filter((p) => p.row === r.key).map((p) => ({ ...p, at: place(p.date) })).filter((p) => p.at);
+      <div className="flow-sum">
+        <div><small><i style={{ background: "var(--green-500)" }} />Money in</small><b className="pos"><Amt minor={m.in} ccy={ov.currency} hide={hide} /></b>{expectedBy(m.month) > 0 && <span className="faint">+ <Amt minor={expectedBy(m.month)} ccy={ov.currency} hide={hide} /> expected</span>}</div>
+        <div><small><i style={{ background: "var(--red-500)" }} />Money out</small><b><Amt minor={m.out} ccy={ov.currency} hide={hide} /></b></div>
+        <div><small>Net</small><b className={net >= 0 ? "pos" : "neg"}><Amt minor={Math.abs(net)} ccy={ov.currency} hide={hide} sign={net >= 0 ? "+" : "−"} /></b></div>
+      </div>
+      <div className="flow-chart2" role="img" aria-label={`Money in and money out for each month from ${fmtMonth(months[0].month)} to ${fmtMonth(months[months.length - 1].month)}`}>
+        <span className="axis top">{hide ? "" : formatMoney(max, ov.currency)}</span>
+        <span className="axis mid">0</span>
+        <span className="axis bot">{hide ? "" : formatMoney(max, ov.currency)}</span>
+        {months.map((x) => {
+          const exp = expectedBy(x.month);
           return (
-            <div className="flow-row" key={r.key}>
-              <span className="lbl">{r.label}</span>
-              <div className="track">
-                {pts.map((p, k) => {
-                  const size = r.tone === "in" ? 12 + 18 * Math.sqrt(p.v / max) : 6 + 11 * Math.sqrt(p.v / max);
-                  return <i key={k} className={`flow-dot ${r.tone === "in" ? "big" : ""}`} style={{ left: `${p.at!.x * 100}%`, width: size, height: size, background: color(p.at!.i) }} />;
-                })}
-              </div>
-            </div>
+            <button key={x.month} className={`fcol ${x.month === m.month ? "on" : ""}`} onClick={() => setSel(x.month)} onMouseEnter={() => setSel(x.month)} aria-label={`${fmtMonth(x.month)}: ${formatMoney(x.in, ov.currency)} in, ${formatMoney(x.out, ov.currency)} out`}>
+              <span className="up">
+                {exp > 0 && <i className="exp" style={{ height: `${(exp / max) * 100}%` }} />}
+                <i className="in" style={{ height: `${(x.in / max) * 100}%` }} />
+              </span>
+              <span className="dn">{segs(x).filter((s) => s.v > 0).map((s) => <i key={s.k} style={{ height: `${(s.v / max) * 100}%`, background: s.c }} />)}</span>
+              <span className="mx">{monthShort(x.month)}</span>
+            </button>
           );
         })}
       </div>
-      <div className="flow-x" style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}>{months.map((m) => <button key={m.month} className={m.month === sel.month ? "on" : ""} onClick={() => setMonth(m.month)}>{monthShort(m.month)}</button>)}</div>
+      <div className="flow-legend">
+        <span><i style={{ background: "var(--green-500)" }} />Money in</span>
+        {ov.expected.length > 0 && <span><i className="exp" />Expected income</span>}
+        {top.map((k, i) => <span key={k}><i style={{ background: FLOW_COLORS[i] }} />{name(k)} <em><Amt minor={totals.get(k) ?? 0} ccy={ov.currency} hide={hide} /></em></span>)}
+        <span><i style={{ background: "#b9c3c6" }} />Other</span>
+      </div>
     </section>
   );
 }
 
-/** Spending: a half-circle of dots split between card spending and everything else (cash, wallets, bank). */
-function SpendingPanel({ month, currency, hide }: { month: Overview["months"][number]; currency: string; hide: boolean }) {
+/** Spending: dots fill with the share of the monthly budget used, coloured by card vs cash & wallets. */
+function SpendingPanel({ month, budget, currency, hide, className = "" }: { month: Overview["months"][number]; budget: number | null; currency: string; hide: boolean; className?: string }) {
   const { go } = useApp();
   const total = Math.max(0, month.card + month.other);
   const cardShare = total ? Math.max(0, month.card) / total : 0;
-  const arcs = [{ r: 104, n: 31 }, { r: 92, n: 27 }, { r: 80, n: 23 }];
+  const used = budget ? Math.min(1, total / budget) : total ? 1 : 0;
+  const over = budget != null && total > budget;
+  const arcs = [{ r: 104, n: 30 }, { r: 91, n: 26 }, { r: 78, n: 22 }];
   return (
-    <section className="panel a-spend rise d3" aria-label="Spending">
+    <section className={`panel rise d3 ${className}`} aria-label="Spending">
       <div className="panel-h"><h3>Spending</h3><button className="arrow-btn" aria-label="Open budget" onClick={() => go("plan")}><Icon name="arrowUR" /></button></div>
-      <div className="gauge2">
-        <svg viewBox="0 0 230 124" role="img" aria-label={`${Math.round(cardShare * 100)}% of this month's spending on cards`}>
-          {arcs.map(({ r, n }, ring) => Array.from({ length: n }, (_, i) => {
+      <div className="gauge3">
+        <svg viewBox="0 0 236 126" role="img" aria-label={budget ? `${Math.round((total / budget) * 100)}% of the monthly budget used` : "Spending this month"}>
+          {arcs.map(({ r, n }) => Array.from({ length: n }, (_, i) => {
             const f = i / (n - 1), a = Math.PI - f * Math.PI;
-            const on = total > 0;
-            const fill = !on ? "rgba(23,34,31,.08)" : f <= cardShare ? "var(--green-900)" : "var(--green-400)";
-            // Outer rings solid, inner rings lighter, as in the reference.
-            const op = on ? 1 - ring * 0.18 : 1;
-            return <circle key={`${r}-${i}`} cx={115 + r * Math.cos(a)} cy={116 - r * Math.sin(a)} r={4.4 - ring * 0.35} fill={fill} opacity={op} />;
+            const lit = f <= used + 1e-9 && total > 0;
+            const fill = !lit ? "rgba(23,34,31,.08)" : over ? "var(--red-500)" : f <= used * cardShare ? "var(--green-900)" : "var(--green-400)";
+            return <circle key={`${r}-${i}`} cx={118 + r * Math.cos(a)} cy={118 - r * Math.sin(a)} r={3.9} fill={fill} className="gdot" style={{ animationDelay: `${Math.round(f * 500)}ms` }} />;
           }))}
         </svg>
-        <div className="c"><Icon name="card" /><small>TOTAL SPENT</small><b><Amt minor={total} ccy={currency} hide={hide} /></b></div>
+        <div className="c"><small>TOTAL SPENT</small><b><Amt minor={total} ccy={currency} hide={hide} /></b>{budget != null && <span className="faint">of <Amt minor={budget} ccy={currency} hide={hide} /></span>}</div>
       </div>
       <div className="split">
         <div><b><i style={{ background: "var(--green-900)" }} />{Math.round(cardShare * 100)}%</b><small>Card · <Amt minor={Math.max(0, month.card)} ccy={currency} hide={hide} /></small></div>
@@ -257,19 +264,20 @@ function SpendingPanel({ month, currency, hide }: { month: Overview["months"][nu
 }
 
 /** Monthly Overview: each month split into thirds; squares stack with spending, the top one marks a jump or a drop. */
-function MonthlyPanel({ months, currency, hide }: { months: Overview["months"]; currency: string; hide: boolean }) {
+function MonthlyPanel({ months, currency, hide, expected, className = "" }: { months: Overview["months"]; currency: string; hide: boolean; expected: number; className?: string }) {
   const { go } = useApp();
   const cur = months[months.length - 1], net = cur.in - cur.out;
   const max = Math.max(1, ...months.flatMap((m) => m.thirds));
-  const ROWS = 11;
+  const ROWS = 10;
   let prev = 0;
   return (
-    <section className="panel a-month rise d4" aria-label="Monthly overview">
+    <section className={`panel rise d4 ${className}`} aria-label="Monthly overview">
       <div className="panel-h"><h3>Monthly Overview</h3><button className="arrow-btn" aria-label="Open activity" onClick={() => go("activity")}><Icon name="arrowUR" /></button></div>
       <div className="mo-head">
         <b><Amt minor={Math.abs(net)} ccy={currency} hide={hide} sign={net < 0 ? "−" : undefined} /><small>{monthShort(cur.month)} net</small></b>
         <div className="mo-legend"><span><i />Jump</span><span><i className="o" />Drop</span></div>
       </div>
+      {expected > 0 && <p className="footnote faint" style={{ marginTop: 4 }}>+ <Amt minor={expected} ccy={currency} hide={hide} /> income still expected this month</p>}
       <div className="mo-chart" role="img" aria-label="Spending in each third of each month">
         {months.map((m) => (
           <div className="mo-month" key={m.month}>
@@ -294,14 +302,14 @@ function MonthlyPanel({ months, currency, hide }: { months: Overview["months"]; 
 /* ================================ Phone: Cash ================================ */
 
 function Cash() {
-  const { user, go, openTxn, openImport, openAccount, version } = useApp();
+  const { user, go, openTxn, openImport, openAccount, openCard, version } = useApp();
   const d = useHomeData();
-  const [backFirst, setBackFirst] = useState(false);
+  const [frontId, setFrontId] = useState<number | null>(null);
   const data = d.home.data;
   const first = user.name.split(" ")[0];
   const top = (
     <header className="m-top">
-      <span className="brand"><LogoMark size={24} /><b>Folio</b></span>
+      <span className="brand"><LogoMark size={30} /><b>Folio</b></span>
       <div className="r">
         <NewBell onClick={() => go("activity")} version={version} />
         <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{first[0]?.toUpperCase()}</button>
@@ -309,50 +317,41 @@ function Cash() {
     </header>
   );
   if (d.home.error) return <div className="screen">{top}<p className="error">{d.home.error}</p></div>;
-  if (!data) return <div className="screen">{top}<Skeleton h={304} /><Skeleton h={90} /><Skeleton h={80} /></div>;
+  if (!data) return <div className="screen">{top}<Skeleton h={320} /><Skeleton h={90} /><Skeleton h={80} /></div>;
 
   const cards = faceOrder(data.accounts);
-  const pair = backFirst ? [cards[0], cards[1]] : [cards[1], cards[0]]; // [behind, in front]
-  const front = pair[1] ?? cards[0];
+  const front = cards.find((a) => a.id === frontId) ?? cards[0];
   const bal = data.balance as { minor: number; currency: string };
   const s = data.summary;
   const other = d.ccys.find((c) => c !== user.baseCurrency) ?? "USD";
   const rate = d.rates?.rates[other], prevRate = d.rates?.previous?.[other];
-  const insight: string | undefined = data.insights?.more?.find((m: any) => !/budget/i.test(m.key))?.text;
   const daysLeft = (() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate() - n.getDate() + 1; })();
+  const owed = nextIncome(data.income);
 
   return (
     <div className="screen" style={{ gap: 22 }}>
       {top}
 
-      <section className="wallet rise" aria-label="Balance and cards" data-tour="cards">
-        {/* The holder: one outline with a tab rising from the top edge, as in the reference. */}
-        <svg className="wallet-shape" viewBox="0 0 360 304" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 46Q0 14 32 14H110Q117 14 120 7Q123 0 131 0H229Q237 0 240 7Q243 14 250 14H328Q360 14 360 46V272Q360 304 328 304H32Q0 304 0 272Z" />
-        </svg>
-        <div className="wallet-cards">
-          {pair.map((a, i) => a && (
-            <div key={a.id}><WalletCard account={a} peek masked={d.hide} onClick={() => { if (i === 1) { handOff("card", String(a.id)); go("cards"); } else setBackFirst((b) => !b); }} /></div>
-          ))}
-          {cards.length === 0 && <button className="btn gray" style={{ position: "absolute", left: 0, right: 0, top: 30 }} onClick={() => openAccount("new")}><Icon name="plus" />Add your first card</button>}
-        </div>
-        <div className="pocket">
-          <div className="k">Balance<button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button></div>
-          <div className="row2">
-            <div className="v"><Amt minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /></div>
-            <label className="ccy-pill"><Flag ccy={d.display} />{d.display}<Icon name="chevDown" className="chev" />
-              <select value={d.display} onChange={(e) => d.setShown(e.target.value)} aria-label="Show balance in">
-                {d.ccys.map((c) => <option key={c} value={c} disabled={c !== user.baseCurrency && !d.rates?.rates[c]}>{c} · {currencyName(c)}</option>)}
-              </select>
-            </label>
-          </div>
-        </div>
+      <section className="rise" aria-label="Balance and cards" data-tour="cards">
+        {cards.length ? (
+          <Folder cards={cards} frontId={front?.id ?? null} onPick={setFrontId} onOpen={openCard} masked={d.hide} className="m-folder">
+            <div className="k">Balance<button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button></div>
+            <div className="row2">
+              <div className="v"><Amt minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /></div>
+              <label className="ccy-pill"><Flag ccy={d.display} />{d.display}<Icon name="chevDown" className="chev" />
+                <select value={d.display} onChange={(e) => d.setShown(e.target.value)} aria-label="Show balance in">
+                  {d.ccys.map((c) => <option key={c} value={c} disabled={c !== user.baseCurrency && !d.rates?.rates[c]}>{c} · {currencyName(c)}</option>)}
+                </select>
+              </label>
+            </div>
+          </Folder>
+        ) : <div className="card"><Empty icon="card" title="No cards yet"><button className="btn primary small" onClick={() => openAccount("new")}>Add your first card</button></Empty></div>}
       </section>
 
       <nav className="acts rise d1" aria-label="Quick actions">
         <button className="act" onClick={() => openTxn("new")}><span className="c"><Icon name="arrowUR" /></span>Add Expense</button>
         <button className="act" onClick={() => openTxn("new-income")}><span className="c"><Icon name="plus" /></span>Add Income</button>
-        <button className="act" onClick={() => (front ? openAccount(front) : openAccount("new"))}><span className="c"><Icon name="bank" /></span>Card Details</button>
+        <button className="act" onClick={() => (front ? openCard(front) : openAccount("new"))}><span className="c"><Icon name="bank" /></span>Card Details</button>
         <button className="act" onClick={() => { handOff("type", ""); go("activity"); }}><span className="c"><Icon name="receipt" /></span>Statements</button>
       </nav>
 
@@ -370,12 +369,12 @@ function Cash() {
         {s.budget != null ? <>
           <b>{d.hide ? MASK : formatMoney(Math.max(0, s.remaining), s.currency)} {s.remaining >= 0 ? "left this month" : "over budget"}</b>
           <small>{d.hide ? MASK : formatMoney(s.spent, s.currency)} spent{s.remaining > 0 ? ` · about ${d.hide ? MASK : formatMoney(Math.floor(s.remaining / daysLeft), s.currency)} a day for ${daysLeft} day${daysLeft === 1 ? "" : "s"}` : ""}</small>
-          <span className={`progress thin ${s.spent > s.budget ? "over" : s.pctUsed >= user.alertThreshold ? "warning" : ""}`}><i style={{ width: `${Math.min(100, s.pctUsed)}%` }} /></span>
-          {insight && <small className="insight-line"><Icon name="spark" />{insight}</small>}
+          <span className={`progress thin grow-in ${s.spent > s.budget ? "over" : s.pctUsed >= user.alertThreshold ? "warning" : ""}`}><i style={{ width: `${Math.min(100, s.pctUsed)}%` }} /></span>
         </> : <>
           <b>Set a monthly budget</b>
           <small>{d.hide ? MASK : formatMoney(s.spent, s.currency)} spent so far in {fmtMonth(s.month).split(" ")[0]}. A budget shows what's left and a daily limit.</small>
         </>}
+        {owed && <small className="insight-line"><Icon name="cap" />{owed.name.split(" (")[0]}: {d.hide ? MASK : formatMoney(owed.next!.outstandingMinor, owed.currency)} {owed.next!.status === "overdue" ? "expected since" : "expected"} {shortDate(owed.next!.expectedDate!)}{owed.next!.status === "overdue" ? " · not marked received yet" : ""}</small>}
       </button>
 
       <div className="sec-title rise d4"><h2>Transactions</h2>{data.recent.length > 0 && <button onClick={() => go("activity")}>See all</button>}</div>

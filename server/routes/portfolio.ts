@@ -110,6 +110,18 @@ portfolio.post("/portfolio/sync", h(async (req, res) => {
   res.json({ added, updated, total: list.length });
 }));
 
+/** Check the saved Groww credentials end to end and say exactly what failed (the key itself is never returned). */
+portfolio.post("/portfolio/test", h(async (req, res) => {
+  const c = credsFor(req.user);
+  if (!c) return res.json({ ok: false, source: null, error: "No Groww key is saved for this account. Add one below, or set GROWW_API_KEY and GROWW_API_SECRET (or GROWW_ACCESS_TOKEN) with GROWW_OWNER_EMAIL in the server's environment." });
+  try {
+    const list = await growwHoldings(c);
+    res.json({ ok: true, source: c.kind, holdings: list.length });
+  } catch (e) {
+    res.json({ ok: false, source: c.kind, error: e instanceof MarketError ? e.message : "Unexpected error talking to Groww." });
+  }
+}));
+
 /** Live exchange rates for showing a balance in another currency. */
 portfolio.get("/fx/live", h(async (req, res) => {
   const base = String(req.query.base ?? req.user.base_currency).toUpperCase();
