@@ -1,4 +1,5 @@
 /** Local and self-hosted entry point: serves the API and the built web app on one port. */
+import "./env.js"; // first, so every module sees the variables
 import express from "express";
 import path from "node:path";
 import fs from "node:fs";

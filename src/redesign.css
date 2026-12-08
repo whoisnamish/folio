@@ -427,3 +427,21 @@ button.gl-card:active { transform: scale(0.98); }
 .screen-head .large-title::before { display: none; }
 .large-title { font: 700 30px/1.1 var(--font-display); letter-spacing: -0.03em; }
 .ring .bar { stroke: var(--accent); }
+@media (hover: hover) and (pointer: fine) { .fan > div:hover { z-index: 3; } }
+
+/* ---------- Performance: blur only what floats over moving content ----------
+   Content panels sit over the soft mesh, where a backdrop blur looks nearly identical to a translucent
+   fill but forces a re-blur every frame anything behind them moves (scroll, page slides, sheets).
+   So panels use a fill; real backdrop blur stays on the floating chrome (tab bar, sidebar, folder pocket). */
+.card, .list, .stat-grid, .notice, .month-panel, .visit-line, .glass, .gl-card, .g-btn, .circle-btn.glass, .top-pills {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+.card, .list, .stat-grid, .notice, .month-panel, .visit-line, .glass, .gl-card, .top-pills { background: color-mix(in srgb, var(--surface) 84%, transparent); }
+.g-btn, .circle-btn.glass { background: color-mix(in srgb, var(--surface) 88%, transparent); }
+.gl-card.ink { background: var(--teal-900); }
+.mesh i { filter: none; will-change: auto; }
+/* A full-viewport blend mode makes every repaint composite the whole page: grain is drawn plainly instead. */
+.mesh::after { mix-blend-mode: normal; opacity: 0.025; }
+/* Smaller blur radius on the pocket: same frosted look over the cards, a fraction of the cost. */
+.folder-pocket { -webkit-backdrop-filter: blur(12px) saturate(140%); backdrop-filter: blur(12px) saturate(140%); }
+.folder-card { will-change: auto; }

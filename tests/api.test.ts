@@ -282,7 +282,7 @@ test("card line settings: billing cycle days and last top-up (set, or from money
 test("setup: accent, answers, watchlist and card looks are personal", async () => {
   const E = D; // sign-ups are rate-limited; the shared test account has never been through setup
   let u = (await E("GET", "/me")).body.user;
-  assert.equal(u.accent, "folio");
+  assert.equal(u.accent, "teal");
   assert.deepEqual(u.marketSymbols, [], "no one else's stocks");
   assert.equal(u.profile.setupDone, undefined);
   u = (await E("PATCH", "/me", { accent: "violet", profile: { goals: ["budget", "investing", "nonsense"], incomes: ["scholarship"], setupStep: 3 } })).body.user;
