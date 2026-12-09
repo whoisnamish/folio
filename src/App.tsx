@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type Account, type Category, type Txn, type User } from "./api.ts";
 import { Ctx, type Tab } from "./ctx.ts";
 import { Icon } from "./ui/Icon.tsx";
@@ -17,6 +17,7 @@ import { Plan } from "./screens/Plan.tsx";
 import { Invest } from "./screens/Invest.tsx";
 import { Statements } from "./screens/Statements.tsx";
 import { LiquidPill, useLiquidGlass } from "./ui/Liquid.tsx";
+import { FlingBlur } from "./ui/Fling.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Cards } from "./screens/Cards.tsx";
 import { AccountSheet, ImportSheet, TxnSheet } from "./screens/sheets.tsx";
@@ -29,10 +30,10 @@ const tabFromHash = (): Tab => (ORDER.includes(location.hash.slice(1) as Tab) ? 
 /** Website sidebar, "Main" group (reference: Cash, Cards, Invest, Rewards, Transfers, Statements). */
 const MAIN: { id: string; label: string; icon: string; tab: Tab; type?: string }[] = [
   { id: "cash", label: "Cash", icon: "home", tab: "home" },
+  { id: "transfers", label: "Transfers", icon: "swap", tab: "activity", type: "transfer" },
   { id: "cards", label: "Cards", icon: "card", tab: "cards" },
   { id: "invest", label: "Invest", icon: "trend", tab: "invest" },
   { id: "budget", label: "Budget", icon: "pie", tab: "plan" },
-  { id: "transfers", label: "Transfers", icon: "swap", tab: "activity", type: "transfer" },
   { id: "statements", label: "Statements", icon: "doc", tab: "statements" },
 ];
 /** Website top pills. */
@@ -110,9 +111,9 @@ export function App() {
     setMainItem(null);
     if (location.hash.slice(1) !== t) history.pushState(null, "", `#${t}`);
     if (t === tabRef.current) { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return; }
-    setTab(t);
-    window.scrollTo(0, 0);
+    setTab(t); // scrolled to the top after the new screen is in place (below), so the old one never jumps
   }, []);
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [tab]);
   const goRef = useRef(go);
   goRef.current = go;
   const ctx = useMemo(() => ({
@@ -134,6 +135,7 @@ export function App() {
 
   return (<>
     <Sky />
+    <FlingBlur />
     {veil}
     <Ctx.Provider value={ctx}>
       <MotionConfig reducedMotion="user" transition={{ type: "spring", bounce: 0, duration: 0.4 }}>
@@ -260,7 +262,7 @@ function MoreSheet({ onClose, onGo, onAdd, onImport }: { onClose: () => void; on
   return (
     <Sheet closeRef={sheet.ref} title="More" onClose={onClose} cancelLabel="Close">
       <div className="more-grid">
-        {items.map((i) => <button key={i.label} onClick={i.run}><span className="ic"><Icon name={i.icon} /></span>{i.label}</button>)}
+        {items.map((i) => <button key={i.label} onClick={i.run}><span className="ic" data-icon={i.icon}><Icon name={i.icon} /></span>{i.label}</button>)}
       </div>
     </Sheet>
   );

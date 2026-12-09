@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Icon } from "./Icon.tsx";
 import { LogoMark } from "./Logo.tsx";
+import { MerchantMark } from "./MerchantMark.tsx";
 
 /**
  * Onboarding visuals: for each setup step, a small scene of frosted-glass pieces that float in one
@@ -8,44 +9,69 @@ import { LogoMark } from "./Logo.tsx";
  */
 type Piece = { x: string; y: string; r?: number; w?: number; delay?: number; body: React.ReactNode; tone?: "light" | "dark" | "mint" };
 const chip = (icon: string, label: string, sub?: string) => (
-  <span className="ob-chip"><span className="ob-ic"><Icon name={icon} /></span><span><b>{label}</b>{sub && <small>{sub}</small>}</span></span>
+  <span className="ob-chip"><span className="ob-ic" data-icon={icon}><Icon name={icon} /></span><span><b>{label}</b>{sub && <small>{sub}</small>}</span></span>
+);
+/** A shop as a home-screen app icon (its colours and mark, drawn, with a glass sheen). */
+const app = (name: string, size = 52) => <span className="ob-app"><MerchantMark name={name} size={size} /></span>;
+const coin = (sym: string, tint: string) => <span className="ob-coin tinted" style={{ ["--gi" as any]: tint }}>{sym}</span>;
+/** Payment cards by network, drawn (no logo files). */
+const card = (kind: "amex" | "visa" | "mc" | "jcb" | "dark" | "mint", last: string) => (
+  <span className={`ob-card ${kind}`}>
+    {kind === "amex" ? <em className="net">AMERICAN<br />EXPRESS</em> : kind === "visa" ? <em className="net visa">VISA</em> : kind === "mc" ? <em className="net mc"><s /><s /></em> : kind === "jcb" ? <em className="net jcb"><u>J</u><u>C</u><u>B</u></em> : null}
+    <i /><b>•••• {last}</b>
+  </span>
 );
 const SCENES: Record<string, Piece[]> = {
   hello: [
-    { x: "50%", y: "46%", w: 132, body: <span className="ob-logo"><LogoMark size={92} /></span>, tone: "light" },
-    { x: "27%", y: "16%", r: -8, delay: 0.15, body: chip("in", "Money in", "Scholarship received") },
-    { x: "74%", y: "22%", r: 7, delay: 0.25, body: chip("pie", "Budget", "¥41,000 left") },
-    { x: "27%", y: "84%", r: 6, delay: 0.35, body: chip("card", "Cards", "Balances from SMS") },
-    { x: "73%", y: "80%", r: -6, delay: 0.45, body: chip("trend", "Invest", "Live prices") },
+    { x: "50%", y: "47%", w: 132, body: <span className="ob-logo"><LogoMark size={92} /></span>, tone: "light" },
+    { x: "24%", y: "15%", r: -8, delay: 0.12, body: chip("in", "Money in", "Scholarship received") },
+    { x: "77%", y: "20%", r: 7, delay: 0.2, body: chip("pie", "Budget", "¥41,000 left") },
+    { x: "16%", y: "50%", r: -10, delay: 0.28, body: app("Amazon", 46) },
+    { x: "85%", y: "52%", r: 9, delay: 0.34, body: app("Starbucks", 46) },
+    { x: "26%", y: "85%", r: 6, delay: 0.4, body: chip("card", "Cards", "Balances from SMS") },
+    { x: "74%", y: "82%", r: -6, delay: 0.48, body: chip("trend", "Invest", "Live prices") },
   ],
   goals: [
-    { x: "30%", y: "30%", r: -6, body: chip("pie", "Stick to a budget"), tone: "dark" },
-    { x: "64%", y: "50%", r: 5, delay: 0.12, body: chip("list", "See where it goes") },
-    { x: "34%", y: "72%", r: -3, delay: 0.24, body: chip("cap", "Track a scholarship"), tone: "mint" },
+    { x: "32%", y: "24%", r: -6, body: chip("pie", "Stick to a budget"), tone: "dark" },
+    { x: "66%", y: "46%", r: 5, delay: 0.1, body: chip("list", "See where it goes") },
+    { x: "34%", y: "70%", r: -3, delay: 0.2, body: chip("cap", "Track a scholarship"), tone: "mint" },
+    { x: "80%", y: "18%", r: 10, delay: 0.28, body: app("Uniqlo", 44) },
+    { x: "18%", y: "46%", r: -8, delay: 0.34, body: app("Netflix", 42) },
+    { x: "76%", y: "80%", r: 7, delay: 0.4, body: app("Spotify", 44) },
   ],
   currency: [
-    { x: "30%", y: "34%", r: -8, body: <span className="ob-coin">¥</span>, tone: "dark" },
-    { x: "68%", y: "28%", r: 6, delay: 0.12, body: <span className="ob-coin">₹</span>, tone: "mint" },
-    { x: "52%", y: "70%", r: -4, delay: 0.24, body: <span className="ob-coin">$</span> },
+    { x: "28%", y: "30%", r: -8, body: coin("¥", "#e0a320") },
+    { x: "70%", y: "24%", r: 6, delay: 0.1, body: coin("₹", "#2fae7a") },
+    { x: "50%", y: "58%", r: -4, delay: 0.18, body: coin("$", "#3d7fd6") },
+    { x: "22%", y: "78%", r: 8, delay: 0.26, body: coin("€", "#7a66d9") },
+    { x: "78%", y: "76%", r: -7, delay: 0.32, body: coin("£", "#e5679a") },
   ],
   income: [
-    { x: "34%", y: "30%", r: -6, body: chip("cap", "Scholarship", "Monthly"), tone: "dark" },
-    { x: "64%", y: "52%", r: 5, delay: 0.12, body: chip("heart", "Family", "Allowance") },
-    { x: "36%", y: "76%", r: -3, delay: 0.24, body: chip("bag", "Part-time", "Paid weekly"), tone: "mint" },
+    { x: "34%", y: "26%", r: -6, body: chip("cap", "Scholarship", "Monthly"), tone: "dark" },
+    { x: "66%", y: "50%", r: 5, delay: 0.1, body: chip("heart", "Family", "Allowance") },
+    { x: "34%", y: "76%", r: -3, delay: 0.2, body: chip("bag", "Part-time", "Paid weekly"), tone: "mint" },
+    { x: "82%", y: "20%", r: 9, delay: 0.28, body: app("7-Eleven", 44) },
+    { x: "84%", y: "82%", r: -8, delay: 0.34, body: app("Lawson", 42) },
   ],
   budget: [
     { x: "50%", y: "50%", w: 170, body: <span className="ob-ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" /><circle cx="50" cy="50" r="40" className="on" pathLength={1} /></svg><b>68%</b></span>, tone: "light" },
-    { x: "26%", y: "18%", r: -7, delay: 0.2, body: chip("calendar", "12 days left") },
-    { x: "74%", y: "84%", r: 6, delay: 0.3, body: chip("check", "On track"), tone: "mint" },
+    { x: "24%", y: "17%", r: -7, delay: 0.18, body: chip("calendar", "12 days left") },
+    { x: "76%", y: "85%", r: 6, delay: 0.26, body: chip("check", "On track"), tone: "mint" },
+    { x: "82%", y: "22%", r: 8, delay: 0.32, body: app("McDonald's", 44) },
+    { x: "18%", y: "78%", r: -9, delay: 0.38, body: app("Don Quijote", 44) },
   ],
   cards: [
-    { x: "44%", y: "42%", r: -9, w: 220, body: <span className="ob-card dark"><i /><b>•••• 4821</b></span> },
-    { x: "58%", y: "58%", r: 4, w: 220, delay: 0.15, body: <span className="ob-card mint"><i /><b>•••• 3390</b></span> },
+    { x: "32%", y: "30%", r: -14, w: 200, body: card("amex", "1005") },
+    { x: "68%", y: "34%", r: 10, w: 200, delay: 0.1, body: card("visa", "4821") },
+    { x: "40%", y: "66%", r: -5, w: 200, delay: 0.2, body: card("mc", "3390") },
+    { x: "70%", y: "74%", r: 7, w: 200, delay: 0.3, body: card("jcb", "7719") },
   ],
   import: [
-    { x: "36%", y: "30%", r: -4, body: <span className="ob-sms">JPY 680 at STARBUCKS COFFEE, card XX3390</span> },
-    { x: "62%", y: "54%", r: 3, delay: 0.15, body: <span className="ob-sms">Available balance JPY 77,618</span> },
-    { x: "40%", y: "78%", r: -2, delay: 0.3, body: chip("check", "Read 2 messages", "Starbucks · balance updated"), tone: "mint" },
+    { x: "36%", y: "26%", r: -4, body: <span className="ob-sms">JPY 680 at STARBUCKS COFFEE, card XX3390</span> },
+    { x: "62%", y: "52%", r: 3, delay: 0.12, body: <span className="ob-sms">Available balance JPY 77,618</span> },
+    { x: "40%", y: "78%", r: -2, delay: 0.24, body: chip("check", "Read 2 messages", "Starbucks · balance updated"), tone: "mint" },
+    { x: "84%", y: "18%", r: 9, delay: 0.3, body: app("Suica", 44) },
+    { x: "16%", y: "56%", r: -8, delay: 0.36, body: app("Starbucks", 42) },
   ],
 };
 

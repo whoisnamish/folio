@@ -140,7 +140,7 @@ img { max-width: 100%; }
 .on-dark .amt .dec, .amt.light .dec { color: rgba(255, 255, 255, 0.6); }
 
 /* ---------- the sky ---------- */
-.sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; background: #0a57b0; }
+.sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; background: #3b72a6; }
 .sky .clouds { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity 900ms var(--ease-out); animation: sky-drift linear infinite; will-change: transform; }
 .sky .clouds.on { opacity: 1; }
 @keyframes sky-drift { from { transform: translate3d(calc(-1 * var(--tw)), 0, 0); } to { transform: translate3d(0, 0, 0); } }
@@ -149,7 +149,8 @@ img { max-width: 100%; }
 .sky .stars { position: absolute; inset: 0 0 40% 0; opacity: 0.7;
   background-image: radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 27% 8%, #dfe8ff, transparent), radial-gradient(1.5px 1.5px at 44% 22%, #fff, transparent), radial-gradient(1px 1px at 63% 12%, #fff, transparent), radial-gradient(1px 1px at 78% 28%, #cfdcff, transparent), radial-gradient(1.5px 1.5px at 90% 6%, #fff, transparent), radial-gradient(1px 1px at 5% 40%, #fff, transparent), radial-gradient(1px 1px at 36% 44%, #dfe8ff, transparent), radial-gradient(1px 1px at 55% 36%, #fff, transparent), radial-gradient(1px 1px at 85% 48%, #fff, transparent);
   background-size: 640px 420px; }
-.sky::after { /* gentle haze toward the bottom, where the panels sit */ content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgb(var(--gw) / 0.18) 100%); }
+.sky::after { /* a thin white haze over the whole sky, thicker toward the bottom where the panels sit */ content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(255 255 255 / 0.1) 0%, rgb(255 255 255 / 0.16) 55%, rgb(255 255 255 / 0.26) 100%); }
+.sky.night::after { background: linear-gradient(180deg, transparent 55%, rgb(var(--gw) / 0.18) 100%); }
 @media (prefers-reduced-motion: reduce) { .sky .clouds, .sky .moon { animation-play-state: paused; } }
 
 /* ---------- glass panels ---------- */
@@ -273,7 +274,7 @@ button.cell:active, .cell[role="button"]:active { background: rgb(var(--k) / 0.0
 /* ---------- sheets (spring-driven in kit.tsx) ---------- */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
 .scrim { position: absolute; inset: 0; background: rgba(18, 40, 50, 0.32); opacity: 0; }
-.sheet { position: relative; z-index: 1; width: 100%; max-height: calc(100dvh - 40px); display: flex; flex-direction: column; border-radius: 30px 30px 0 0; background: var(--sheet-bg); box-shadow: 0 -10px 40px rgba(18, 40, 50, 0.18); will-change: transform; padding-bottom: env(safe-area-inset-bottom); }
+.sheet { will-change: transform; position: relative; z-index: 1; width: 100%; max-height: calc(100dvh - 40px); display: flex; flex-direction: column; border-radius: 30px 30px 0 0; background: var(--sheet-bg); box-shadow: 0 -10px 40px rgba(18, 40, 50, 0.18); will-change: transform; padding-bottom: env(safe-area-inset-bottom); }
 .sheet-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 12px 12px 6px; cursor: grab; touch-action: none; user-select: none; flex: none; }
 .sheet-head > :first-child { justify-self: start; } .sheet-head > :last-child { justify-self: end; }
 .sheet-head::before { content: ""; position: absolute; top: 7px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: rgb(var(--k) / 0.15); }
@@ -403,7 +404,7 @@ button.cell:active, .cell[role="button"]:active { background: rgb(var(--k) / 0.0
 @media (max-width: 899px) { .d-only { display: none !important; } }
 
 .side { position: fixed; z-index: 30; top: 14px; bottom: 14px; left: 14px; width: var(--side-w); display: flex; flex-direction: column; padding: 20px 14px 14px; border-radius: 30px; overflow-y: auto; scrollbar-width: none;
-  background: rgb(var(--gw) / 0.5); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); box-shadow: var(--shadow-m), inset 0 0 0 1px rgb(255 255 255 / calc(0.8 * var(--rim))); }
+  background: rgb(var(--gw) / 0.5); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: var(--shadow-m), inset 0 0 0 1px rgb(255 255 255 / calc(0.8 * var(--rim))); }
 .side::-webkit-scrollbar { display: none; }
 .side-top { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 10px; }
 .side-top .icon-btn { width: 34px; height: 34px; background: transparent; box-shadow: none; color: var(--ink-2); }
@@ -1066,8 +1067,6 @@ button.gl-card:active { transform: scale(0.98); }
 .side-promo { transition: transform 200ms var(--ease-out); }
 .fx-row, .budget-card { transition: transform 200ms var(--ease-out); }
 .more-grid button { transition: transform 200ms var(--ease-out); }
-.more-grid button { animation: rise 420ms var(--ease-out) backwards; }
-.more-grid button:nth-child(2) { animation-delay: 30ms; } .more-grid button:nth-child(3) { animation-delay: 60ms; } .more-grid button:nth-child(4) { animation-delay: 90ms; } .more-grid button:nth-child(5) { animation-delay: 120ms; } .more-grid button:nth-child(n + 6) { animation-delay: 150ms; }
 .input { transition: box-shadow 200ms var(--ease-out), background-color 200ms var(--ease-out); }
 .input:invalid:not(:placeholder-shown):not(:focus) { box-shadow: inset 0 0 0 1.5px var(--red-300); animation: nudge 320ms var(--ease-out); }
 @keyframes nudge { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
@@ -1114,7 +1113,8 @@ html, body { overflow-x: clip; }
 .profile-stats > div { padding: 14px 8px; }
 .profile-stats small { white-space: nowrap; }
 .settings-grid .group-label { margin: 0 4px 10px; }
-@media (max-width: 1099px) { .profile-side .tile-duo { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 1099px) { .profile-side .tile-duo { grid-template-columns: 1fr 1fr; } .profile-side .tile-duo small { white-space: normal; } }
+.tile-duo .gl-card { min-width: 0; text-align: left; } .tile-duo .gl-card > span:last-child { min-width: 0; } .tile-duo small { overflow-wrap: anywhere; line-height: 1.25; }
 .input.masked { -webkit-text-security: disc; font-family: ui-monospace, monospace; letter-spacing: 0.04em; }
 
 /* ---------- statements: a till receipt on screen ---------- */
@@ -1156,7 +1156,7 @@ html, body { overflow-x: clip; }
 
 /* ---------- liquid glass ---------- */
 :root { --lq-edge: inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--rim))), inset 0 -1px 1px rgb(255 255 255 / calc(0.35 * var(--rim))), inset 0 0 0 1px rgb(255 255 255 / calc(0.55 * var(--rim))), inset 0 -10px 20px -14px rgb(90 130 170 / 0.25);
-  --frost-s: blur(14px) saturate(150%); --glare: rgb(255 255 255 / 0.42); }
+  --frost-s: blur(8px) saturate(135%); --glare: rgb(255 255 255 / 0.42); }
 :root[data-theme="dark"] { --frost-s: blur(18px) saturate(120%) brightness(0.92); --glare: rgb(190 215 255 / 0.13);
   --lq-edge: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 -1px 1px rgb(255 255 255 / 0.05), inset 0 0 0 1px rgb(255 255 255 / 0.07), inset 0 -10px 20px -14px rgb(0 0 0 / 0.5); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --frost-s: blur(18px) saturate(120%) brightness(0.92); --glare: rgb(190 215 255 / 0.13);
@@ -1209,3 +1209,63 @@ html, body { overflow-x: clip; }
 .pill:not([aria-current="page"]) { color: rgb(var(--k) / 0.72); }
 .sec-title h2 { color: var(--t1, var(--ink)); text-shadow: var(--ts, none); } .sec-title button { color: var(--t2, var(--ink-2)); }
 .screen .brand { color: var(--t1, var(--ink)); text-shadow: var(--ts, none); }
+
+/* No visible scrollbars anywhere (scrolling still works by wheel, touch, trackpad and keyboard). */
+html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Glass inside a sheet sits on a solid surface: blurring it is pure cost while the sheet moves. */
+.sheet .cs-month, .sheet .cs-tools, .sheet .cs-add, .sheet .circle, .sheet .pill, .sheet .menu { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.sheet .cs-month, .sheet .cs-tools, .sheet .cs-add { background: rgb(var(--gw-solid)); }
+/* Filter chips with the glass lens (same motion as the Overview / Activity pills). */
+.lq-chips { position: relative; }
+.lq-chips .chip { position: relative; z-index: 1; transition: color 220ms var(--ease-out), transform 140ms var(--ease-out); }
+.lq-chips .chip[aria-pressed="true"] { background: transparent; color: var(--ink); font-weight: 600; box-shadow: none; }
+.lq-chips .lq-lens { border-radius: 999px; }
+.day-head { color: var(--t2, var(--ink-2)); text-shadow: var(--ts, none); }
+
+/* ---------- Liquid Glass icons (after Apple's Icon Composer layering) ----------
+   Small tiles: a tinted base fill, a glass layer with a specular top highlight and a lit rim,
+   and a white glyph floating above it with its own soft shadow. Each icon keeps its own colour. */
+:where(.ri, .more-grid .ic, .tile-icon, .tile2 .ti, .tile-duo .ti) { --gi: #2a9a6c; }
+[data-icon="user"] { --gi: #3d7fd6; } [data-icon="inbox"], [data-icon="bell"] { --gi: #e5484d; } [data-icon="doc"] { --gi: #e8743b; }
+[data-icon="card"] { --gi: #2fae7a; } [data-icon="trend"] { --gi: #14a08c; } [data-icon="spark"] { --gi: #7a66d9; } [data-icon="tray"] { --gi: #5b6ee1; }
+[data-icon="swap"] { --gi: #3189d9; } [data-icon="pie"] { --gi: #e0a320; } [data-icon="repeat"] { --gi: #e5679a; } [data-icon="question"] { --gi: #1aa3b8; }
+[data-icon="refresh"], [data-icon="out"], [data-icon="grid"] { --gi: #74808a; } [data-icon="lock"] { --gi: #5f6b75; } [data-icon="shield"] { --gi: #2f9e58; }
+[data-icon="trash"] { --gi: #e5484d; } [data-icon="list"] { --gi: #3d7fd6; } [data-icon="plus"] { --gi: #2a9a6c; } [data-icon="gift"] { --gi: #e5679a; }
+[data-icon="calendar"] { --gi: #e5484d; } [data-icon="school"], [data-icon="cap"] { --gi: #7a66d9; } [data-icon="wallet"] { --gi: #2fae7a; } [data-icon="target"] { --gi: #e8743b; }
+.ri, .more-grid .ic, .tile-icon, .tile-duo .ti, .setup-tile.on .tile-icon {
+  position: relative; color: #fff; isolation: isolate;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.12) 46%, rgb(255 255 255 / 0) 52%),
+    linear-gradient(160deg, color-mix(in srgb, var(--gi) 72%, #fff), var(--gi) 55%, color-mix(in srgb, var(--gi) 82%, #000));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), inset 0 -1px 1px rgb(0 0 0 / 0.14), inset 0 0 0 0.5px rgb(255 255 255 / 0.45), 0 4px 10px -5px color-mix(in srgb, var(--gi) 70%, transparent); }
+.ri svg, .more-grid .ic svg, .tile-icon svg, .tile-duo .ti svg { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.22)); }
+.tile2 .ti { color: var(--gi); background: linear-gradient(180deg, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.45)); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 0.5px rgb(255 255 255 / 0.8), 0 2px 6px -3px rgb(20 50 70 / 0.3); }
+:root[data-theme="dark"] .tile2 .ti { background: rgb(255 255 255 / 0.1); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2); }
+/* Large round actions: clear glass with a coloured glyph and a specular sweep across the top. */
+.act .c, .g-btn { color: var(--green-900);
+  background: radial-gradient(120% 70% at 50% 0%, rgb(255 255 255 / calc(0.7 * var(--rim))), rgb(255 255 255 / 0) 60%), rgb(var(--gw) / 0.5);
+  -webkit-backdrop-filter: blur(6px) saturate(160%); backdrop-filter: blur(6px) saturate(160%);
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / calc(0.95 * var(--rim))), inset 0 -2px 4px rgb(255 255 255 / calc(0.35 * var(--rim))), inset 0 0 0 1px rgb(255 255 255 / calc(0.6 * var(--rim))), inset 0 -10px 18px -10px rgb(60 110 150 / 0.35), 0 8px 18px -10px rgb(20 50 70 / 0.45); }
+.act .c svg, .g-btn svg { filter: drop-shadow(0 1px 0 rgb(255 255 255 / calc(0.8 * var(--rim)))); }
+.g-action[aria-pressed="true"] .g-btn { color: #fff; background: radial-gradient(120% 70% at 50% 0%, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0) 60%), var(--green-900); }
+:root[data-theme="dark"] .act .c, :root[data-theme="dark"] .g-btn { color: var(--green-700); }
+
+/* ---------- scrolling: linear fade at both edges, driven by the scroll position itself ---------- */
+@supports (animation-timeline: view()) {
+  .tx, .r, .merchant, .bal-row, .day-head, .fx-row, .mover, .holding-row, .budget-card, .settings-grid .list, .screen > .panel:not(.rise), .screen > .card:not(.rise), .screen > .list:not(.rise) {
+    animation: scroll-in linear both, scroll-out linear forwards;
+    animation-timeline: view(), view();
+    animation-range: entry 0% entry 55%, exit 45% exit 100%;
+  }
+  @keyframes scroll-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes scroll-out { from { opacity: 1; } to { opacity: 0.1; } }
+}
+@media (prefers-reduced-motion: reduce) { .tx, .r, .merchant, .bal-row, .day-head, .fx-row, .settings-grid .list, .screen > .panel, .screen > .card, .screen > .list { animation: none !important; } }
+/* Motion blur while flinging: a slight vertical smear that only exists at speed. */
+[data-fling] :is(.tx, .r, .merchant, .bal-row, .day-head, .fx-row) { filter: url(#fling-blur); }
+[data-fling="2"] :is(.tx, .r, .merchant, .bal-row, .day-head, .fx-row) { filter: url(#fling-blur-2); }
+.lq-chips .lq-lens { background: radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0) 60%), var(--green-900); box-shadow: 0 8px 16px -8px rgb(15 59 52 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 0 0 0.5px rgb(255 255 255 / 0.25); }
+.lq-chips .lq-lens.lifted { background: radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0) 60%), color-mix(in srgb, var(--green-900) 70%, transparent); }
+.lq-chips .chip[aria-pressed="true"] { color: #fff; }

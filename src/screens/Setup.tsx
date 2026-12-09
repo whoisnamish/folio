@@ -20,6 +20,7 @@ import { formatMoney } from "../format.ts";
 const whole = (minor: number, currency: string) => formatMoney(minor, currency).replace(/\.00(?!\d)/, "");
 import { Icon } from "../ui/Icon.tsx";
 import { Dots, Scene } from "../ui/Onboard.tsx";
+import { Typed } from "../ui/Typed.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { toast, useLeave } from "../ui/kit.tsx";
 
@@ -83,6 +84,12 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
   const cards = accounts.filter((a) => a.kind === "card" || a.kind === "bank");
   const s = STEPS[step];
   const exit = useLeave();
+  // Setup sits straight on the live sky: hide the app underneath until setup starts to leave.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (exit.leaving) root.classList.remove("setup-open"); else root.classList.add("setup-open");
+    return () => root.classList.remove("setup-open");
+  }, [exit.leaving]);
   const finish = (o: { tour: boolean; importNow: boolean }) => exit.leave(() => onFinish(o));
 
   // Each step starts with its question; an answer swaps the bubble to a reply.
@@ -214,7 +221,7 @@ function Guide({ text, big, hop }: { text: string; big?: boolean; hop: string | 
       </motion.div>
       <div className="guide-bubble" aria-live="polite">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.p key={text} initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>{text}</motion.p>
+          <motion.p key={text} initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}><Typed text={text} speed={hop ? 16 : 22} /></motion.p>
         </AnimatePresence>
       </div>
     </div>
@@ -228,7 +235,7 @@ function Tiles({ label, grid, children }: { label: string; grid?: boolean; child
 function Tile({ icon, glyph, label, sub, on, onClick, multi }: { icon?: string; glyph?: string; label: string; sub?: string; on: boolean; onClick: () => void; multi?: boolean }) {
   return (
     <motion.button className={`setup-tile ${on ? "on" : ""}`} aria-pressed={on} onClick={onClick} whileTap={{ scale: 0.97 }}>
-      {glyph ? <span className="tile-glyph">{glyph}</span> : icon && <span className="tile-icon"><Icon name={icon} /></span>}
+      {glyph ? <span className="tile-glyph">{glyph}</span> : icon && <span className="tile-icon" data-icon={icon}><Icon name={icon} /></span>}
       <span className="tile-text"><span className="tile-label">{label}</span>{sub && <span className="tile-sub">{sub}</span>}</span>
       {multi && <span className={`tile-check ${on ? "on" : ""}`} aria-hidden="true">{on && <Icon name="check" />}</span>}
     </motion.button>
@@ -311,7 +318,7 @@ function Done({ first, goals, currency, budgetMinor, accent, cards }: { first: s
   })), [a.key]);
   const chips = [
     `${currency}`, budgetMinor != null ? `${whole(budgetMinor, currency)} a month` : null,
-    `${cards.length} ${cards.length === 1 ? "card" : "cards"}`, `${a.name} colour`,
+    `${cards.length} ${cards.length === 1 ? "card" : "cards"}`,
     ...goals.map((g) => GOALS.find((x) => x.id === g)?.label.replace(/^(See|Stick to|Track|Follow|Save up for) /, "")),
   ].filter(Boolean) as string[];
   return (
@@ -324,9 +331,7 @@ function Done({ first, goals, currency, budgetMinor, accent, cards }: { first: s
       <motion.div className="done-mark" initial={reduce ? false : { scale: 0.4, y: 30, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.5, bounce: 0.3 }}>
         <LogoMark size={112} />
       </motion.div>
-      <motion.h1 className="setup-title" initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}>
-        You're all set, <span className="grad">{first}</span>!
-      </motion.h1>
+      <h1 className="setup-title"><Typed text={`You're all set, ${first}!`} delay={300} /></h1>
       <motion.p className="subhead muted" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}>Folio is ready, set up the way you like it.</motion.p>
       <motion.div className="setup-summary" initial="h" animate="v" variants={{ v: { transition: { staggerChildren: 0.06, delayChildren: 0.5 } } }}>
         {chips.map((c) => <motion.span key={c} className="badge" variants={{ h: { opacity: 0, y: 6, scale: 0.9 }, v: { opacity: 1, y: 0, scale: 1 } }}>{c}</motion.span>)}

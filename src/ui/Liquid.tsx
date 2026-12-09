@@ -11,7 +11,7 @@ import { reducedMotion } from "./spring.ts";
  * - useLiquidGlass: glass surfaces catch the light. A soft specular glare follows the pointer, and a
  *   touch blooms from where the finger landed. One delegated listener for the whole app.
  */
-export function LiquidPill({ item, className = "", draggable = true }: { item: string; className?: string; draggable?: boolean }) {
+export function LiquidPill({ item, className = "", draggable = true, active = '[aria-current="page"]' }: { item: string; className?: string; draggable?: boolean; active?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const spring = { stiffness: 520, damping: 40, mass: 0.8 };
   const x = useSpring(0, spring), w = useSpring(0, spring), y = useSpring(0, spring), h = useSpring(0, spring);
@@ -26,11 +26,11 @@ export function LiquidPill({ item, className = "", draggable = true }: { item: s
 
   const measure = (jump = false) => {
     const lens = ref.current, box = lens?.parentElement; if (!box) return;
-    const on = box.querySelector<HTMLElement>(`${item}[aria-current="page"]`);
+    const on = box.querySelector<HTMLElement>(`${item}${active}`);
     if (!on) { setShown(false); return; }
     const pr = box.getBoundingClientRect(), r = on.getBoundingClientRect();
     const set = (mv: typeof x, v: number) => (jump || !placed.current || reducedMotion() ? mv.jump(v) : mv.set(v));
-    set(x, r.left - pr.left); set(y, r.top - pr.top); set(w, r.width); set(h, r.height);
+    set(x, r.left - pr.left + box.scrollLeft); set(y, r.top - pr.top + box.scrollTop); set(w, r.width); set(h, r.height);
     placed.current = true; setShown(true);
   };
   useLayoutEffect(() => { if (!drag.current) measure(); });

@@ -160,4 +160,4 @@
 @keyframes tour-fade { from { opacity: 0; } }
 @keyframes glow-breathe { to { opacity: 1; } }
 @keyframes overlay-out { to { opacity: 0; transform: scale(1.04); } }
-@keyframes overlay-fade { to { opacity: 0; } }
+@keyframes overlay-fade { to { opacity: 0; } }.tour-fade { animation: tour-fade 360ms var(--ease-out) 220ms backwards; } @keyframes tour-fade { from { opacity: 0; } }
