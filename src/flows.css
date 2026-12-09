@@ -2,8 +2,7 @@
    colours come from the design tokens in ds.css. */
 
 
-.chip { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--fill); font-size: 13px; font-weight: 500; white-space: nowrap; }
-.chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 13px; font-weight: 500; white-space: nowrap; }
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)); padding: 2px var(--gutter); }
 .chips::-webkit-scrollbar { display: none; }
 @media (min-width: 620px) { .stat-grid.four { grid-template-columns: repeat(4, 1fr); } }
@@ -12,7 +11,6 @@
 .bubble.bot { align-self: flex-start; background: var(--surface); box-shadow: var(--shadow-1); border-bottom-left-radius: 6px; display: flex; flex-direction: column; gap: 8px; }
 .grad { background: linear-gradient(100deg, var(--g1) 5%, var(--g2) 45%, var(--g3) 95%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .chip { height: 34px; border-radius: 980px; padding: 0 15px; }
-.chip[aria-pressed="true"] { background: var(--label); color: var(--bg); }
 .chip { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
     }

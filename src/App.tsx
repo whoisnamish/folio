@@ -15,14 +15,15 @@ import { Home } from "./screens/Home.tsx";
 import { Activity } from "./screens/Activity.tsx";
 import { Plan } from "./screens/Plan.tsx";
 import { Invest } from "./screens/Invest.tsx";
-import { Assistant } from "./screens/Assistant.tsx";
+import { Statements } from "./screens/Statements.tsx";
+import { LiquidPill, useLiquidGlass } from "./ui/Liquid.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Cards } from "./screens/Cards.tsx";
 import { AccountSheet, ImportSheet, TxnSheet } from "./screens/sheets.tsx";
 import { CardSheet } from "./screens/CardSheet.tsx";
-import { MotionConfig, motion } from "motion/react";
+import { MotionConfig } from "motion/react";
 
-const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "ask", "settings"];
+const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings"];
 const tabFromHash = (): Tab => (ORDER.includes(location.hash.slice(1) as Tab) ? (location.hash.slice(1) as Tab) : "home");
 
 /** Website sidebar, "Main" group (reference: Cash, Cards, Invest, Rewards, Transfers, Statements). */
@@ -32,7 +33,7 @@ const MAIN: { id: string; label: string; icon: string; tab: Tab; type?: string }
   { id: "invest", label: "Invest", icon: "trend", tab: "invest" },
   { id: "budget", label: "Budget", icon: "pie", tab: "plan" },
   { id: "transfers", label: "Transfers", icon: "swap", tab: "activity", type: "transfer" },
-  { id: "statements", label: "Statements", icon: "doc", tab: "activity", type: "" },
+  { id: "statements", label: "Statements", icon: "doc", tab: "statements" },
 ];
 /** Website top pills. */
 const PILLS: { id: Tab; label: string; icon: string }[] = [
@@ -60,6 +61,7 @@ export function App() {
   const [wallets, setWallets] = useState(false);
   const [collapsed, setCollapsed] = usePref<"0" | "1">("folio-side", "0");
   const [acctOpen, setAcctOpen] = usePref<"0" | "1">("folio-side-accts", "1");
+  useLiquidGlass();
 
   // A new account goes through setup first, then (if they want it) the tour.
   useEffect(() => {
@@ -122,7 +124,7 @@ export function App() {
   if (user === undefined) return <><Sky />{veil}</>;
   if (!user) return <><Sky /><Auth onDone={(u) => { setUser(u); go("home"); }} />{veil}<ToastHost /></>;
 
-  const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, ask: Assistant, cards: Cards, settings: Settings }[tab];
+  const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings }[tab];
   const first = user.name.split(" ")[0];
   const openMain = (m: (typeof MAIN)[number]) => { if (m.type !== undefined) handOff("type", m.type); go(m.tab); setMainItem(m.id); };
   const activeMain = mainItem ?? MAIN.find((m) => m.tab === tab && m.type === undefined)?.id;
@@ -145,12 +147,14 @@ export function App() {
             <Icon name="search" /><input name="q" type="search" placeholder="Search…" aria-label="Search transactions" />
           </form>
           <div className="side-label"><span>Main</span></div>
+          <div className="side-main">
+          <LiquidPill item=".side-link" className="side-lens" draggable={false} />
           {MAIN.map((m) => (
             <button key={m.id} className="side-link" aria-current={activeMain === m.id ? "page" : undefined} onClick={() => openMain(m)} title={m.label}>
-              {activeMain === m.id && <motion.span layoutId="side-pill" className="side-pill" aria-hidden="true" />}
               <Icon name={m.icon} /><span>{m.label}</span>
             </button>
           ))}
+          </div>
           <div className="side-sep" />
           <div className="side-label"><span>Accounts</span><button aria-label="Show accounts" aria-expanded={acctOpen === "1"} onClick={() => setAcctOpen(acctOpen === "1" ? "0" : "1")}><Icon name="chevUp" /></button></div>
           {acctOpen === "1" && groups.map((g) => (
@@ -164,15 +168,12 @@ export function App() {
           ))}
           {acctOpen === "1" && groups.length === 0 && <button className="acct-item add" onClick={() => setAccount("new")}><Icon name="plus" /><span>Add an account</span></button>}
           <div style={{ flex: 1, minHeight: 16 }} />
-          <button className="side-promo" onClick={() => go("ask")}>
-            <b>Ask Folio</b><small>Questions about your spending, budget and income, answered from your own records.</small>
-            <span className="go">Open assistant<Icon name="chevron" width={14} height={14} /></span>
-          </button>
         </nav>
 
         <main className="main">
           <header className="topbar d-only">
             <nav className="pills" aria-label="Sections">
+              <LiquidPill item=".pill" />
               {PILLS.map((p) => p.id === "cards" ? (
                 <div key={p.id} style={{ position: "relative" }}>
                   <button className="pill" aria-current={tab === "cards" ? "page" : undefined} aria-haspopup="menu" aria-expanded={wallets} onClick={() => setWallets((w) => !w)}>
@@ -187,7 +188,6 @@ export function App() {
               ))}
             </nav>
             <div className="top-icons">
-              <button className="circle" aria-label="Assistant" onClick={() => go("ask")}><Icon name="chat" /></button>
               <NewBell onClick={() => go("activity")} version={version} />
               <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{first[0]?.toUpperCase()}</button>
             </div>
@@ -196,11 +196,11 @@ export function App() {
         </main>
 
         <nav className="tabbar" aria-label="Main">
+          <LiquidPill item=".tab" />
           {TABS.map((t) => {
             const on = t.id === "more" ? more || !["home", "invest", "cards", "settings"].includes(tab) : tab === t.id && !more;
             return (
               <button key={t.id} className="tab" aria-current={on ? "page" : undefined} onClick={() => (t.id === "more" ? setMore(true) : go(t.id))}>
-                {on && <motion.span layoutId="tab-pill" className="tab-pill" aria-hidden="true" />}
                 <Icon name={t.icon} /><span>{t.label}</span>
               </button>
             );
@@ -251,9 +251,8 @@ function MoreSheet({ onClose, onGo, onAdd, onImport }: { onClose: () => void; on
   const items: { label: string; icon: string; run: () => void }[] = [
     { label: "Activity", icon: "list", run: () => onGo("activity", "") },
     { label: "Budget", icon: "pie", run: () => onGo("plan") },
-    { label: "Assistant", icon: "spark", run: () => onGo("ask") },
     { label: "Transfers", icon: "swap", run: () => onGo("activity", "transfer") },
-    { label: "Statements", icon: "doc", run: () => onGo("activity", "") },
+    { label: "Statements", icon: "doc", run: () => onGo("statements") },
     { label: "Add expense", icon: "plus", run: onAdd },
     { label: "Import", icon: "tray", run: onImport },
     { label: "Wallets", icon: "card", run: () => onGo("cards") },

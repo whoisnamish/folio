@@ -21,3 +21,26 @@ export const useHideAmounts = () => {
 const handoff = new Map<string, string>();
 export function handOff(key: string, value: string) { handoff.set(key, value); window.dispatchEvent(new Event("folio:handoff")); }
 export function takeHandoff(key: string): string | null { const v = handoff.get(key) ?? null; handoff.delete(key); return v; }
+
+export type ThemePref = "system" | "light" | "dark";
+const darkQuery = () => window.matchMedia?.("(prefers-color-scheme: dark)");
+/** Puts the chosen theme on <html> (index.html does the same before first paint). */
+export function applyTheme(pref: ThemePref) {
+  const root = document.documentElement;
+  if (pref === "system") delete root.dataset.theme; else root.dataset.theme = pref;
+  const dark = pref === "dark" || (pref === "system" && !!darkQuery()?.matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", dark ? "#03070f" : "#0a57b0"));
+}
+/** The theme choice (System, Light, Dark) and what it resolves to right now. */
+export function useTheme() {
+  const [pref, setPref] = usePref<ThemePref>("folio-theme", "system");
+  const [sysDark, setSysDark] = useState(() => !!darkQuery()?.matches);
+  useEffect(() => {
+    const q = darkQuery(); if (!q) return;
+    const f = () => setSysDark(q.matches);
+    q.addEventListener("change", f); return () => q.removeEventListener("change", f);
+  }, []);
+  useEffect(() => { applyTheme(pref); }, [pref, sysDark]);
+  const resolved: "light" | "dark" = pref === "system" ? (sysDark ? "dark" : "light") : pref;
+  return { pref, setPref, resolved };
+}
