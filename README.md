@@ -1,58 +1,70 @@
 <div align="center">
 
-<img src="public/icons/folio.svg" width="88" height="88" alt="Folio" />
+<img src="public/icons/folio.svg" width="96" height="96" alt="Folio" />
 
 # Folio
 
-A personal finance app that reads your bank messages and keeps track of your money for you.
+**Your money, read straight from your bank messages.**
 
-[Open Folio](https://folio-ivory-six.vercel.app)
+A personal finance app for students abroad: cards, cash, a scholarship and a few shares, all in one calm place.
+
+[**Open Folio →**](https://folio-ivory-six.vercel.app)
 
 <br />
 
-<img src="docs/images/hero.png" alt="Folio on iPhone: Plan, Home and Activity" />
+<img src="docs/images/hero.png" alt="Folio on iPhone: the folder, a card and the monthly budget" />
 
 </div>
 
-## About
+<br />
 
-I built Folio for myself. I'm a student in Japan. I pay with an Indian forex card and a credit card, live on a monthly scholarship, and own a few Indian stocks. No app handled all of that, and none could read my bank's text messages, so I was tracking everything by hand.
+## Why I built it
 
-Now I paste in the messages and Folio does the rest. It works out what I bought, where, and with which card. It shows how much of my budget is left, which scholarship payments have actually arrived, and what my stocks are worth.
+I'm a student in Japan. I pay with an Indian forex card and a Japanese credit card, top up a Suica, live on a monthly scholarship and own a few Indian stocks. No app handled all of that, and none could read my bank's text messages, so I tracked it by hand.
 
-Every number comes from my own records. If something is an estimate, the app says so.
+Now I paste the messages in and Folio does the rest: what I bought, where, with which card, how much of the month's budget is left, which scholarship payments actually arrived, and what my shares are worth. Every number comes from my own records. When something is an estimate, Folio says so.
 
 ## What it does
 
-- **Reads bank messages.** It picks out the amount, shop, card and date, even when the bank cuts a name short (`SEVEN-ELEVE`, `MOBILE SUIC`).
-- **Sorts spending.** About 200 Japanese and Indian shops are recognised. Fix a category once and Folio remembers it.
-- **Tracks a budget.** You see what's left for the month and how fast you're spending.
-- **Keeps scholarships separate.** A payment counts only once you mark it as received.
-- **Values your stocks** at real market prices.
-- **Sends notifications** for spending, budget alerts, card bills and scholarship payments. It stays quiet at night.
-- **Answers questions** like "How much did I spend this month?" using your own records.
+|  |  |
+|---|---|
+| **Reads bank messages** | Amount, shop, card and date, even when the bank cuts a name short (`SEVEN-ELEVE`, `MOBILE SUIC`). |
+| **Sorts spending** | About 200 Japanese and Indian shops recognised. Fix a category once and Folio remembers it. |
+| **Keeps a budget** | What's left this month, the daily pace, and where it's heading by month-end. |
+| **Tracks income** | Scholarships and allowances count only once you mark them received. |
+| **Every card in one folder** | Real card art, balances worked back from your latest message, month by month. |
+| **Statements** | A till receipt on screen; a proper bank-style statement as a PDF, per card or for all accounts together. |
+| **Live prices** | Indian shares through your own Groww key, live exchange rates from the ECB. |
+| **Notifications** | Spending, budget alerts, card bills and scholarship days. Quiet at night. |
 
-<img src="docs/images/screens.png" alt="Transaction, import, income and Ask screens" />
+<br />
 
-## Setup
+<div align="center">
+<img src="docs/images/gallery.png" alt="Six Folio screens: folder, card, budget, activity, statements and cards" />
+</div>
 
-New users answer a few short questions: what they want help with, their currency, their budget and a colour. The app is set up around those answers.
+<br />
 
-<img src="docs/images/onboarding.png" alt="The setup steps" />
+## On the web
 
-## Light and dark
+The same app on a big screen: an overview dashboard with Money Flow, spending, balances and your cards.
 
-<img src="docs/images/modes.png" alt="Light mode, dark mode and notification settings" />
+<img src="docs/images/desktop-light.png" alt="Folio on desktop, light" />
+<img src="docs/images/desktop-dark.png" alt="Folio on desktop, dark" />
 
-## Desktop
+## Design
 
-<img src="docs/images/desktop.png" alt="Folio on a desktop browser" />
+- **Sky and glass.** A halftone sky drawn in code drifts behind frosted panels; at night it turns to dark clouds and a moon, with pure black surfaces.
+- **Liquid glass.** One glass lens slides between tabs and stretches as it moves; you can drag it across them. Panels catch the light under the pointer.
+- **Motion that keeps up.** Sheets run on the compositor, springs carry your velocity, and everything respects Reduce Motion.
 
-<sub>Screenshots use a demo account with sample data.</sub>
+App Store–size screenshots (1290 × 2796) are in [`docs/store`](docs/store).
+
+<sub>All screenshots use a demo account with sample data.</sub>
 
 ## Built with
 
-React, TypeScript and Vite on the front end. An Express API runs on Vercel, with Supabase Postgres for data. Share prices come from the Groww Trade API, exchange rates from the ECB (via Frankfurter), and market-watch charts from TradingView. The design follows Apple's Human Interface Guidelines.
+React, TypeScript and Vite on the front end; an Express API on Vercel with Supabase Postgres. Share prices from the Groww Trade API, exchange rates from the ECB via Frankfurter, charts from TradingView.
 
 ## Run it locally
 
@@ -77,8 +89,8 @@ For hot reload while you work, run `npm run dev`. Run `npm test` for the tests.
 | `FOLIO_SECRET` | Yes | A long random string (`openssl rand -hex 32`) |
 | `CRON_SECRET` | No | Protects the scheduled notification jobs |
 
-Folio creates its own tables on first run. Add your Groww and Anthropic API keys from the app's Profile screen, or put the owner's Groww key in `.env` (see `.env.example`).
+Folio creates its own tables on first run. Add your Groww key from the app's Profile screen, or put the owner's key in `.env` (see `.env.example`).
 
 ## Privacy
 
-Your data is only visible to your account. Folio stores just the last four digits of a card, never the full number.
+Your data is only visible to your account. Folio stores just the last four digits of a card, never the full number, and API keys are encrypted at rest.

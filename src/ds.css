@@ -144,7 +144,7 @@ img { max-width: 100%; }
 .sky .clouds { position: absolute; top: 0; left: 0; opacity: 0; /* full strength at the top, fading from halfway down into the sky */ -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 38%, rgb(0 0 0 / 0.45) 62%, rgb(0 0 0 / 0.18) 100%); mask-image: linear-gradient(180deg, #000 0%, #000 38%, rgb(0 0 0 / 0.45) 62%, rgb(0 0 0 / 0.18) 100%); transition: opacity 900ms var(--ease-out); animation: sky-drift linear infinite; will-change: transform; }
 .sky .clouds.on { opacity: 1; }
 @keyframes sky-drift { from { transform: translate3d(calc(-1 * var(--tw)), 0, 0); } to { transform: translate3d(0, 0, 0); } }
-.sky .moon { position: absolute; top: 4vh; left: 0; width: 260px; height: 260px; animation: moon-drift 420s linear -150s infinite; will-change: transform; }
+.sky .moon { position: absolute; top: 4vh; left: 0; width: 260px; height: 260px; opacity: 0.55; animation: moon-drift 420s linear -150s infinite; will-change: transform; }
 @keyframes moon-drift { from { transform: translate3d(-280px, 0, 0); } to { transform: translate3d(calc(100vw + 20px), 0, 0); } }
 .sky .stars { position: absolute; inset: 0 0 40% 0; opacity: 0.7;
   background-image: radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 27% 8%, #dfe8ff, transparent), radial-gradient(1.5px 1.5px at 44% 22%, #fff, transparent), radial-gradient(1px 1px at 63% 12%, #fff, transparent), radial-gradient(1px 1px at 78% 28%, #cfdcff, transparent), radial-gradient(1.5px 1.5px at 90% 6%, #fff, transparent), radial-gradient(1px 1px at 5% 40%, #fff, transparent), radial-gradient(1px 1px at 36% 44%, #dfe8ff, transparent), radial-gradient(1px 1px at 55% 36%, #fff, transparent), radial-gradient(1px 1px at 85% 48%, #fff, transparent);
@@ -1267,3 +1267,4 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 html[data-sheet] .sky .clouds, html[data-sheet] .sky .moon { animation-play-state: paused; }
 .rc-row.rc-all { grid-template-columns: 54px 1fr auto auto; } .rc-row.rc-all > span:nth-child(3) { color: #6b6b6b; text-align: right; }
 @media (hover: hover) and (pointer: fine) { .chip[aria-pressed="true"]:hover, .chip.on:hover { background: var(--green-950); color: #fff; } .lq-chips .chip[aria-pressed="true"]:hover { background: transparent; } }
+.cs-transfer { color: rgb(var(--gw-solid)); }
