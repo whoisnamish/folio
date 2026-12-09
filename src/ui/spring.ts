@@ -84,3 +84,22 @@ export class VelocityTracker {
   }
   reset() { this.samples = []; }
 }
+
+/**
+ * The same spring, worked out ahead of time as positions at 60 fps. Played as keyframes with
+ * the Web Animations API, the motion runs on the compositor and stays smooth even while the main
+ * thread is busy (mounting a sheet's contents, say). Last sample is exactly `to`.
+ */
+export function springSamples(from: number, to: number, opts: SpringOptions): number[] {
+  const damping = opts.damping ?? 1, response = opts.response ?? 0.38;
+  const k = (2 * Math.PI / response) ** 2, c = (4 * Math.PI * damping) / response;
+  let x = from, v = opts.velocity ?? 0;
+  const out = [x];
+  for (let f = 0; f < 240; f++) {
+    for (let i = 0, h = 1 / 240; i < 4; i++) { const a = -k * (x - to) - c * v; v += a * h; x += v * h; }
+    out.push(x);
+    if (Math.abs(x - to) < 0.3 && Math.abs(v) < 4) break;
+  }
+  out[out.length - 1] = to;
+  return out;
+}

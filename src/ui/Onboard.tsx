@@ -13,7 +13,6 @@ const chip = (icon: string, label: string, sub?: string) => (
 );
 /** A shop as a home-screen app icon (its colours and mark, drawn, with a glass sheen). */
 const app = (name: string, size = 52) => <span className="ob-app"><MerchantMark name={name} size={size} /></span>;
-const coin = (sym: string, tint: string) => <span className="ob-coin tinted" style={{ ["--gi" as any]: tint }}>{sym}</span>;
 /** Payment cards by network, drawn (no logo files). */
 const card = (kind: "amex" | "visa" | "mc" | "jcb" | "dark" | "mint", last: string) => (
   <span className={`ob-card ${kind}`}>
@@ -21,6 +20,8 @@ const card = (kind: "amex" | "visa" | "mc" | "jcb" | "dark" | "mint", last: stri
     <i /><b>•••• {last}</b>
   </span>
 );
+/** Issuers' own card art (public/cards), as the real cards look. */
+const real = (file: string, name: string) => <img className="ob-real" src={`/cards/${file}.webp`} alt={name} width={480} height={304} decoding="async" draggable={false} />;
 const SCENES: Record<string, Piece[]> = {
   hello: [
     { x: "50%", y: "47%", w: 132, body: <span className="ob-logo"><LogoMark size={92} /></span>, tone: "light" },
@@ -40,11 +41,11 @@ const SCENES: Record<string, Piece[]> = {
     { x: "76%", y: "80%", r: 7, delay: 0.4, body: app("Spotify", 44) },
   ],
   currency: [
-    { x: "28%", y: "30%", r: -8, body: coin("¥", "#e0a320") },
-    { x: "70%", y: "24%", r: 6, delay: 0.1, body: coin("₹", "#2fae7a") },
-    { x: "50%", y: "58%", r: -4, delay: 0.18, body: coin("$", "#3d7fd6") },
-    { x: "22%", y: "78%", r: 8, delay: 0.26, body: coin("€", "#7a66d9") },
-    { x: "78%", y: "76%", r: -7, delay: 0.32, body: coin("£", "#e5679a") },
+    { x: "28%", y: "30%", r: -8, body: <span className="ob-coin">¥</span>, tone: "dark" },
+    { x: "70%", y: "24%", r: 6, delay: 0.1, body: <span className="ob-coin">₹</span>, tone: "mint" },
+    { x: "50%", y: "58%", r: -4, delay: 0.18, body: <span className="ob-coin">$</span> },
+    { x: "22%", y: "78%", r: 8, delay: 0.26, body: <span className="ob-coin">€</span> },
+    { x: "78%", y: "76%", r: -7, delay: 0.32, body: <span className="ob-coin">£</span>, tone: "dark" },
   ],
   income: [
     { x: "34%", y: "26%", r: -6, body: chip("cap", "Scholarship", "Monthly"), tone: "dark" },
@@ -61,10 +62,10 @@ const SCENES: Record<string, Piece[]> = {
     { x: "18%", y: "78%", r: -9, delay: 0.38, body: app("Don Quijote", 44) },
   ],
   cards: [
-    { x: "32%", y: "30%", r: -14, w: 200, body: card("amex", "1005") },
-    { x: "68%", y: "34%", r: 10, w: 200, delay: 0.1, body: card("visa", "4821") },
-    { x: "40%", y: "66%", r: -5, w: 200, delay: 0.2, body: card("mc", "3390") },
-    { x: "70%", y: "74%", r: 7, w: 200, delay: 0.3, body: card("jcb", "7719") },
+    { x: "32%", y: "30%", r: -13, w: 210, body: real("amex-platinum", "American Express Platinum") },
+    { x: "68%", y: "33%", r: 9, w: 210, delay: 0.1, body: real("chase-sapphire-reserve", "Chase Sapphire Reserve") },
+    { x: "38%", y: "67%", r: -5, w: 210, delay: 0.2, body: real("amex-gold", "American Express Gold") },
+    { x: "69%", y: "74%", r: 7, w: 210, delay: 0.3, body: real("amex-blue-cash", "American Express Blue Cash Preferred") },
   ],
   import: [
     { x: "36%", y: "26%", r: -4, body: <span className="ob-sms">JPY 680 at STARBUCKS COFFEE, card XX3390</span> },

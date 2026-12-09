@@ -44,3 +44,25 @@ export function barcode(seed: string, bars = 64): number[] {
   for (let i = 0; i < bars; i++) { h = Math.imul(h ^ (h >>> 15), 2246822507); out.push(1 + ((h >>> 0) % 3)); }
   return out;
 }
+
+export interface AllRow extends StatementRow { account: Account }
+export interface AllStatement { month: string; from: string; to: string; parts: Statement[]; rows: AllRow[] }
+/** Every account's statement for the month together: per-account summaries, then one dated list. */
+export function buildAllStatements(accounts: Account[], all: Txn[], month: string): AllStatement {
+  const parts = accounts.map((a) => buildStatement(a, all, month));
+  const rows = parts.flatMap((p) => p.rows.map((r) => ({ ...r, account: p.account })))
+    .sort((x, y) => x.date.localeCompare(y.date) || x.id - y.id);
+  return { month, from: `${month}-01`, to: lastDay(month), parts, rows };
+}
+/** Totals per currency (accounts in different currencies are never added together). */
+export function totalsByCurrency(s: AllStatement) {
+  const by = new Map<string, { credit: number; debit: number; opening: number | null; closing: number | null }>();
+  for (const p of s.parts) {
+    const c = p.account.currency, t = by.get(c) ?? { credit: 0, debit: 0, opening: 0, closing: 0 };
+    t.credit += p.credit; t.debit += p.debit;
+    t.opening = t.opening == null || p.opening == null ? null : t.opening + p.opening;
+    t.closing = t.closing == null || p.closing == null ? null : t.closing + p.closing;
+    by.set(c, t);
+  }
+  return [...by];
+}

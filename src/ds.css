@@ -63,36 +63,36 @@
 /* ---------- dark theme: night sky, smokier glass ---------- */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #edf2f6; --ink-2: #a9b5bf; --ink-3: #75838e;
+  --ink: #f2f2f3; --ink-2: #a3a3a8; --ink-3: #6e6e73;
   --green-950: #1d7653; --green-900: #2a9a6c; --green-700: #74d6a3; --green-500: #46c387; --green-400: #5fd197;
-  --green-300: #3f8f6b; --green-200: #24523f; --green-100: #173a2e;
-  --red-100: #3d1d22; --red-300: #a3474d;
-  --sky-top: #0b1424; --sky-mid: #101b2e; --sky-low: #0a111d;
-  --gw: 26 36 52; --gw-solid: 33 44 61; --k: 226 236 246; --rim: 0.16; --sheet-bg: #121a27;
-  --frost: blur(26px) saturate(130%) brightness(0.9);
-  --glass: rgb(26 36 52 / 0.58); --glass-strong: rgb(26 36 52 / 0.78); --glass-line: rgb(255 255 255 / 0.1); --panel: rgb(26 36 52 / 0.62);
-  --hair: rgb(255 255 255 / 0.08);
-  --shadow-s: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 14px -6px rgb(0 0 0 / 0.45);
-  --shadow-m: 0 2px 6px rgb(0 0 0 / 0.25), 0 18px 40px -18px rgb(0 0 0 / 0.6);
-  --bg: var(--sky-low); --surface: #18212f; --surface-2: #1d2737;
-  --fill: rgb(255 255 255 / 0.06); --fill-strong: rgb(255 255 255 / 0.1); --separator: rgb(255 255 255 / 0.08);
+  --green-300: #3f8f6b; --green-200: #1f3f32; --green-100: #10231c;
+  --red-100: #3a1518; --red-300: #a3474d;
+  --sky-top: #000000; --sky-mid: #02040a; --sky-low: #000000;
+  --gw: 0 0 0; --gw-solid: 12 12 13; --k: 235 235 240; --rim: 0.14; --sheet-bg: #000000;
+  --frost: blur(24px) saturate(110%);
+  --glass: rgb(0 0 0 / 0.6); --glass-strong: rgb(0 0 0 / 0.8); --glass-line: rgb(255 255 255 / 0.09); --panel: rgb(0 0 0 / 0.62);
+  --hair: rgb(255 255 255 / 0.09);
+  --shadow-s: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 14px -6px rgb(0 0 0 / 0.6);
+  --shadow-m: 0 2px 6px rgb(0 0 0 / 0.35), 0 18px 40px -18px rgb(0 0 0 / 0.8);
+  --bg: #000000; --surface: #0c0c0d; --surface-2: #151517;
+  --fill: rgb(255 255 255 / 0.07); --fill-strong: rgb(255 255 255 / 0.11); --separator: rgb(255 255 255 / 0.09);
   --accent-soft: var(--green-100); --positive: #4cc98c; --negative: #f0686d; --warning: #e7a33e;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   color-scheme: dark;
-  --ink: #edf2f6; --ink-2: #a9b5bf; --ink-3: #75838e;
+  --ink: #f2f2f3; --ink-2: #a3a3a8; --ink-3: #6e6e73;
   --green-950: #1d7653; --green-900: #2a9a6c; --green-700: #74d6a3; --green-500: #46c387; --green-400: #5fd197;
-  --green-300: #3f8f6b; --green-200: #24523f; --green-100: #173a2e;
-  --red-100: #3d1d22; --red-300: #a3474d;
-  --sky-top: #0b1424; --sky-mid: #101b2e; --sky-low: #0a111d;
-  --gw: 26 36 52; --gw-solid: 33 44 61; --k: 226 236 246; --rim: 0.16; --sheet-bg: #121a27;
-  --frost: blur(26px) saturate(130%) brightness(0.9);
-  --glass: rgb(26 36 52 / 0.58); --glass-strong: rgb(26 36 52 / 0.78); --glass-line: rgb(255 255 255 / 0.1); --panel: rgb(26 36 52 / 0.62);
-  --hair: rgb(255 255 255 / 0.08);
-  --shadow-s: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 14px -6px rgb(0 0 0 / 0.45);
-  --shadow-m: 0 2px 6px rgb(0 0 0 / 0.25), 0 18px 40px -18px rgb(0 0 0 / 0.6);
-  --bg: var(--sky-low); --surface: #18212f; --surface-2: #1d2737;
-  --fill: rgb(255 255 255 / 0.06); --fill-strong: rgb(255 255 255 / 0.1); --separator: rgb(255 255 255 / 0.08);
+  --green-300: #3f8f6b; --green-200: #1f3f32; --green-100: #10231c;
+  --red-100: #3a1518; --red-300: #a3474d;
+  --sky-top: #000000; --sky-mid: #02040a; --sky-low: #000000;
+  --gw: 0 0 0; --gw-solid: 12 12 13; --k: 235 235 240; --rim: 0.14; --sheet-bg: #000000;
+  --frost: blur(24px) saturate(110%);
+  --glass: rgb(0 0 0 / 0.6); --glass-strong: rgb(0 0 0 / 0.8); --glass-line: rgb(255 255 255 / 0.09); --panel: rgb(0 0 0 / 0.62);
+  --hair: rgb(255 255 255 / 0.09);
+  --shadow-s: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 14px -6px rgb(0 0 0 / 0.6);
+  --shadow-m: 0 2px 6px rgb(0 0 0 / 0.35), 0 18px 40px -18px rgb(0 0 0 / 0.8);
+  --bg: #000000; --surface: #0c0c0d; --surface-2: #151517;
+  --fill: rgb(255 255 255 / 0.07); --fill-strong: rgb(255 255 255 / 0.11); --separator: rgb(255 255 255 / 0.09);
   --accent-soft: var(--green-100); --positive: #4cc98c; --negative: #f0686d; --warning: #e7a33e;
 } }
 
@@ -141,7 +141,7 @@ img { max-width: 100%; }
 
 /* ---------- the sky ---------- */
 .sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; background: #3b72a6; }
-.sky .clouds { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity 900ms var(--ease-out); animation: sky-drift linear infinite; will-change: transform; }
+.sky .clouds { position: absolute; top: 0; left: 0; opacity: 0; /* full strength at the top, fading from halfway down into the sky */ -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 38%, rgb(0 0 0 / 0.45) 62%, rgb(0 0 0 / 0.18) 100%); mask-image: linear-gradient(180deg, #000 0%, #000 38%, rgb(0 0 0 / 0.45) 62%, rgb(0 0 0 / 0.18) 100%); transition: opacity 900ms var(--ease-out); animation: sky-drift linear infinite; will-change: transform; }
 .sky .clouds.on { opacity: 1; }
 @keyframes sky-drift { from { transform: translate3d(calc(-1 * var(--tw)), 0, 0); } to { transform: translate3d(0, 0, 0); } }
 .sky .moon { position: absolute; top: 4vh; left: 0; width: 260px; height: 260px; animation: moon-drift 420s linear -150s infinite; will-change: transform; }
@@ -1228,20 +1228,13 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
    Small tiles: a tinted base fill, a glass layer with a specular top highlight and a lit rim,
    and a white glyph floating above it with its own soft shadow. Each icon keeps its own colour. */
 :where(.ri, .more-grid .ic, .tile-icon, .tile2 .ti, .tile-duo .ti) { --gi: #2a9a6c; }
-[data-icon="user"] { --gi: #3d7fd6; } [data-icon="inbox"], [data-icon="bell"] { --gi: #e5484d; } [data-icon="doc"] { --gi: #e8743b; }
-[data-icon="card"] { --gi: #2fae7a; } [data-icon="trend"] { --gi: #14a08c; } [data-icon="spark"] { --gi: #7a66d9; } [data-icon="tray"] { --gi: #5b6ee1; }
-[data-icon="swap"] { --gi: #3189d9; } [data-icon="pie"] { --gi: #e0a320; } [data-icon="repeat"] { --gi: #e5679a; } [data-icon="question"] { --gi: #1aa3b8; }
-[data-icon="refresh"], [data-icon="out"], [data-icon="grid"] { --gi: #74808a; } [data-icon="lock"] { --gi: #5f6b75; } [data-icon="shield"] { --gi: #2f9e58; }
-[data-icon="trash"] { --gi: #e5484d; } [data-icon="list"] { --gi: #3d7fd6; } [data-icon="plus"] { --gi: #2a9a6c; } [data-icon="gift"] { --gi: #e5679a; }
-[data-icon="calendar"] { --gi: #e5484d; } [data-icon="school"], [data-icon="cap"] { --gi: #7a66d9; } [data-icon="wallet"] { --gi: #2fae7a; } [data-icon="target"] { --gi: #e8743b; }
 .ri, .more-grid .ic, .tile-icon, .tile-duo .ti, .setup-tile.on .tile-icon {
-  position: relative; color: #fff; isolation: isolate;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.12) 46%, rgb(255 255 255 / 0) 52%),
-    linear-gradient(160deg, color-mix(in srgb, var(--gi) 72%, #fff), var(--gi) 55%, color-mix(in srgb, var(--gi) 82%, #000));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), inset 0 -1px 1px rgb(0 0 0 / 0.14), inset 0 0 0 0.5px rgb(255 255 255 / 0.45), 0 4px 10px -5px color-mix(in srgb, var(--gi) 70%, transparent); }
-.ri svg, .more-grid .ic svg, .tile-icon svg, .tile-duo .ti svg { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.22)); }
-.tile2 .ti { color: var(--gi); background: linear-gradient(180deg, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.45)); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 0.5px rgb(255 255 255 / 0.8), 0 2px 6px -3px rgb(20 50 70 / 0.3); }
+  position: relative; color: var(--ink); isolation: isolate;
+  background: linear-gradient(180deg, rgb(255 255 255 / calc(0.95 * var(--rim))) 0%, rgb(255 255 255 / calc(0.55 * var(--rim))) 50%, rgb(var(--gw-solid) / 0.5) 100%), rgb(var(--k) / 0.05);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / calc(0.9 * var(--rim) + 0.08)), inset 0 -1px 1px rgb(0 0 0 / 0.08), inset 0 0 0 0.5px rgb(var(--k) / 0.1), 0 3px 8px -5px rgb(0 0 0 / 0.35); }
+.ri svg, .more-grid .ic svg, .tile-icon svg, .tile-duo .ti svg { filter: none; }
+.ri[data-icon="trash"] { color: var(--negative); }
+.tile2 .ti { color: var(--ink); background: linear-gradient(180deg, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.45)); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 0.5px rgb(255 255 255 / 0.8), 0 2px 6px -3px rgb(20 50 70 / 0.3); }
 :root[data-theme="dark"] .tile2 .ti { background: rgb(255 255 255 / 0.1); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2); }
 /* Large round actions: clear glass with a coloured glyph and a specular sweep across the top. */
 .act .c, .g-btn { color: var(--green-900);
@@ -1269,3 +1262,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 .lq-chips .lq-lens { background: radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0) 60%), var(--green-900); box-shadow: 0 8px 16px -8px rgb(15 59 52 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 0 0 0.5px rgb(255 255 255 / 0.25); }
 .lq-chips .lq-lens.lifted { background: radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0) 60%), color-mix(in srgb, var(--green-900) 70%, transparent); }
 .lq-chips .chip[aria-pressed="true"] { color: #fff; }
+/* While a sheet is open the dimmed sky stands still: nothing behind the scrim re-blurs each frame,
+   so the GPU only has the sheet to move. */
+html[data-sheet] .sky .clouds, html[data-sheet] .sky .moon { animation-play-state: paused; }
+.rc-row.rc-all { grid-template-columns: 54px 1fr auto auto; } .rc-row.rc-all > span:nth-child(3) { color: #6b6b6b; text-align: right; }
+@media (hover: hover) and (pointer: fine) { .chip[aria-pressed="true"]:hover, .chip.on:hover { background: var(--green-950); color: #fff; } .lq-chips .chip[aria-pressed="true"]:hover { background: transparent; } }
