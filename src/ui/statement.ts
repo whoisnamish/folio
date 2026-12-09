@@ -1,0 +1,46 @@
+import type { Account, Txn } from "../api.ts";
+import { effect } from "../screens/CardSheet.tsx";
+
+export const lastDay = (m: string) => `${m}-${String(new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate()).padStart(2, "0")}`;
+
+export interface StatementRow { id: number; date: string; desc: string; category: string | null; credit: number; debit: number; balance: number | null }
+export interface Statement {
+  account: Account; month: string; from: string; to: string;
+  rows: StatementRow[]; opening: number | null; closing: number | null; credit: number; debit: number;
+}
+
+/**
+ * One account's statement for a month, oldest first with a running balance. The balance is walked
+ * back from the account's current balance through every later transaction, so it is only shown when
+ * the account has a known balance.
+ */
+export function buildStatement(a: Account, all: Txn[], month: string): Statement {
+  const end = lastDay(month);
+  const mine = all.filter((t) => t.currency === a.currency && (t.accountId === a.id || t.transferAccountId === a.id));
+  const inMonth = mine.filter((t) => t.date >= `${month}-01` && t.date <= end)
+    .sort((x, y) => x.date.localeCompare(y.date) || (x.time ?? "").localeCompare(y.time ?? "") || x.id - y.id);
+  const after = mine.filter((t) => t.date > end);
+  const closing = a.balanceMinor == null ? null : a.balanceMinor - after.reduce((s, t) => s + effect(t, a.id), 0);
+  const net = inMonth.reduce((s, t) => s + effect(t, a.id), 0);
+  const opening = closing == null ? null : closing - net;
+  let run = opening;
+  const rows = inMonth.map((t) => {
+    const e = effect(t, a.id);
+    if (run != null) run += e;
+    const desc = t.type === "transfer" ? (t.transferAccountId === a.id ? `Transfer from ${t.accountName ?? "account"}` : `Transfer to ${t.transferName ?? "account"}`) : t.merchant;
+    return { id: t.id, date: t.date, desc, category: t.type === "transfer" ? null : t.categoryName, credit: Math.max(0, e), debit: Math.max(0, -e), balance: run };
+  }).filter((r) => r.credit || r.debit);
+  return {
+    account: a, month, from: `${month}-01`, to: end, rows, opening, closing,
+    credit: rows.reduce((s, r) => s + r.credit, 0), debit: rows.reduce((s, r) => s + r.debit, 0),
+  };
+}
+
+/** A barcode-looking stripe pattern unique to the statement (decorative; it encodes nothing). */
+export function barcode(seed: string, bars = 64): number[] {
+  let h = 2166136261;
+  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const out: number[] = [];
+  for (let i = 0; i < bars; i++) { h = Math.imul(h ^ (h >>> 15), 2246822507); out.push(1 + ((h >>> 0) % 3)); }
+  return out;
+}

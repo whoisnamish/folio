@@ -70,7 +70,7 @@ function stats(name, r) {
 
   // Tour
   await measure("tour: start (spotlight in)", async () => { await p.getByRole("button", { name: "Show me around" }).tap(); await p.waitForSelector(".tour-panel"); }, 1500);
-  for (let i = 0; i < 6 && (await p.getByRole("button", { name: /^(Next|Finish)$/ }).count()); i++)
+  for (let i = 0; i < 10 && (await p.getByRole("button", { name: /^(Next|Finish)$/ }).count()); i++)
     await measure(`tour: step ${i + 1} → ${i + 2}`, async () => { await p.getByRole("button", { name: /^(Next|Finish)$/ }).tap(); }, 1300);
   if (await p.getByRole("button", { name: "Start using Folio" }).count()) await measure("tour: close", async () => { await p.getByRole("button", { name: "Start using Folio" }).tap(); }, 1200);
 

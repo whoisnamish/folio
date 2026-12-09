@@ -8,13 +8,15 @@ import { LogoMark } from "../ui/Logo.tsx";
 import { Field, Sheet, toast, useLoad, useSheetClose, confirmAction, Segmented } from "../ui/kit.tsx";
 import { CategorySheet } from "./Plan.tsx";
 import { Reveal } from "../ui/Reveal.tsx";
-import { takeHandoff } from "../ui/prefs.ts";
+import { takeHandoff, useTheme, type ThemePref } from "../ui/prefs.ts";
+const THEME_LABEL: Record<ThemePref, string> = { system: "System", light: "Light", dark: "Dark" };
 import { disablePush, enablePush, isIOS, pushState, type PushState } from "../ui/push.ts";
 
 export function Settings() {
-  const { user, setUser, accounts, categories, version, refresh, openAccount, openImport, startTour } = useApp();
+  const { user, setUser, accounts, categories, version, refresh, openAccount, openImport, startTour, go } = useApp();
+  const theme = useTheme();
   const [cat, setCat] = useState<Category | "new" | null>(null);
-  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "ai" | "fx" | "categories" | "notify" | "privacy" | "accounts" | null>(() => (takeHandoff("settings") === "groww" ? "market" : null));
+  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "theme" | "fx" | "categories" | "notify" | "privacy" | "accounts" | null>(() => (takeHandoff("settings") === "groww" ? "market" : null));
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 
@@ -73,7 +75,7 @@ export function Settings() {
           <div className="list rows2">
             <Row icon="user" title="Personal info" sub={user.email} onClick={() => setSheet("profile")} />
             <Row icon="inbox" title="Inbox" sub="Alerts and notifications" onClick={() => setSheet("notify")} />
-            <Row icon="doc" title="Statements" sub="Export all your records" onClick={exportData} />
+            <Row icon="doc" title="Statements" sub="Monthly statements to view and download" onClick={() => go("statements")} />
             <Row icon="card" title="Accounts and cards" value={`${accounts.length}`} onClick={() => setSheet("accounts")} />
           </div>
         </section>
@@ -82,7 +84,7 @@ export function Settings() {
           <div className="group-label">Connections</div>
           <div className="list rows2">
             <Row icon="trend" title="Groww" sub="Live Indian share prices" value={user.marketSource === "owner" ? "Owner key" : user.hasMarketKey ? "Connected" : "Not set"} onClick={() => setSheet("market")} />
-            <Row icon="spark" title="AI answers (Claude)" value={user.hasAssistantKey ? "Connected" : "Off"} onClick={() => setSheet("ai")} />
+            <Row icon="spark" title="Appearance" sub="Light, dark or match your device" value={THEME_LABEL[theme.pref]} onClick={() => setSheet("theme")} />
             <Row icon="tray" title="Bank message import" value={user.hasIngestToken ? "Token active" : ""} onClick={() => openImport()} />
             <Row icon="swap" title="Exchange rates" sub="Your own rates for budgets" value={fx.data?.rates.length ? `${fx.data.rates.length} set` : "Live"} onClick={() => setSheet("fx")} />
           </div>
@@ -128,8 +130,10 @@ export function Settings() {
       {sheet === "profile" && <ProfileSheet onClose={() => setSheet(null)} />}
       {sheet === "password" && <PasswordSheet onClose={() => setSheet(null)} />}
       {sheet === "market" && <GrowwSheet onClose={() => setSheet(null)} />}
-      {sheet === "ai" && <KeySheet field="anthropic" title="AI answers" has={user.hasAssistantKey} onClose={() => setSheet(null)}
-        blurb="Without a key, the assistant answers common questions directly from your records. With an Anthropic API key, questions it cannot answer that way are sent to Claude together with a summary of your records (totals, recent transactions, income and holdings — never passwords, card numbers or the original bank messages). Those answers are labelled AI-generated. If Claude declines a request, the API retries it once on a fallback model." />}
+      {sheet === "theme" && <SimpleSheet title="Appearance" onClose={() => setSheet(null)}>
+        <p className="subhead muted">Dark mode swaps the daytime sky for night clouds and a moon, and makes the glass smokier.</p>
+        <Segmented label="Theme" value={theme.pref} onChange={theme.setPref} options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+      </SimpleSheet>}
       {sheet === "fx" && <FxSheet data={fx.data} onClose={() => setSheet(null)} />}
       {sheet === "categories" && <CategoriesSheet rules={rules.data?.rules ?? []} onClose={() => setSheet(null)} onOpen={(c) => { setSheet(null); setTimeout(() => setCat(c), 260); }} />}
     </div>
@@ -165,21 +169,6 @@ function PasswordSheet({ onClose }: { onClose: () => void }) {
       <Field label="Current password"><input className="input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
       <Field label="New password (10 characters or more)"><input className="input" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
       {error && <p className="error" role="alert">{error}</p>}
-    </Sheet>
-  );
-}
-function KeySheet({ field, title, blurb, has, onClose }: { field: string; title: string; blurb: string; has: boolean; onClose: () => void }) {
-  const sheet = useSheetClose(onClose);
-  const { setUser, refresh } = useApp();
-  const [key, setKey] = useState(""), [error, setError] = useState("");
-  async function save(value: string | null) { try { const r = await api("/me/keys", { method: "PUT", body: { [field]: value } }); setUser(r.user); refresh(); toast(value ? "Key saved" : "Key removed"); sheet.dismiss(); } catch (e: any) { setError(e.message); } }
-  return (
-    <Sheet closeRef={sheet.ref} title={title} onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} disabled={!key.trim()} onClick={() => save(key)}>Save</button>}>
-      <p className="subhead muted">{blurb}</p>
-      <Field label={has ? "Replace API key" : "API key"}><input className="input" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={has ? "A key is saved (hidden)" : "Paste your key"} /></Field>
-      <p className="caption faint">The key is encrypted on the server and never shown again or sent to your browser.</p>
-      {error && <p className="error" role="alert">{error}</p>}
-      {has && <button className="btn danger block" onClick={() => save(null)}>Remove key</button>}
     </Sheet>
   );
 }
