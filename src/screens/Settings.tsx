@@ -33,7 +33,7 @@ export function Settings() {
   }
   const Row = ({ icon, title, sub, value, onClick, danger }: { icon: string; title: string; sub?: string; value?: string; onClick: () => void; danger?: boolean }) => (
     <button className="r" onClick={onClick} style={danger ? { color: "var(--negative)" } : undefined}>
-      <span className="ri" style={danger ? { color: "var(--negative)" } : undefined}><Icon name={icon} /></span>
+      <span className="ri" data-icon={danger ? "trash" : icon}><Icon name={icon} /></span>
       <span className="rt">{title}{sub && <small>{sub}</small>}</span>
       {value && <span className="rv">{value}</span>}<Icon name="chevron" className="chev" />
     </button>

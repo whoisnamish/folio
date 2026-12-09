@@ -27,7 +27,7 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 
 export type Mode = "day" | "night";
 export const PALETTE = {
-  day: { top: "#0a57b0", mid: "#1f74c8", low: "#5ea6e0", dot: [255, 255, 255], shade: [196, 214, 236], alpha: 1 },
+  day: { top: "#3b72a6", mid: "#5489bb", low: "#93b9d8", dot: [255, 255, 255], shade: [205, 220, 236], alpha: 0.9 },
   night: { top: "#03070f", mid: "#0a1426", low: "#18284a", dot: [168, 182, 210], shade: [96, 110, 140], alpha: 0.62 },
 } as const;
 

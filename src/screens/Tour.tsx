@@ -13,6 +13,7 @@ import { useApp, type Tab } from "../ctx.ts";
 import { TextEffect } from "@/components/ui/text-effect";
 import { LogoLoader } from "../ui/Logo.tsx";
 import { Reveal } from "../ui/Reveal.tsx";
+import { Typed } from "../ui/Typed.tsx";
 import { reducedMotion } from "../ui/spring.ts";
 import { formatMoney } from "../format.ts";
 import { useLeave } from "../ui/kit.tsx";
@@ -255,11 +256,8 @@ export function Tour({ mode, start, onClose }: { mode: "first" | "replay"; start
           <button className="btn plain small" style={{ minHeight: 28 }} onClick={skip}>Skip tour</button>
         </div>
         <div className="tour-copy" key={s.id} aria-live="polite">
-          <Reveal as="h1" className="tour-title" text={s.title} />
-          <TextEffect per="word" as="p" className="tour-body" delay={0.12} variants={{
-            container: { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.012 } } },
-            item: { hidden: { opacity: 0, y: 3, filter: "blur(3px)" }, visible: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.28 } } },
-          }}>{s.body}</TextEffect>
+          <h1 className="tour-title"><Typed text={s.title} speed={20} delay={60} /></h1>
+          <p className="tour-body tour-fade">{s.body}</p>
         </div>
         <div className="tour-foot">
           <div className="ob-dots" aria-hidden="true">{STEPS.map((x, i) => <i key={x.id} className={i === step ? "on" : i < step ? "done" : ""} />)}</div>

@@ -52,7 +52,7 @@ export function Sky() {
     <div className={`sky ${mode}`} aria-hidden="true" style={{ background: `linear-gradient(180deg, ${p.top} 0%, ${p.mid} 45%, ${p.low} 100%)` }}>
       {mode === "night" && <i className="stars" />}
       {mode === "night" && moon && <img className="moon" src={moon} alt="" />}
-      <canvas ref={ref} className={`clouds ${tw ? "on" : ""}`} style={{ ["--tw" as any]: `${tw}px`, animationDuration: `${dur}s`, animationTimingFunction: `steps(${Math.round(tw)})` }} />
+      <canvas ref={ref} className={`clouds ${tw ? "on" : ""}`} style={{ ["--tw" as any]: `${tw}px`, animationDuration: `${dur}s` }} />
     </div>
   );
 }

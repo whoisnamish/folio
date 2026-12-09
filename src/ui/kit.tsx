@@ -93,14 +93,16 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
 
   useLayoutEffect(() => {
     paint(height()); // start off-screen, then spring in
-    animateTo(0);
+    // Start the spring once the sheet's first frame is painted, so mounting its contents
+    // doesn't eat the opening frames (which read as a stutter at the start of the motion).
+    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { if (!drag.current && !closing.current) animateTo(0); }); });
     const prev = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     ref.current?.focus({ preventScroll: true });
     return () => {
-      anim.current?.stop(); document.removeEventListener("keydown", onKey); document.body.style.overflow = "";
+      cancelAnimationFrame(raf); anim.current?.stop(); document.removeEventListener("keydown", onKey); document.body.style.overflow = "";
       // Keyboard users get focus back where they were; after a tap or click no focus ring is left behind.
       if (lastInputWasKeyboard) prev?.focus?.({ preventScroll: true }); else prev?.blur?.();
     };

@@ -1,6 +1,6 @@
 /* Onboarding (setup) in the app's sky-and-glass language, after the reference: a floating glass
    scene for each step, a large headline, dots for progress and one wide Continue button. */
-.setup { background: radial-gradient(70% 40% at 15% 8%, rgba(255, 255, 255, 0.7), transparent 70%), radial-gradient(60% 35% at 90% 22%, rgba(255, 255, 255, 0.55), transparent 70%), linear-gradient(180deg, #a6cfee 0%, #c4e0f3 38%, #e2eff7 70%, #eef5f9 100%); align-items: center; }
+.setup { background: linear-gradient(180deg, rgb(255 255 255 / 0) 40%, rgb(var(--gw) / 0.14)); }
 .setup > * { width: min(100%, 520px); padding-left: 22px; padding-right: 22px; }
 .setup-top { justify-content: space-between; }
 .setup-top .icon-btn { background: rgba(255, 255, 255, 0.85); }
@@ -86,4 +86,99 @@
   .setup-top, .setup-body, .setup-foot { max-width: 1180px; }
   .setup-foot { border-top: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
-.setup-foot { border-top: 0; background: linear-gradient(180deg, rgba(236, 244, 249, 0), rgba(236, 244, 249, 0.95) 40%); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ---------- setup on the live sky ---------- */
+.setup-open .app { visibility: hidden; }
+.setup .guide-bubble p, .setup .guide.big .guide-bubble p, .setup-title { color: var(--on-sky); text-shadow: var(--on-sky-shadow); }
+.setup .guide-bubble p { min-height: 2.3em; } /* room for two lines (three on the website), so a reply never shifts the options */
+@media (min-width: 900px) { .setup .guide-bubble p { min-height: 3.3em; } }
+.setup-done p, .setup-done .muted { color: var(--on-sky-2); text-shadow: var(--on-sky-shadow); }
+.setup-summary .badge { background: rgb(var(--gw) / 0.6); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: var(--ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / calc(0.7 * var(--rim))); }
+.setup-top .icon-btn { background: rgb(var(--gw) / 0.75); color: var(--ink); }
+.ob-skip { color: var(--on-sky); text-shadow: var(--on-sky-shadow); }
+.ob-dots i { background: var(--on-sky); } .ob-dots i:not(.on):not(.done) { opacity: 0.45; }
+.setup-foot .btn.plain { color: var(--on-sky); text-shadow: var(--on-sky-shadow); }
+.setup-tile { background: rgb(var(--gw) / 0.8); color: var(--ink); }
+.setup-tile.on, .setup-tile[aria-pressed="true"] { background: rgb(var(--gw-solid) / 0.97); }
+/* Disabled Continue stays legible: a quiet glass pill, not a faded green one. */
+.setup-cta:disabled { opacity: 1; background: rgb(var(--gw) / 0.5); color: rgb(var(--k) / 0.45); box-shadow: inset 0 0 0 1px rgb(255 255 255 / calc(0.6 * var(--rim))); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.setup-cta { transition: transform 140ms var(--ease-out), background-color 220ms var(--ease-out), color 220ms var(--ease-out); }
+/* Phone: the list fades out under the button, so it reads as scrollable. */
+.setup-body { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); }
+.setup-foot { background: none; }
+.ob-scene .ob-chip, .ob-scene .ob-coin, .ob-scene .ob-ring, .ob-scene .ob-sms, .ob-scene .ob-logo { color: var(--ink); }
+
+@media (min-width: 900px) {
+  /* The step and its button share one grid: the button sits in the question column, right under the choices. */
+  .setup { justify-content: center; }
+  .setup-top { position: absolute; top: 0; left: 0; right: 0; margin: 0 auto; }
+  .setup-body { flex: none; -webkit-mask-image: none; mask-image: none; padding-top: 0; }
+  .setup-step { min-height: min(64vh, 560px); }
+  .setup-step > .guide { margin-top: 0; align-self: end; }
+  .setup-foot { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); column-gap: 64px; padding: 20px 48px 0; padding-left: 48px; }
+  .setup-foot > * { grid-column: 2; justify-self: start; }
+  .setup-foot .setup-cta { min-width: 280px; }
+  .setup-foot .btn.plain { margin-top: 4px; }
+  .setup-tiles { max-width: 560px; }
+  .setup-tile { min-height: 64px; font-size: 16px; }
+  .setup-done + * , .setup:has(.setup-done) .setup-foot { grid-template-columns: 1fr; justify-items: center; }
+  .setup:has(.setup-done) .setup-foot > * { grid-column: 1; justify-self: center; }
+  .setup:has(.setup-done) .setup-step { min-height: 0; display: flex; }
+}
+
+/* Labels between the options sit on the sky too. */
+.setup-hint, .setup-other > .footnote, .setup-other > span, .setup .caption.faint { color: var(--on-sky-2) !important; text-shadow: var(--on-sky-shadow); }
+/* The finish sits on its own glass card, so it reads over any cloud. */
+.setup-done { margin: 8vh auto 0; width: min(100% - 8px, 460px); padding: 30px 24px 26px; border-radius: 32px; background: rgb(var(--gw) / 0.72); -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); box-shadow: var(--shadow-m), var(--lq-edge); }
+.setup-done .setup-title, .setup-done p, .setup-done .muted { color: var(--ink); text-shadow: none; }
+.setup-done p, .setup-done .muted { color: var(--ink-2); }
+.setup-done .setup-summary .badge { background: rgb(var(--k) / 0.06); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.setup .tile-icon, .setup .setup-tile.on .tile-icon { color: #fff;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.12) 46%, rgb(255 255 255 / 0) 52%), linear-gradient(160deg, color-mix(in srgb, var(--gi, #2a9a6c) 72%, #fff), var(--gi, #2a9a6c) 55%, color-mix(in srgb, var(--gi, #2a9a6c) 82%, #000));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), inset 0 -1px 1px rgb(0 0 0 / 0.14), 0 4px 10px -5px color-mix(in srgb, var(--gi, #2a9a6c) 70%, transparent); }
+
+/* typing reveal */
+.typed .tw { display: inline-block; white-space: nowrap; }
+.typed .tc { visibility: hidden; animation: type-in 0s linear forwards; } /* each letter appears at its moment: no per-letter layers */
+@keyframes type-in { to { visibility: visible; } }
+.typed .caret { display: inline-block; width: 0.08em; height: 0.95em; margin-left: 0.06em; vertical-align: -0.1em; border-radius: 2px; background: currentColor; opacity: 0;
+  animation: caret-blink 1s steps(1) var(--typed-end) 2 forwards, caret-off 300ms ease-out calc(var(--typed-end) + 2s) forwards; }
+@keyframes caret-on { to { opacity: 0.85; } }
+@keyframes caret-blink { 0% { opacity: 0.85; } 50% { opacity: 0; } 100% { opacity: 0.85; } }
+@keyframes caret-off { to { opacity: 0; } }
+
+/* ---------- richer scenes: app icons, coloured coins, card networks ---------- */
+.ob-ic { --gi: #2a9a6c; color: #fff;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.12) 46%, rgb(255 255 255 / 0) 52%), linear-gradient(160deg, color-mix(in srgb, var(--gi) 72%, #fff), var(--gi) 55%, color-mix(in srgb, var(--gi) 82%, #000));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), inset 0 -1px 1px rgb(0 0 0 / 0.14), 0 4px 10px -5px color-mix(in srgb, var(--gi) 70%, transparent); }
+.ob-ic[data-icon="in"] { --gi: #2fae7a; } .ob-ic[data-icon="pie"] { --gi: #e0a320; } .ob-ic[data-icon="card"] { --gi: #3d7fd6; } .ob-ic[data-icon="trend"] { --gi: #14a08c; }
+.ob-ic[data-icon="list"] { --gi: #3189d9; } .ob-ic[data-icon="cap"] { --gi: #7a66d9; } .ob-ic[data-icon="heart"] { --gi: #e5679a; } .ob-ic[data-icon="bag"] { --gi: #e8743b; }
+.ob-ic[data-icon="calendar"] { --gi: #e5484d; } .ob-ic[data-icon="check"] { --gi: #2f9e58; }
+.ob-app { display: block; border-radius: 26%; overflow: hidden; position: relative; box-shadow: 0 14px 26px -12px rgb(12 32 40 / 0.55), 0 0 0 0.5px rgb(255 255 255 / 0.5); }
+.ob-app .mmark { border-radius: 26% !important; }
+.ob-app::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.38), rgb(255 255 255 / 0.06) 45%, transparent 55%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 0 0 0.5px rgb(255 255 255 / 0.35); }
+.ob-coin.tinted { --gi: #3d7fd6; color: #fff; text-shadow: 0 1px 1px rgb(0 0 0 / 0.25);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.1) 46%, rgb(255 255 255 / 0) 52%), linear-gradient(160deg, color-mix(in srgb, var(--gi) 70%, #fff), var(--gi) 55%, color-mix(in srgb, var(--gi) 80%, #000));
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.75), inset 0 -2px 3px rgb(0 0 0 / 0.15), 0 18px 34px -16px color-mix(in srgb, var(--gi) 80%, #000); }
+.ob-card { width: 200px; overflow: hidden; }
+.ob-card .net { position: absolute; right: 14px; top: 12px; font: 800 italic 18px/1 var(--font-display); letter-spacing: 0.02em; color: #fff; text-align: right; }
+.ob-card.amex { background: linear-gradient(135deg, #2e77bc 0%, #1d5b98 55%, #134574 100%); }
+.ob-card.amex .net { font: 800 11px/1.05 var(--font-display); font-style: normal; letter-spacing: 0.08em; padding: 4px 5px; border: 1.5px solid #fff; border-radius: 3px; }
+.ob-card.visa { background: linear-gradient(135deg, #1a1f71 0%, #2a3399 55%, #12175a 100%); }
+.ob-card.visa .net { top: auto; bottom: 14px; font-size: 22px; }
+.ob-card.mc { background: linear-gradient(135deg, #2b2b2e 0%, #18181a 60%, #000 100%); }
+.ob-card.mc .net { display: flex; top: auto; bottom: 12px; } .ob-card.mc .net s { width: 24px; height: 24px; border-radius: 50%; background: #eb001b; }
+.ob-card.mc .net s + s { margin-left: -10px; background: #f79e1b; mix-blend-mode: screen; opacity: 0.95; }
+.ob-card.jcb { background: linear-gradient(135deg, #f5f7fa 0%, #dfe6ee 100%); }
+.ob-card.jcb b { color: var(--ink); }
+.ob-card.jcb .net { display: flex; gap: 2px; font-size: 12px; font-style: normal; }
+.ob-card.jcb .net u { text-decoration: none; display: grid; place-items: center; width: 16px; height: 22px; border-radius: 4px 4px 4px 4px; color: #fff; }
+.ob-card.jcb .net u:nth-child(1) { background: #0e4c96; } .ob-card.jcb .net u:nth-child(2) { background: #e21836; } .ob-card.jcb .net u:nth-child(3) { background: #00923f; }
+.ob-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(120deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0) 42%); }
+@media (min-width: 900px) { .ob-scene .ob-card { width: 220px; } }
+/* Setup sits on the moving sky: its glass pieces are translucent but not blurred, so they don't
+   re-blur the drifting clouds every frame. */
+.setup .ob-chip, .setup .ob-coin, .setup .ob-ring, .setup .ob-logo, .setup .ob-sms, .setup .setup-tile, .setup .setup-cta:disabled, .setup-summary .badge { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.setup .ob-chip, .setup .ob-sms { background: rgb(var(--gw) / 0.88); }
+.setup .setup-tile { background: rgb(var(--gw) / 0.86); }

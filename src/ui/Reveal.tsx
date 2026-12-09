@@ -3,7 +3,7 @@ import { useState } from "react";
 import { TextEffect } from "@/components/ui/text-effect";
 
 /**
- * Words resolve out of a soft blur (TextEffect "blur" preset). With `once`, it plays the first time
+ * Words rise in, one after another (TextEffect "slide" preset; no animated blur, which stutters). With `once`, it plays the first time
  * in a visit only — motion on frequently seen screens should be rare. Plain text under Reduce Motion.
  */
 export function Reveal({ text, as = "span", className, delay = 0, once }: { text: string; as?: "span" | "h1" | "p"; className?: string; delay?: number; once?: string }) {
@@ -18,7 +18,7 @@ export function Reveal({ text, as = "span", className, delay = 0, once }: { text
     return true;
   });
   if (reduce || !play) { const Tag = as; return <Tag className={className}>{text}</Tag>; }
-  return <TextEffect per="word" as={as} preset="blur" delay={delay} className={className}>{text}</TextEffect>;
+  return <TextEffect per="word" as={as} preset="slide" delay={delay} className={className}>{text}</TextEffect>;
 }
 
 /** An answer written in quickly, word by word (fast enough that long answers stay readable). */

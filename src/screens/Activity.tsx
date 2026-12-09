@@ -6,7 +6,13 @@ import { dayLabel, formatMoney } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Empty, Field, Skeleton, toast, useLoad } from "../ui/kit.tsx";
 import { TxRow } from "../ui/parts.tsx";
+import { LiquidPill } from "../ui/Liquid.tsx";
+import { motion } from "motion/react";
 import { fromMinor } from "../../shared/money.ts";
+
+/** A stable id per loaded result, so a new result cross-fades in and a refresh of the same one doesn't. */
+const keys = new WeakMap<object, number>(); let nextKey = 0;
+const listKey = (d: object | null) => { if (!d) return 0; if (!keys.has(d)) keys.set(d, ++nextKey); return keys.get(d)!; };
 
 const TYPES = [["", "All"], ["expense", "Expenses"], ["income", "Money in"], ["refund", "Refunds"], ["transfer", "Transfers"], ["review", "To review"]];
 
@@ -29,7 +35,7 @@ export function Activity() {
     for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
     return p.toString();
   }, [q, type, f]);
-  const { data, error } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${query}`), [query, version]);
+  const { data, error, loading } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${query}`), [query, version]);
 
   const newCount = (data?.transactions ?? []).filter((t) => t.isNew).length;
   void user;
@@ -76,7 +82,8 @@ export function Activity() {
         <div className="search grow"><Icon name="search" /><input className="input" type="search" placeholder="Search merchant, category or note" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
         <button className="btn small gray" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filters{active ? ` · ${active}` : ""}</button>
       </div>
-      <div className="chips" role="group" aria-label="Type">
+      <div className="chips lq-chips" role="group" aria-label="Type">
+        <LiquidPill item=".chip" active='[aria-pressed="true"]' />
         {TYPES.map(([v, label]) => <button key={v} className="chip" aria-pressed={type === v} onClick={() => setType(v)}>{label}</button>)}
       </div>
       {showFilters && (
@@ -101,12 +108,15 @@ export function Activity() {
           </Empty>
         </div>
       )}
+      {/* New results cross-fade in; while a new filter loads, the old list dims instead of jumping. */}
+      <motion.div key={listKey(data)} className="stack-days" initial={{ opacity: 0, y: 6 }} animate={{ opacity: loading ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.32 }}>
       {days.map(([date, ts]) => (
         <section key={date}>
           <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{dayTotal(ts)}</span></div>
           <div className="panel" style={{ padding: "6px 10px" }}><div className="tx-list" style={{ margin: 0 }}>{ts.map((t) => <TxRow key={t.id} t={t} onClick={() => openTxn(t)} />)}</div></div>
         </section>
       ))}
+      </motion.div>
       {data && data.transactions.length >= 500 && <p className="caption faint" style={{ textAlign: "center" }}>Showing the latest 500. Narrow the dates to see older ones.</p>}
     </div>
   );
