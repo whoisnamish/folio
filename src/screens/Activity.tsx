@@ -109,7 +109,7 @@ export function Activity() {
         </div>
       )}
       {/* New results cross-fade in; while a new filter loads, the old list dims instead of jumping. */}
-      <motion.div key={listKey(data)} className="stack-days" initial={{ opacity: 0, y: 6 }} animate={{ opacity: loading ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.32 }}>
+      <motion.div key={listKey(data)} className="stack-days" initial={{ opacity: 0, y: 6, filter: "blur(2px)" }} animate={{ opacity: loading ? 0.55 : 1, y: 0, filter: "blur(0px)" }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
       {days.map(([date, ts]) => (
         <section key={date}>
           <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{dayTotal(ts)}</span></div>

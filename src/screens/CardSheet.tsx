@@ -77,14 +77,14 @@ export function CardSheet({ account: a, onClose }: { account: Account; onClose: 
 
       <section className="cs-bal">
         <div className="between">
-          <div><small>Balance</small><b className="num">{a.balanceMinor != null ? <Amt minor={a.balanceMinor} ccy={a.currency} hide={hide} /> : "Not known yet"}</b></div>
+          <div><small>Balance</small><b className="num">{a.balanceMinor != null ? <Amt roll minor={a.balanceMinor} ccy={a.currency} hide={hide} /> : "Not known yet"}</b></div>
           <button className="icon-btn" aria-label="Edit balance and card details" onClick={() => openAccount(a)}><Icon name="pencil" /></button>
         </div>
         {stats.start != null && <span className="progress cs-progress"><i style={{ width: `${usedPct}%` }} /></span>}
         <div className="cs-rows">
-          {stats.start != null && <div><span>Start of month</span><b className="num"><Amt minor={stats.start} ccy={a.currency} hide={hide} /></b></div>}
-          <div><span>Money in</span><b className="num"><Amt minor={stats.moneyIn} ccy={a.currency} hide={hide} /></b></div>
-          <div><span>Used this month</span><b className="num"><Amt minor={stats.used} ccy={a.currency} hide={hide} /></b></div>
+          {stats.start != null && <div><span>Start of month</span><b className="num"><Amt roll minor={stats.start} ccy={a.currency} hide={hide} /></b></div>}
+          <div><span>Money in</span><b className="num"><Amt roll minor={stats.moneyIn} ccy={a.currency} hide={hide} /></b></div>
+          <div><span>Used this month</span><b className="num"><Amt roll minor={stats.used} ccy={a.currency} hide={hide} /></b></div>
         </div>
       </section>
 

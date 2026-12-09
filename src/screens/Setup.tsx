@@ -133,7 +133,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
 
   const progress = Math.min(1, step / (STEPS.length - 1));
   const slide = reduce ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
-    : { initial: { opacity: 0, x: 48 * dir }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -48 * dir } };
+    : { initial: { opacity: 0, x: 40 * dir }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -40 * dir } };
 
   return (
     <div className={`setup ${exit.leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-label="Set up Folio" onAnimationEnd={exit.onAnimationEnd}>
@@ -148,8 +148,8 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
       )}
 
       <div className="setup-body">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={s} className="setup-step" {...slide} transition={{ type: "spring", visualDuration: 0.35, bounce: 0 }}>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div key={s} className="setup-step" {...slide} transition={{ type: "spring", visualDuration: 0.28, bounce: 0 }}>
             {s === "done" ? <Done first={first} goals={goals} currency={currency} budgetMinor={budget === "set" ? budgetValue : null} accent={accent} cards={cards} /> : (
               <>
                 <Scene step={s} />
@@ -216,11 +216,11 @@ function Guide({ text, big, hop }: { text: string; big?: boolean; hop: string | 
       <motion.div className="guide-mark" key={hop ?? "q"}
         initial={reduce ? false : { y: 0, rotate: 0, scale: 1 }}
         animate={reduce ? {} : hop ? { y: [0, -14, 0], rotate: [0, -8, 0], scale: [1, 1.08, 1] } : { y: [0, -4, 0] }}
-        transition={hop ? { duration: 0.45, ease: "easeOut" } : { duration: 2.4, repeat: Infinity, ease: "easeInOut" }}>
+        transition={hop ? { duration: 0.28, ease: [0.23, 1, 0.32, 1] } : { duration: 2.4, repeat: Infinity, ease: "easeInOut" }}>
         <LogoMark size={big ? 96 : 56} />
       </motion.div>
       <div className="guide-bubble" aria-live="polite">
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="popLayout" initial={false}>
           <motion.p key={text} initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}><Typed text={text} speed={hop ? 16 : 22} /></motion.p>
         </AnimatePresence>
       </div>
@@ -228,13 +228,15 @@ function Guide({ text, big, hop }: { text: string; big?: boolean; hop: string | 
   );
 }
 
+const TILE_IN = { h: { opacity: 0, y: 8, scale: 0.95 }, v: { opacity: 1, y: 0, scale: 1 } };
 function Tiles({ label, grid, children }: { label: string; grid?: boolean; children: React.ReactNode }) {
-  return <div className={`setup-tiles ${grid ? "grid" : ""}`} role="group" aria-label={label}>{children}</div>;
+  // The options arrive as a group, one after another (70 ms apart).
+  return <motion.div className={`setup-tiles ${grid ? "grid" : ""}`} role="group" aria-label={label} initial="h" animate="v" variants={{ v: { transition: { staggerChildren: 0.07, delayChildren: 0.08 } } }}>{children}</motion.div>;
 }
 
 function Tile({ icon, glyph, label, sub, on, onClick, multi }: { icon?: string; glyph?: string; label: string; sub?: string; on: boolean; onClick: () => void; multi?: boolean }) {
   return (
-    <motion.button className={`setup-tile ${on ? "on" : ""}`} aria-pressed={on} onClick={onClick} whileTap={{ scale: 0.97 }}>
+    <motion.button className={`setup-tile ${on ? "on" : ""}`} aria-pressed={on} onClick={onClick} whileTap={{ scale: 0.97 }} variants={TILE_IN} transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}>
       {glyph ? <span className="tile-glyph">{glyph}</span> : icon && <span className="tile-icon" data-icon={icon}><Icon name={icon} /></span>}
       <span className="tile-text"><span className="tile-label">{label}</span>{sub && <span className="tile-sub">{sub}</span>}</span>
       {multi && <span className={`tile-check ${on ? "on" : ""}`} aria-hidden="true">{on && <Icon name="check" />}</span>}
@@ -328,13 +330,13 @@ function Done({ first, goals, currency, budgetMinor, accent, cards }: { first: s
           initial={{ x: 0, y: 0, rotate: 0, opacity: 1 }} animate={{ x: b.x, y: [0, b.y, b.y + 520], rotate: b.r, opacity: [1, 1, 0] }}
           transition={{ duration: b.d + 1, ease: [0.2, 0.7, 0.4, 1], times: [0, 0.35, 1] }} />
       ))}</div>}
-      <motion.div className="done-mark" initial={reduce ? false : { scale: 0.4, y: 30, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.5, bounce: 0.3 }}>
+      <motion.div className="done-mark" initial={reduce ? false : { scale: 0.95, y: 16, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.5, bounce: 0.3 }}>
         <LogoMark size={112} />
       </motion.div>
       <h1 className="setup-title"><Typed text={`You're all set, ${first}!`} delay={300} /></h1>
-      <motion.p className="subhead muted" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}>Folio is ready, set up the way you like it.</motion.p>
-      <motion.div className="setup-summary" initial="h" animate="v" variants={{ v: { transition: { staggerChildren: 0.06, delayChildren: 0.5 } } }}>
-        {chips.map((c) => <motion.span key={c} className="badge" variants={{ h: { opacity: 0, y: 6, scale: 0.9 }, v: { opacity: 1, y: 0, scale: 1 } }}>{c}</motion.span>)}
+      <motion.p className="subhead muted" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2, duration: 0.28 }}>Folio is ready, set up the way you like it.</motion.p>
+      <motion.div className="setup-summary" initial="h" animate="v" variants={{ v: { transition: { staggerChildren: 0.07, delayChildren: 0.3 } } }}>
+        {chips.map((c) => <motion.span key={c} className="badge" variants={{ h: { opacity: 0, y: 6, scale: 0.95 }, v: { opacity: 1, y: 0, scale: 1 } }}>{c}</motion.span>)}
       </motion.div>
     </div>
   );

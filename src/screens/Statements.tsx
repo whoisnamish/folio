@@ -68,7 +68,7 @@ export function Statements() {
       {!st && !sAll && !error && <Skeleton h={520} />}
       <div className="st-stage">
         <span className="st-slot" aria-hidden="true" />
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="popLayout" initial={false}>
           {st && <Receipt key={`${st.account.id}-${month}`} st={st} holder={user.name} />}
           {sAll && <AllReceipt key={`all-${month}`} s={sAll} holder={user.name} />}
         </AnimatePresence>
@@ -87,8 +87,8 @@ function Receipt({ st, holder }: { st: Statement; holder: string }) {
       // Prints out of the slot: unrolls downward, then settles.
       initial={{ clipPath: "inset(0 0 100% 0)", y: -24 }}
       animate={{ clipPath: "inset(0 0 0% 0)", y: 0 }}
-      exit={{ opacity: 0, y: 12, transition: { duration: 0.15 } }}
-      transition={{ type: "spring", bounce: 0, duration: 0.7 }}
+      exit={{ opacity: 0, scale: 0.95, filter: "blur(2px)", transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
+      transition={{ type: "spring", bounce: 0, duration: 0.3 }}
     >
       <h2 className="rc-title">FOLIO</h2>
       <p className="rc-sub">{fmtMonth(st.month).toUpperCase()}</p>
@@ -128,8 +128,8 @@ function AllReceipt({ s, holder }: { s: AllStatement; holder: string }) {
   const tag = (a: Statement["account"]) => (a.last4 ? `··${a.last4}` : a.name.split(" ")[0].toUpperCase().slice(0, 6));
   return (
     <motion.article className="receipt" aria-label={`All accounts statement for ${fmtMonth(s.month)}`}
-      initial={{ clipPath: "inset(0 0 100% 0)", y: -24 }} animate={{ clipPath: "inset(0 0 0% 0)", y: 0 }} exit={{ opacity: 0, y: 12, transition: { duration: 0.15 } }}
-      transition={{ type: "spring", bounce: 0, duration: 0.7 }}>
+      initial={{ clipPath: "inset(0 0 100% 0)", y: -24 }} animate={{ clipPath: "inset(0 0 0% 0)", y: 0 }} exit={{ opacity: 0, scale: 0.95, filter: "blur(2px)", transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
+      transition={{ type: "spring", bounce: 0, duration: 0.3 }}>
       <h2 className="rc-title">FOLIO</h2>
       <p className="rc-sub">{fmtMonth(s.month).toUpperCase()}</p>
       <p className="rc-meta">STATEMENT FOR ALL ACCOUNTS ({s.parts.length})<br />{longDate(new Date())}</p>

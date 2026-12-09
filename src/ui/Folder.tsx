@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { reducedMotion } from "./spring.ts";
 import type { Account } from "../api.ts";
 import { WalletCard } from "./WalletCard.tsx";
 
@@ -14,6 +15,23 @@ export function Folder({ cards, frontId, onPick, onOpen, masked, children, class
   // Up to three papers: the two behind fan out slightly, the front one sits lowest.
   const back = cards.filter((a) => a.id !== front?.id).slice(0, 2);
   const stack = front ? [...back, front] : [];
+  // A card brought forward travels on an arc: it lifts and grows (1.3× at the peak, shadow deepening)
+  // while the CSS slot transition carries it to the front, then settles. `translate`/`scale` compose
+  // with the slot's own transform, so the two motions add up.
+  const papers = useRef(new Map<number, HTMLDivElement>());
+  const prevFront = useRef(front?.id);
+  useLayoutEffect(() => {
+    const id = front?.id;
+    if (id == null || id === prevFront.current) return;
+    prevFront.current = id;
+    const el = papers.current.get(id);
+    if (!el || reducedMotion() || document.documentElement.dataset.kbd || typeof el.animate !== "function") return;
+    el.animate([
+      { translate: "0 0", scale: "1", filter: "drop-shadow(0 6px 10px rgb(0 0 0 / 0.25))" },
+      { translate: "0 -46px", scale: "1.3", filter: "drop-shadow(0 30px 34px rgb(0 0 0 / 0.45))", offset: 0.5 },
+      { translate: "0 0", scale: "1", filter: "drop-shadow(0 6px 10px rgb(0 0 0 / 0.25))" },
+    ], { duration: 300, easing: "cubic-bezier(0.645, 0.045, 0.355, 1)" });
+  }, [front?.id]);
   return (
     <div className={`folder3 ${className}`}>
       <div className="f-back" aria-hidden="true" />
@@ -22,7 +40,7 @@ export function Folder({ cards, frontId, onPick, onOpen, masked, children, class
           const isFront = a.id === front?.id;
           const slot = isFront ? "front" : i === 0 ? "p1" : "p2";
           return (
-            <div key={a.id} className={`f-paper ${slot}`}>
+            <div key={a.id} className={`f-paper ${slot}`} ref={(el) => { if (el) papers.current.set(a.id, el); else papers.current.delete(a.id); }}>
               <WalletCard account={a} peek masked={masked} onClick={() => (isFront ? onOpen(a) : onPick(a.id))} />
             </div>
           );
