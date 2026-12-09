@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { project, reducedMotion, rubberband, spring, SPRING, VelocityTracker, type SpringHandle } from "./spring.ts";
+import { project, reducedMotion, rubberband, spring, springSamples, SPRING, VelocityTracker, type SpringHandle } from "./spring.ts";
 import { Icon } from "./Icon.tsx";
 
 /** Load data, re-running when `deps` change. Keeps the previous data visible while refreshing. */
@@ -79,11 +79,34 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
     }
   }, [desktop]);
 
+  // The spring is precomputed and played as compositor keyframes (smooth even while React is busy).
+  // Grabbing mid-flight reads the exact on-screen position from the elapsed time and takes over.
+  const frameStyle = useCallback((v: number) => {
+    const h = height(), p = Math.max(0, Math.min(1, 1 - v / h));
+    const sheet: Keyframe = desktop ? { transform: `translateY(${(1 - p) * 28}px) scale(${0.96 + 0.04 * p})`, opacity: p } : { transform: `translate3d(0, ${v}px, 0)` };
+    return { sheet, backdrop: { opacity: p } as Keyframe };
+  }, [desktop]);
   const animateTo = useCallback((target: number, velocity = 0, done?: () => void) => {
     anim.current?.stop();
     const opts = target === 0 && Math.abs(velocity) > 400 ? SPRING.momentum : SPRING.sheet;
-    anim.current = spring(y.current, target, { ...opts, velocity }, paint, done);
-  }, [paint]);
+    const el = ref.current;
+    if (!el || reducedMotion() || typeof el.animate !== "function") { anim.current = spring(y.current, target, { ...opts, velocity }, paint, done); return; }
+    const samples = springSamples(y.current, target, { ...opts, velocity });
+    const frames = samples.map(frameStyle);
+    const duration = (samples.length - 1) * (1000 / 60) || 1;
+    const a1 = el.animate(frames.map((f) => f.sheet), { duration, easing: "linear", fill: "forwards" });
+    const a2 = backdrop.current?.animate(frames.map((f) => f.backdrop), { duration, easing: "linear", fill: "forwards" });
+    const start = performance.now();
+    let live = true;
+    const at = () => { const i = Math.min(samples.length - 1, ((performance.now() - start) / duration) * (samples.length - 1)); const j = Math.floor(i), t = i - j; return { j, x: samples[j] + ((samples[Math.min(j + 1, samples.length - 1)] - samples[j]) * t) }; };
+    const finish = () => { if (!live) return; live = false; paint(target); a1.cancel(); a2?.cancel(); done?.(); };
+    a1.onfinish = finish;
+    anim.current = {
+      stop() { if (!live) return; live = false; const { x } = at(); paint(x); a1.cancel(); a2?.cancel(); },
+      get value() { return at().x; },
+      get velocity() { const { j } = at(); return ((samples[Math.min(j + 1, samples.length - 1)] - samples[j]) * 60); },
+    };
+  }, [paint, frameStyle]);
 
   const close = useCallback((velocity = 0) => {
     closing.current = true;

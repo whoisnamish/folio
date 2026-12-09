@@ -28,7 +28,7 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 export type Mode = "day" | "night";
 export const PALETTE = {
   day: { top: "#3b72a6", mid: "#5489bb", low: "#93b9d8", dot: [255, 255, 255], shade: [205, 220, 236], alpha: 0.9 },
-  night: { top: "#03070f", mid: "#0a1426", low: "#18284a", dot: [168, 182, 210], shade: [96, 110, 140], alpha: 0.62 },
+  night: { top: "#000000", mid: "#03060d", low: "#0b1426", dot: [168, 182, 210], shade: [96, 110, 140], alpha: 0.62 },
 } as const;
 
 /** Paints one seamless tile of halftone clouds (w × h CSS px) into ctx at x offset ox. */
