@@ -10,9 +10,10 @@ import { useHidden, useLoad } from "./kit.tsx";
 export const MASK = "••••••";
 
 /** "$1,240.00" with the decimals greyed, as in the reference. `sign` prefixes +/−. */
-export function Amt({ minor, ccy, hide = false, sign, className = "" }: { minor: number; ccy: string; hide?: boolean; sign?: "+" | "−"; className?: string }) {
+export function Amt({ minor, ccy, hide = false, sign, className = "", roll }: { minor: number; ccy: string; hide?: boolean; sign?: "+" | "−"; className?: string; roll?: boolean }) {
   if (hide) return <span className={`amt ${className}`}>{MASK}</span>;
   const s = formatMoney(Math.abs(minor), ccy);
+  if (roll) return <span className={`amt ${className}`}>{sign}<Odometer text={s} /></span>;
   // Only a real fractional part is greyed (¥77,618 has none; $579.02 does).
   const dp = decimals(ccy);
   const m = dp ? s.match(new RegExp(`^(.*?)([.,]\\d{${dp}})(\\D*)$`)) : null;
@@ -97,5 +98,30 @@ export function TxRow({ t, onClick, hide = false }: { t: Txn; onClick: () => voi
         <small className={t.needsReview ? "pending" : ""}>{what}</small>
       </span>
     </button>
+  );
+}
+
+/**
+ * Digits that roll like an odometer when the number changes (each digit is a 0–9 column that slides).
+ * Columns are keyed from the right, so 9,999 → 10,000 rolls each place instead of re-mounting.
+ * The first render doesn't animate; the text is read out whole for screen readers.
+ */
+export function Odometer({ text }: { text: string }) {
+  const chars = [...text];
+  return (
+    <span className="odo-wrap" aria-label={text}>
+      {chars.map((ch, i) => {
+        const key = chars.length - i;
+        if (!/\d/.test(ch)) return <span key={`c${key}`} aria-hidden="true">{ch}</span>;
+        return (
+          <span key={`d${key}`} className="odo" aria-hidden="true">
+            <span className="odo-col" style={{ transform: `translateY(${-Number(ch) * 10}%)` }}>
+              {"0123456789".split("").map((d) => <span key={d}>{d}</span>)}
+            </span>
+            <span className="odo-sizer">{ch}</span>
+          </span>
+        );
+      })}
+    </span>
   );
 }

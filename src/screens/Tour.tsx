@@ -198,10 +198,10 @@ export function Tour({ mode, start, onClose }: { mode: "first" | "replay"; start
         <div className="tour-welcome">
           <LogoLoader size={96} />
           <h1 className="tour-hero">
-            <Reveal text="Welcome to " delay={0.3} />
-            <Reveal text="Folio" className="grad-words" delay={0.75} />
+            <Reveal text="Welcome to " delay={0.15} />
+            <Reveal text="Folio" className="grad-words" delay={0.35} />
           </h1>
-          <TextEffect per="word" preset="fade" delay={1.6} className="tour-sub">{`Hi ${first}. Here's a quick look around.`}</TextEffect>
+          <TextEffect per="word" preset="fade" delay={0.6} className="tour-sub">{`Hi ${first}. Here's a quick look around.`}</TextEffect>
           <div className={`tour-start ${ready ? "in" : ""}`} aria-hidden={!ready}>
             <button className="btn tour-cta" onClick={startTour} disabled={!ready} tabIndex={ready ? 0 : -1}>Start Setup</button>
             <button className="btn plain small tour-later" onClick={skip} disabled={!ready} tabIndex={ready ? 0 : -1}>Not now</button>
@@ -231,8 +231,8 @@ export function Tour({ mode, start, onClose }: { mode: "first" | "replay"; start
             <circle cx="32" cy="32" r="28" />
             <path d="M20 33l8 8 16-17" />
           </svg>
-          <h1 className="tour-hero small"><Reveal text="You're all set, " delay={0.35} /><Reveal text={`${first}!`} className="grad-words" delay={0.6} /></h1>
-          <TextEffect per="word" preset="fade" delay={1} className="tour-sub">{personal.line}</TextEffect>
+          <h1 className="tour-hero small"><Reveal text="You're all set, " delay={0.15} /><Reveal text={`${first}!`} className="grad-words" delay={0.3} /></h1>
+          <TextEffect per="word" preset="fade" delay={0.45} className="tour-sub">{personal.line}</TextEffect>
           {personal.chips.length > 0 && <div className="setup-summary tour-chips">{personal.chips.map((c) => <span key={c} className="badge">{c}</span>)}</div>}
           <div className="tour-start in" style={{ animationDelay: "1.4s" }}>
             <button className="btn tour-cta" onClick={() => finish(true)}>Import bank messages</button>

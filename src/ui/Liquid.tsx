@@ -29,7 +29,7 @@ export function LiquidPill({ item, className = "", draggable = true, active = '[
     const on = box.querySelector<HTMLElement>(`${item}${active}`);
     if (!on) { setShown(false); return; }
     const pr = box.getBoundingClientRect(), r = on.getBoundingClientRect();
-    const set = (mv: typeof x, v: number) => (jump || !placed.current || reducedMotion() ? mv.jump(v) : mv.set(v));
+    const set = (mv: typeof x, v: number) => (jump || !placed.current || reducedMotion() || document.documentElement.dataset.kbd ? mv.jump(v) : mv.set(v));
     set(x, r.left - pr.left + box.scrollLeft); set(y, r.top - pr.top + box.scrollTop); set(w, r.width); set(h, r.height);
     placed.current = true; setShown(true);
   };

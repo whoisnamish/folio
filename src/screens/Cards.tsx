@@ -86,9 +86,9 @@ export function Cards() {
         </div>
 
         <div className="cf-stats rise d1">
-          <button onClick={() => openCard(a)}><small>Balance</small><b>{a.balanceMinor != null ? <Amt minor={a.balanceMinor} ccy={a.currency} hide={hide} /> : "—"}</b><span>{cardLine(a)}</span></button>
-          <button onClick={() => openCard(a)}><small>Used in {fmtMonth(month).split(" ")[0]}</small><b><Amt minor={stats.used} ccy={a.currency} hide={hide} /></b><span>{stats.count} transaction{stats.count === 1 ? "" : "s"}</span></button>
-          <button onClick={() => openCard(a)}><small>Money in</small><b className="pos"><Amt minor={stats.moneyIn} ccy={a.currency} hide={hide} /></b><span>This month</span></button>
+          <button onClick={() => openCard(a)}><small>Balance</small><b>{a.balanceMinor != null ? <Amt roll minor={a.balanceMinor} ccy={a.currency} hide={hide} /> : "—"}</b><span>{cardLine(a)}</span></button>
+          <button onClick={() => openCard(a)}><small>Used in {fmtMonth(month).split(" ")[0]}</small><b><Amt roll minor={stats.used} ccy={a.currency} hide={hide} /></b><span>{stats.count} transaction{stats.count === 1 ? "" : "s"}</span></button>
+          <button onClick={() => openCard(a)}><small>Money in</small><b className="pos"><Amt roll minor={stats.moneyIn} ccy={a.currency} hide={hide} /></b><span>This month</span></button>
         </div>
 
         <nav className="card-ctrls rise d2" aria-label="Card actions">

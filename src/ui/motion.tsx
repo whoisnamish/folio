@@ -46,10 +46,10 @@ export function enterScreen(screen: HTMLElement) {
   // elements return to their stylesheet transforms (e.g. press-down scale) and nothing lingers inline.
   const cleanup = (els: HTMLElement[]) => () => requestAnimationFrame(() => { for (const el of els) { el.style.opacity = ""; el.style.transform = ""; } });
   animate(visible, reduce ? { opacity: [0, 1] } : { opacity: [0, 1], y: [14, 0] },
-    { duration: reduce ? 0.2 : 0.5, ease: EASE, delay: stagger(0.045, { startDelay: 0.04 }) }).finished.then(cleanup(visible));
+    { duration: reduce ? 0.2 : 0.28, ease: EASE, delay: stagger(0.07, { startDelay: 0.04 }) }).finished.then(cleanup(visible));
   if (rows.length) {
     animate(rows, reduce ? { opacity: [0, 1] } : { opacity: [0, 1], y: [8, 0] },
-      { duration: reduce ? 0.2 : 0.4, ease: EASE, delay: stagger(0.03, { startDelay: 0.14 }) }).finished.then(cleanup(rows));
+      { duration: reduce ? 0.2 : 0.26, ease: EASE, delay: stagger(0.035, { startDelay: 0.1 }) }).finished.then(cleanup(rows));
   }
 }
 
@@ -107,7 +107,7 @@ export function CountUp({ value, format, className, id }: { value: number; forma
     if (!el) { prev.current = value; shown.set(id, value); return; }
     if (reducedMotion() || prev.current === value) { el.textContent = format(value); prev.current = value; shown.set(id, value); return; }
     const controls = animate(prev.current, value, {
-      duration: 0.9, ease: EASE,
+      duration: 0.3, ease: EASE,
       onUpdate: (v) => { el.textContent = format(v); },
     });
     prev.current = value;

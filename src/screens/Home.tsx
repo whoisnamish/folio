@@ -114,7 +114,7 @@ function OverviewScreen() {
             <div className="row2">
               <div style={{ minWidth: 0 }}>
                 <div className="k truncate">{front.name}</div>
-                <div className="v">{front.balanceMinor != null ? <Amt minor={front.balanceMinor} ccy={front.currency} hide={d.hide} className="light" /> : <span style={{ fontSize: 18 }}>No balance yet</span>}</div>
+                <div className="v">{front.balanceMinor != null ? <Amt roll minor={front.balanceMinor} ccy={front.currency} hide={d.hide} className="light" /> : <span style={{ fontSize: 18 }}>No balance yet</span>}</div>
               </div>
               <button className="f-open" onClick={() => openCard(front)} aria-label={`Open ${front.name}`}><Icon name="chevron" /></button>
             </div>
@@ -125,19 +125,19 @@ function OverviewScreen() {
       <section className="g8 tiles rise d2" aria-label="Summary" data-tour="summary">
         <button className="tile2" onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show amounts" : "Hide amounts"}>
           <span className="tk"><span className="ti"><Icon name="wallet" /></span>Total balance<Delta pct={pctChange(bal.minor, bal.minor - monthNet)} /></span>
-          <span className="tv"><Amt minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} /></span>
+          <span className="tv"><Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} /></span>
           <span className="tsub">{bal.counted} account{bal.counted === 1 ? "" : "s"}{d.display !== bal.currency ? ` · converted from ${bal.currency}` : ""}</span>
           <Squares values={wBal.map((v) => Math.max(0, v))} />
         </button>
         <button className="tile2" onClick={() => go("plan")}>
           <span className="tk"><span className="ti"><Icon name="in" /></span>Money in<Delta pct={pctChange(cur.in, prev?.in ?? 0)} /></span>
-          <span className="tv pos"><Amt minor={d.toDisplay(cur.in)} ccy={d.display} hide={d.hide} /></span>
+          <span className="tv pos"><Amt roll minor={d.toDisplay(cur.in)} ccy={d.display} hide={d.hide} /></span>
           <span className="tsub">{owed ? <>{owed.name.split(" (")[0]} · <Amt minor={owed.next!.outstandingMinor} ccy={owed.currency} hide={d.hide} /> {owed.next!.status === "overdue" ? "overdue since" : "due"} {shortDate(owed.next!.expectedDate!)}</> : `${fmtMonth(cur.month)}`}</span>
           <Squares values={wIn} />
         </button>
         <button className="tile2" onClick={() => go("plan")}>
           <span className="tk"><span className="ti"><Icon name="arrowUR" /></span>Money out<Delta pct={pctChange(cur.out, prev?.out ?? 0)} invert /></span>
-          <span className="tv"><Amt minor={d.toDisplay(cur.out)} ccy={d.display} hide={d.hide} /></span>
+          <span className="tv"><Amt roll minor={d.toDisplay(cur.out)} ccy={d.display} hide={d.hide} /></span>
           <span className="tsub">{fmtMonth(cur.month)} · vs <Amt minor={d.toDisplay(prev?.out ?? 0)} ccy={d.display} hide={d.hide} /> last month</span>
           <Squares values={wOut} tone="red" />
         </button>
@@ -202,9 +202,9 @@ export function MoneyFlow({ ov, hide, className = "" }: { ov: Overview; hide: bo
         </label>
       </div>
       <div className="flow-sum">
-        <div><small><i style={{ background: "var(--green-500)" }} />Money in</small><b className="pos"><Amt minor={m.in} ccy={ov.currency} hide={hide} /></b>{expectedBy(m.month) > 0 && <span className="faint">+ <Amt minor={expectedBy(m.month)} ccy={ov.currency} hide={hide} /> expected</span>}</div>
-        <div><small><i style={{ background: "var(--red-500)" }} />Money out</small><b><Amt minor={m.out} ccy={ov.currency} hide={hide} /></b></div>
-        <div><small>Net</small><b className={net >= 0 ? "pos" : "neg"}><Amt minor={Math.abs(net)} ccy={ov.currency} hide={hide} sign={net >= 0 ? "+" : "−"} /></b></div>
+        <div><small><i style={{ background: "var(--green-500)" }} />Money in</small><b className="pos"><Amt roll minor={m.in} ccy={ov.currency} hide={hide} /></b>{expectedBy(m.month) > 0 && <span className="faint">+ <Amt minor={expectedBy(m.month)} ccy={ov.currency} hide={hide} /> expected</span>}</div>
+        <div><small><i style={{ background: "var(--red-500)" }} />Money out</small><b><Amt roll minor={m.out} ccy={ov.currency} hide={hide} /></b></div>
+        <div><small>Net</small><b className={net >= 0 ? "pos" : "neg"}><Amt roll minor={Math.abs(net)} ccy={ov.currency} hide={hide} sign={net >= 0 ? "+" : "−"} /></b></div>
       </div>
       <div className="flow-chart2" role="img" aria-label={`Money in and money out for each month from ${fmtMonth(months[0].month)} to ${fmtMonth(months[months.length - 1].month)}`}>
         <span className="axis top">{hide ? "" : formatMoney(max, ov.currency)}</span>
@@ -254,7 +254,7 @@ function SpendingPanel({ month, budget, currency, hide, className = "" }: { mont
             return <circle key={`${r}-${i}`} cx={118 + r * Math.cos(a)} cy={118 - r * Math.sin(a)} r={3.9} fill={fill} className="gdot" style={{ animationDelay: `${Math.round(f * 500)}ms` }} />;
           }))}
         </svg>
-        <div className="c"><small>TOTAL SPENT</small><b><Amt minor={total} ccy={currency} hide={hide} /></b>{budget != null && <span className="faint">of <Amt minor={budget} ccy={currency} hide={hide} /></span>}</div>
+        <div className="c"><small>TOTAL SPENT</small><b><Amt roll minor={total} ccy={currency} hide={hide} /></b>{budget != null && <span className="faint">of <Amt minor={budget} ccy={currency} hide={hide} /></span>}</div>
       </div>
       <div className="split">
         <div><b><i style={{ background: "var(--green-900)" }} />{Math.round(cardShare * 100)}%</b><small>Card · <Amt minor={Math.max(0, month.card)} ccy={currency} hide={hide} /></small></div>
@@ -287,7 +287,7 @@ function BalancesPanel({ accounts, base, rates, hide, className = "" }: { accoun
       {rows.length === 0 ? <Empty icon="wallet" title="No balances yet"><p className="footnote muted">Cash, Suica and prepaid cards show here once they have a balance.</p></Empty> : <>
         <div className="bal-total">
           <small>Across {rows.length} account{rows.length === 1 ? "" : "s"}</small>
-          <b><Amt minor={total} ccy={base} hide={hide} /></b>
+          <b><Amt roll minor={total} ccy={base} hide={hide} /></b>
         </div>
         <div className="bal-split" role="img" aria-label="How your balance is split between accounts">
           {rows.filter((r) => (r.v ?? 0) > 0).map((r) => <i key={r.a.id} title={r.a.name} style={{ flexGrow: r.v!, background: FINISH_COLOR[r.a.theme] ?? "var(--green-700)" }} />)}
@@ -344,7 +344,7 @@ function Cash() {
           <Folder cards={cards} frontId={front?.id ?? null} onPick={setFrontId} onOpen={openCard} masked={d.hide} className="m-folder">
             <div className="k">Balance<button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button></div>
             <div className="row2">
-              <div className="v"><Amt minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /></div>
+              <div className="v"><Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /></div>
               <label className="ccy-pill"><Flag ccy={d.display} />{d.display}<Icon name="chevDown" className="chev" />
                 <select value={d.display} onChange={(e) => d.setShown(e.target.value)} aria-label="Show balance in">
                   {d.ccys.map((c) => <option key={c} value={c} disabled={c !== user.baseCurrency && !d.rates?.rates[c]}>{c} · {currencyName(c)}</option>)}

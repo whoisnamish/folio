@@ -63,6 +63,14 @@ export function App() {
   const [collapsed, setCollapsed] = usePref<"0" | "1">("folio-side", "0");
   const [acctOpen, setAcctOpen] = usePref<"0" | "1">("folio-side-accts", "1");
   useLiquidGlass();
+  // Keyboard mode: things the arrow keys move change instantly (no animation) until the next pointer input.
+  useEffect(() => {
+    const root = document.documentElement;
+    const key = (e: KeyboardEvent) => { if (e.key.startsWith("Arrow")) root.dataset.kbd = "1"; };
+    const pointer = () => { delete root.dataset.kbd; };
+    addEventListener("keydown", key, true); addEventListener("pointerdown", pointer, true);
+    return () => { removeEventListener("keydown", key, true); removeEventListener("pointerdown", pointer, true); };
+  }, []);
 
   // A new account goes through setup first, then (if they want it) the tour.
   useEffect(() => {
@@ -138,7 +146,7 @@ export function App() {
     <FlingBlur />
     {veil}
     <Ctx.Provider value={ctx}>
-      <MotionConfig reducedMotion="user" transition={{ type: "spring", bounce: 0, duration: 0.4 }}>
+      <MotionConfig reducedMotion="user" transition={{ type: "spring", bounce: 0, duration: 0.28 }}>
       <div className={`app ${collapsed === "1" ? "side-collapsed" : ""}`}>
         <nav className="side d-only" aria-label="Main">
           <div className="side-top">

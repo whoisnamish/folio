@@ -5,7 +5,7 @@
 .setup-top { justify-content: space-between; }
 .setup-top .icon-btn { background: rgba(255, 255, 255, 0.85); }
 .ob-skip { min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 15px; font-weight: 600; color: var(--ink-2); transition: background-color 160ms var(--ease-out), transform 140ms var(--ease-out); }
-.ob-skip:active { transform: scale(0.95); background: rgba(255, 255, 255, 0.6); }
+.ob-skip:active { transform: scale(0.97); background: rgba(255, 255, 255, 0.6); }
 .ob-dots { display: flex; gap: 6px; align-items: center; }
 .ob-dots i { display: block; height: 7px; border-radius: 4px; background: var(--green-900); }
 
@@ -29,7 +29,7 @@
 .ob-ring { position: relative; display: grid; place-items: center; width: 170px; height: 170px; border-radius: 50%; background: rgba(255, 255, 255, 0.6); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 24px 46px -22px rgba(31, 60, 80, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.9); }
 .ob-ring svg { position: absolute; inset: 12px; width: calc(100% - 24px); transform: rotate(-90deg); }
 .ob-ring circle { fill: none; stroke: rgba(23, 34, 31, 0.08); stroke-width: 9; stroke-linecap: round; }
-.ob-ring circle.on { stroke: var(--green-500); stroke-dasharray: 0.68 1; animation: ring-draw 1200ms var(--ease-out) 250ms both; }
+.ob-ring circle.on { stroke: var(--green-500); stroke-dasharray: 0.68 1; animation: ring-draw 300ms var(--ease-out) 250ms both; }
 @keyframes ring-draw { from { stroke-dasharray: 0 1; } }
 .ob-ring b { font: 600 32px var(--font-display); letter-spacing: -0.03em; }
 .ob-card { position: relative; display: block; width: 220px; aspect-ratio: 1.586; border-radius: 16px; box-shadow: 0 24px 40px -20px rgba(12, 32, 40, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
@@ -50,7 +50,7 @@
 
 /* option tiles as glass */
 .setup-tile { background: rgba(255, 255, 255, 0.72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: var(--shadow-s), inset 0 0 0 1px rgba(255, 255, 255, 0.85); border-radius: 18px; transition: transform 160ms var(--ease-out), background-color 200ms var(--ease-out), box-shadow 200ms var(--ease-out); }
-.setup-tile:active { transform: scale(0.98); }
+.setup-tile:active { transform: scale(0.97); }
 .setup-tile.on, .setup-tile[aria-pressed="true"] { background: rgba(255, 255, 255, 0.95); box-shadow: 0 0 0 2px var(--green-900), 0 12px 24px -14px rgba(15, 59, 52, 0.5); }
 @media (hover: hover) and (pointer: fine) { .setup-tile:hover { transform: translateY(-1px); } }
 
@@ -142,7 +142,7 @@
 .typed .tc { visibility: hidden; animation: type-in 0s linear forwards; } /* each letter appears at its moment: no per-letter layers */
 @keyframes type-in { to { visibility: visible; } }
 .typed .caret { display: inline-block; width: 0.08em; height: 0.95em; margin-left: 0.06em; vertical-align: -0.1em; border-radius: 2px; background: currentColor; opacity: 0;
-  animation: caret-blink 1s steps(1) var(--typed-end) 2 forwards, caret-off 300ms ease-out calc(var(--typed-end) + 2s) forwards; }
+  animation: caret-blink 1s steps(1) var(--typed-end) 2 forwards, caret-off 300ms var(--ease-out) calc(var(--typed-end) + 2s) forwards; }
 @keyframes caret-on { to { opacity: 0.85; } }
 @keyframes caret-blink { 0% { opacity: 0.85; } 50% { opacity: 0; } 100% { opacity: 0.85; } }
 @keyframes caret-off { to { opacity: 0; } }
@@ -180,3 +180,4 @@
 .setup .setup-tile { background: rgb(var(--gw) / 0.86); }
 .ob-real { display: block; width: 210px; height: auto; aspect-ratio: 1.586; object-fit: cover; border-radius: 12px; box-shadow: 0 24px 40px -20px rgb(12 32 40 / 0.6), 0 6px 12px -6px rgb(12 32 40 / 0.3); user-select: none; }
 @media (min-width: 900px) { .ob-scene .ob-real { width: 230px; } }
+.setup-body, .st-stage, .guide-bubble { position: relative; }

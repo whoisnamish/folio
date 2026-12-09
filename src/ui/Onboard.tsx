@@ -85,10 +85,10 @@ export function Scene({ step }: { step: string }) {
         {pieces.map((p, i) => (
           <motion.div key={`${step}-${i}`} className={`ob-piece ${p.tone ?? "light"}`}
             style={{ left: p.x, top: p.y, width: p.w, ["--r" as any]: `${p.r ?? 0}deg`, ["--bob" as any]: `${3.6 + (i % 3) * 0.7}s` }}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 26, scale: 0.86 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 18, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -16, scale: 0.94 }}
-            transition={{ type: "spring", visualDuration: 0.55, bounce: 0.18, delay: reduce ? 0 : (p.delay ?? 0) }}>
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.95, transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
+            transition={{ type: "spring", visualDuration: 0.3, bounce: 0.15, delay: reduce ? 0 : i * 0.07 }}>
             <div className="ob-float">{p.body}</div>
           </motion.div>
         ))}
