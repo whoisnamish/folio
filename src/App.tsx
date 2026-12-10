@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { api, type Account, type Category, type Txn, type User } from "./api.ts";
 import { Ctx, type Tab } from "./ctx.ts";
 import { Icon } from "./ui/Icon.tsx";
-import { LogoLoader, LogoMark } from "./ui/Logo.tsx";
+import { LogoMark } from "./ui/Logo.tsx";
+import { BootSplash } from "./ui/Boot.tsx";
 import { reducedMotion } from "./ui/spring.ts";
 import { Tour } from "./screens/Tour.tsx";
 import { Setup } from "./screens/Setup.tsx";
@@ -109,9 +110,7 @@ export function App() {
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   setCacheOwner(user?.id ?? null);
   // Launch: the logo shows until the account is known, then fades as the first screen rises in.
-  const [veilGone, setVeilGone] = useState(false);
-  useEffect(() => { if (user !== undefined && !veilGone) { const t = setTimeout(() => setVeilGone(true), reducedMotion() ? 0 : 520); return () => clearTimeout(t); } }, [user]);
-  const veil = !veilGone && <div key="veil" className={`boot-veil ${user !== undefined ? "leaving" : ""}`} aria-busy={user === undefined}><LogoLoader size={72} /></div>;
+  const veil = <BootSplash key="boot" ready={user !== undefined} />;
 
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -131,7 +130,7 @@ export function App() {
   }), [user, version, refresh, accounts, categories, go, tab]);
 
   if (user === undefined) return <><Sky />{veil}</>;
-  if (!user) return <><Sky /><Auth onDone={(u) => { setUser(u); go("home"); }} />{veil}<ToastHost /></>;
+  if (!user) return <><Sky />{veil}<Auth onDone={(u) => { setUser(u); go("home"); }} /><ToastHost /></>;
 
   const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings }[tab];
   const first = user.name.split(" ")[0];
@@ -143,8 +142,8 @@ export function App() {
 
   return (<>
     <Sky />
-    <FlingBlur />
     {veil}
+    <FlingBlur />
     <Ctx.Provider value={ctx}>
       <MotionConfig reducedMotion="user" transition={{ type: "spring", bounce: 0, duration: 0.28 }}>
       <div className={`app ${collapsed === "1" ? "side-collapsed" : ""}`}>

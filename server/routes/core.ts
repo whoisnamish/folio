@@ -339,8 +339,11 @@ core.post("/transactions", h(async (req, res) => {
     `INSERT INTO transactions(user_id,account_id,transfer_account_id,type,amount_minor,currency,date,time,merchant,merchant_key,category_id,subcategory,note,source,fingerprint,created_at,updated_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'manual',?,?,?)`,
     req.user.id, f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, f.fp, t, t);
-  if (f.type === "expense") await budgetCheck((await userRow(req.user.id))!).catch(() => {});
-  res.status(201).json({ transaction: await oneTxn(id, req.user) });
+  const out = await oneTxn(id, req.user);
+  // Tell every device on the account (and run the budget check) that something was added.
+  await afterTransactions((await userRow(req.user.id))!, [{ merchant: out.merchant, merchantKey: f.key, amountMinor: f.amountMinor, currency: f.currency, type: f.type, date: f.date,
+    bank: null, last4: out.last4 ?? null, category: out.categoryName ?? null, wallet: null }], false).catch(() => {});
+  res.status(201).json({ transaction: out });
 }));
 
 core.patch("/transactions/:id", h(async (req, res) => {

@@ -141,8 +141,35 @@ const spanOf = (days: number) => (days >= 10 ? `about ${Math.round(days / 7)} we
 // ---- event alerts
 export interface Fresh { merchant: string; merchantKey?: string; amountMinor: number; currency: string; type: string; date?: string; bank?: string | null; last4?: string | null; category?: string | null; wallet?: string | null }
 
-/** After new transactions arrive: what was spent (automatic imports only), money in, then the budget. */
+/** "Added …" for transactions put in by hand or pasted in on the website. */
+async function addedNotice(user: User, fresh: Fresh[]) {
+  if (!fresh.length) return;
+  const key = `added:${Date.now()}:${fresh.length}`;
+  if (fresh.length === 1) {
+    const t = fresh[0];
+    const card = t.bank || t.last4 ? `${bankShort(t.bank)}${t.last4 ? ` ••${t.last4}` : ""}`.trim() : "";
+    const cat = (t.category ?? "").split(" / ")[0];
+    const what = t.type === "income" ? `Received ${money(t.amountMinor, t.currency)} from ${t.merchant}`
+      : t.type === "refund" ? `Refund of ${money(t.amountMinor, t.currency)} from ${t.merchant}`
+      : t.type === "transfer" ? `Moved ${money(t.amountMinor, t.currency)}${t.wallet ? ` to ${t.wallet}` : ""}`
+      : `Added ${money(t.amountMinor, t.currency)} at ${t.merchant}`;
+    await notify(user, "transactions", key, { title: what, body: [card, cat && cat !== "Uncategorised" ? cat : ""].filter(Boolean).join(" · ") || "New transaction in Folio", url: "/#activity" });
+    return;
+  }
+  const spent = fresh.filter((t) => t.type === "expense");
+  const ccy = (spent[0] ?? fresh[0]).currency;
+  const total = spent.filter((t) => t.currency === ccy).reduce((a, t) => a + t.amountMinor, 0);
+  const places = [...new Set(spent.map((t) => t.merchant))];
+  const income = fresh.filter((t) => t.type === "income").length;
+  const body = [spent.length ? `${money(total, ccy)} spent${places.length ? ` at ${andList(places.slice(0, 3))}${places.length > 3 ? " and more" : ""}` : ""}` : "", income ? `${income} payment${income === 1 ? "" : "s"} in` : ""].filter(Boolean).join(" · ");
+  await notify(user, "transactions", key, { title: `${fresh.length} transactions added`, body: body || "New transactions in Folio", url: "/#activity" });
+}
+
+/** After new transactions arrive: what was added (or spent, for automatic imports), money in, then the budget. */
 export async function afterTransactions(user: User, fresh: Fresh[], automatic: boolean) {
+  // Added from the website (pasted bank messages, or by hand), possibly by someone else on the
+  // account: always say what came in, so every device on the account hears about it.
+  if (!automatic) await addedNotice(user, fresh);
   if (automatic) {
     const spent = fresh.filter((t) => t.type === "expense");
     if (spent.length === 1) {
@@ -168,6 +195,8 @@ export async function afterTransactions(user: User, fresh: Fresh[], automatic: b
         ? { title: `Took out ${money(t.amountMinor, t.currency)} in cash`, body: "Not counted as spending", url: "/#activity" }
         : { title: `Topped up ${money(t.amountMinor, t.currency)} on ${t.wallet}`, body: "Not counted as spending", url: "/#activity" });
     }
+  }
+  {
     // Money in that matches an expected payment: say so, and let the person confirm it.
     const income = fresh.filter((t) => t.type === "income");
     if (income.length) {
