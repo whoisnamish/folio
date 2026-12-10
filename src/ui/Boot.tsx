@@ -28,7 +28,8 @@ export function BootSplash({ ready }: { ready: boolean }) {
     // Keep spinning until the first screen has drawn its content (its data has arrived), so the zoom
     // plays over a settled page instead of competing with it. Give up waiting after 1.5 s.
     const until = performance.now() + wait + 1500;
-    const settled = () => !!document.querySelector(".f-flap, .auth-card, .setup, .screen .panel, .screen .list, .screen .card");
+    // Any first screen counts once it has drawn and its loading placeholders are gone.
+    const settled = () => !!document.querySelector(".screen, .auth-card, .setup") && !document.querySelector(".screen .skeleton");
     const poll = () => { if (settled() || performance.now() > until) go(); else t = setTimeout(poll, 50); };
     const go = () => raf = requestAnimationFrame(() => raf = requestAnimationFrame(() => {
       const st = stage.current;

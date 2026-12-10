@@ -5,6 +5,7 @@ import { useApp } from "../ctx.ts";
 import { CURRENCIES } from "../../shared/money.ts";
 import { pct, plain, relTime, signed } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "@/components/liquid-glass/glass-button-group";
 import { Empty, Field, Notice, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { CountUp } from "../ui/motion.tsx";
 import { handOff, useHideAmounts } from "../ui/prefs.ts";
@@ -43,9 +44,12 @@ export function Invest() {
     <header className="top-bar" data-tour="invest">
       <h1 className="page-title">Invest</h1>
       <div className="row" style={{ gap: 8 }}>
-        {data?.hasKey && <button className="circle-btn glass" aria-label="Sync holdings from Groww" onClick={sync} disabled={syncing}><Icon name="refresh" style={syncing || loading ? { opacity: 0.4 } : undefined} /></button>}
-        <button className="btn gray small" onClick={() => setLive(true)}><Icon name="trend" />Live price</button>
-        <button className="circle-btn glass" aria-label="Add holding" onClick={() => setEdit("new")}><Icon name="plus" /></button>
+        <GlassButtonGroup aria-label="Investments">
+          {data?.hasKey && <GlassButtonGroupItem reveal="Sync from Groww" onClick={sync} disabled={syncing}><Icon name="refresh" style={syncing || loading ? { opacity: 0.4 } : undefined} /></GlassButtonGroupItem>}
+          <GlassButtonGroupItem onClick={() => setLive(true)}><Icon name="trend" />Live price</GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem reveal="Add holding" onClick={() => setEdit("new")}><Icon name="plus" /></GlassButtonGroupItem>
+        </GlassButtonGroup>
       </div>
     </header>
   );

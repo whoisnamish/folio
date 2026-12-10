@@ -2,7 +2,11 @@
    cannot restyle Folio's existing elements; only the theme tokens and utility classes are loaded.
    Utilities are generated only from src/components (where shadcn components live): scanning the
    whole app would turn Folio's own class names (e.g. "ring", "block") into Tailwind utilities. */
-@layer theme, utilities;
+@layer reset, theme, utilities; /* reset: Folio's element resets (ds.css), lowest of all */
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./components";
+/* dark: follows Folio's own theme (html[data-theme], or a component's data-theme), not only the OS setting. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+/* The few utility classes Folio's screens pass to the liquid-glass components (the screens are not scanned). */
+@source inline("bg-[var(--green-900)] text-white w-full bg-white/75 dark:bg-black/60 dark:text-white");

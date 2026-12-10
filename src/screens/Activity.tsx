@@ -4,9 +4,11 @@ import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { dayLabel, formatMoney } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "@/components/liquid-glass/glass-button-group";
 import { Empty, Field, Skeleton, toast, useLoad } from "../ui/kit.tsx";
 import { TxRow } from "../ui/parts.tsx";
 import { LiquidPill } from "../ui/Liquid.tsx";
+import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 import { motion } from "motion/react";
 import { fromMinor } from "../../shared/money.ts";
 
@@ -67,15 +69,18 @@ export function Activity() {
       <header className="top-bar">
         <h1 className="page-title">{title}</h1>
         <div className="row" style={{ gap: 8 }}>
-          <button className="btn gray small" onClick={exportCsv} disabled={!data?.transactions.length} aria-label="Export statement as CSV"><Icon name="doc" /><span className="lbl-wide">Export statement</span></button>
-          <button className="circle-btn" aria-label="Import bank messages" onClick={() => openImport()}><Icon name="tray" /></button>
-          <button className="circle-btn" aria-label="Add transaction" onClick={() => openTxn("new")}><Icon name="plus" /></button>
+          <GlassButtonGroup aria-label="Activity">
+            <GlassButtonGroupItem reveal="Export CSV" onClick={exportCsv} disabled={!data?.transactions.length}><Icon name="doc" /></GlassButtonGroupItem>
+            <GlassButtonGroupItem reveal="Import messages" onClick={() => openImport()}><Icon name="tray" /></GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem reveal="Add transaction" onClick={() => openTxn("new")}><Icon name="plus" /></GlassButtonGroupItem>
+          </GlassButtonGroup>
         </div>
       </header>
       {newCount > 0 && (
         <div className="notice" style={{ alignItems: "center" }}>
           <Icon name="bell" /><span className="grow">{newCount} new since your last visit</span>
-          <button className="btn small primary" onClick={async () => { const r = await api("/review", { method: "POST" }); setUser(r.user); refresh(); toast("Marked as reviewed"); }}>Mark reviewed</button>
+          <GlassActionButton size="sm" material="tinted" className="bg-[var(--green-900)] text-white" onAction={async () => { const r = await api("/review", { method: "POST" }); setUser(r.user); refresh(); toast("Marked as reviewed"); }} pendingLabel="Marking…" errorLabel="Try again">Mark reviewed</GlassActionButton>
         </div>
       )}
       <div className="row">

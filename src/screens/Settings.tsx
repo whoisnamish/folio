@@ -9,6 +9,9 @@ import { Field, Sheet, toast, useLoad, useSheetClose, confirmAction, Segmented }
 import { CategorySheet } from "./Plan.tsx";
 import { Reveal } from "../ui/Reveal.tsx";
 import { takeHandoff, useTheme, type ThemePref } from "../ui/prefs.ts";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
+import { GlassCard } from "@/components/liquid-glass/glass-card";
+import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 const THEME_LABEL: Record<ThemePref, string> = { system: "System", light: "Light", dark: "Dark" };
 import { disablePush, enablePush, isIOS, pushState, type PushState } from "../ui/push.ts";
 
@@ -50,7 +53,8 @@ export function Settings() {
       <header className="top-bar"><h1 className="page-title">Profile</h1><button className="circle-btn glass" aria-label="Sign out" onClick={signOut}><Icon name="out" /></button></header>
 
       <div className="profile-layout">
-      <aside className="profile-side panel rise" data-tour="profile">
+      {/* Real liquid glass: it bends and frosts the drifting sky behind it, so it repaints each frame (live). */}
+      <GlassCard material="tinted" className="profile-side rise bg-white/75 dark:bg-black/60" role="group" aria-label="Your profile" data-tour="profile">
       <section className="profile-head">
         <button className="avatar xl" onClick={() => setSheet("profile")} aria-label="Edit profile">{user.name[0]?.toUpperCase()}</button>
         <h1>{user.name}</h1>
@@ -68,7 +72,7 @@ export function Settings() {
         <button className="gl-card" onClick={startTour}><span className="ti"><Icon name="question" /></span><span><b>Get help</b><small>Replay the guide</small></span></button>
       </div>
 
-      </aside>
+      </GlassCard>
       <div className="settings-grid">
         <section className="rise">
           <div className="group-label">Account</div>
@@ -240,6 +244,7 @@ const ALERTS: { key: "budget" | "scholarship" | "card" | "transactions" | "daily
 /** Push notifications for this device, and which alerts the account wants (shared by all its devices). */
 function Notifications() {
   const { user, setUser } = useApp();
+  const { resolved } = useTheme();
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { pushState().then(setState).catch(() => setState("unsupported")); }, []);
@@ -251,7 +256,7 @@ function Notifications() {
     finally { setBusy(false); }
   }
   async function turnOff() { setBusy(true); try { setState(await disablePush()); toast("Notifications are off for this device"); } finally { setBusy(false); } }
-  async function test() { try { await api("/push/test", { body: {} }); toast("Sent. It should arrive in a moment."); } catch (e: any) { toast(e.message); } }
+  async function test() { await api("/push/test", { body: {} }); }
   async function setPref(key: string, on: boolean) {
     try { const r = await api("/me", { method: "PATCH", body: { notify: { [key]: on } } }); setUser(r.user); } catch (e: any) { toast(e.message); }
   }
@@ -276,17 +281,17 @@ function Notifications() {
           </>)}
           {state === "on" && (<>
             <div className="row" style={{ gap: 10 }}><span className="badge verified">On</span><span className="subhead">Notifications are on for this device</span></div>
-            <div className="duo"><button className="btn gray" onClick={test}>Send a test</button><button className="btn gray" disabled={busy} onClick={turnOff}>Turn off here</button></div>
+            <div className="duo"><GlassActionButton material="tinted" className="w-full bg-white/75 dark:bg-black/60 dark:text-white" onAction={test} pendingLabel="Sending…" successLabel="Sent: check your phone" errorLabel="Didn’t send. Try again" resetAfter={2600}>Send a test</GlassActionButton><button className="btn gray" disabled={busy} onClick={turnOff}>Turn off here</button></div>
           </>)}
           {state === null && <div className="skeleton" style={{ height: 44 }} />}
         </div>
         <div className="list">
           {ALERTS.map((a) => (
-            <label className="cell notif-row" key={a.key}>
+            <div className="cell notif-row" key={a.key}>
               <span className="tx-icon soft" style={{ ["--tint" as any]: "var(--accent)" }}><Icon name={a.icon} /></span>
-              <span className="grow"><span className="headline" style={{ display: "block" }}>{a.title}</span><span className="footnote muted">{a.sub}</span></span>
-              <input type="checkbox" role="switch" className="switch" checked={!!prefs[a.key]} onChange={(e) => setPref(a.key, e.target.checked)} aria-label={a.title} />
-            </label>
+              {/* Liquid-glass switch: the knob swells into a lens as it crosses; its label is the row's title. */}
+              <div className="grow lg-switch"><Switch label={a.title} description={a.sub} labelSide="left" color={resolved === "dark" ? "#2a9a6c" : "#0f3b34"} theme={resolved} checked={!!prefs[a.key]} onChange={(v) => setPref(a.key, v)} /></div>
+            </div>
           ))}
         </div>
       </div>
@@ -311,11 +316,10 @@ function GrowwSheet({ onClose }: { onClose: () => void }) {
   const { user, setUser, refresh } = useApp();
   const [mode, setMode] = useState<GrowwMode>("totp");
   const [key, setKey] = useState(""), [secret, setSecret] = useState(""), [error, setError] = useState("");
-  const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; holdings?: number; error?: string; check?: { mode: string; keyLength: number; secretLength: number; keyIsJwt: boolean } } | null>(null);
   const m = GROWW_MODES[mode];
   const ready = key.trim() && (!m.secret || secret.trim());
-  async function test() { setTesting(true); setResult(null); try { setResult(await api("/portfolio/test", { method: "POST" })); } catch (e: any) { setResult({ ok: false, error: e.message }); } finally { setTesting(false); } }
+  async function test() { setResult(null); try { setResult(await api("/portfolio/test", { method: "POST" })); } catch (e: any) { setResult({ ok: false, error: e.message }); } }
   async function save(clear = false) {
     setError("");
     try {
@@ -334,7 +338,7 @@ function GrowwSheet({ onClose }: { onClose: () => void }) {
     <Sheet closeRef={sheet.ref} title="Groww" onClose={onClose} action={user.marketSource === "owner" ? undefined : <button className="btn plain" style={{ fontWeight: 700 }} disabled={!ready} onClick={() => save()}>Save</button>}>
       {user.marketSource === "owner"
         ? <><p className="subhead">This account uses the owner's Groww key from the server environment.</p>
-            <button className="btn gray block" disabled={testing} onClick={test}>{testing ? "Checking with Groww…" : "Test connection"}</button>
+            <GlassActionButton material="tinted" className="w-full bg-white/75 dark:bg-black/60 dark:text-white" onAction={test} pendingLabel="Checking with Groww…" successLabel="Checked" resetAfter={1600}>Test connection</GlassActionButton>
             {result && <div className={`notice ${result.ok ? "" : "over"}`} role="status"><Icon name={result.ok ? "check" : "warn"} /><span>{result.ok ? `Connected. Groww returned ${result.holdings} holding${result.holdings === 1 ? "" : "s"}.` : result.error}</span></div>}</>
         : <>
           <p className="subhead muted">Folio reads live NSE prices and your demat holdings with your own Groww Trade API key.</p>
@@ -344,7 +348,7 @@ function GrowwSheet({ onClose }: { onClose: () => void }) {
           {m.secret && <Field label={m.secret}><input {...secretBox} name="groww-secret" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={m.hint} /></Field>}
           <p className="caption faint">Encrypted on the server, never shown again or sent to your browser, and used only for your account.</p>
           {error && <p className="error" role="alert">{error}</p>}
-          {user.hasMarketKey && <button className="btn gray block" disabled={testing} onClick={test}>{testing ? "Checking with Groww…" : "Test connection"}</button>}
+          {user.hasMarketKey && <GlassActionButton material="tinted" className="w-full bg-white/75 dark:bg-black/60 dark:text-white" onAction={test} pendingLabel="Checking with Groww…" successLabel="Checked" resetAfter={1600}>Test connection</GlassActionButton>}
           {result && <div className={`notice ${result.ok ? "" : "over"}`} role="status"><Icon name={result.ok ? "check" : "warn"} /><span>{result.ok ? `Connected. Groww returned ${result.holdings} holding${result.holdings === 1 ? "" : "s"}.` : result.error}</span></div>}
           {check && <p className="caption muted">Saved: {check.mode === "totp" ? "TOTP" : check.mode === "approval" ? "key + secret" : "access token"} · key {check.keyLength} characters{check.keyIsJwt ? "" : " (doesn't look like a Groww key, which starts “eyJ”)"}{check.mode !== "token" ? ` · secret ${check.secretLength} characters` : ""}</p>}
           {user.hasMarketKey && <button className="btn danger block" onClick={() => save(true)}>Disconnect Groww</button>}

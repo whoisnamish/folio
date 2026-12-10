@@ -3,6 +3,7 @@ import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { fmtDate, fmtMonth, formatMoney } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "@/components/liquid-glass/glass-button-group";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";
 import { Folder } from "../ui/Folder.tsx";
@@ -76,8 +77,11 @@ function OverviewScreen() {
         <label className="ccy-glass" title="Show amounts in another currency"><Flag ccy={d.display} size={26} />{d.display}<Icon name="chevDown" />
           <select value={d.display} onChange={(e) => d.setShown(e.target.value)} aria-label="Show amounts in">{d.ccys.map((c) => <option key={c} value={c} disabled={c !== user.baseCurrency && !d.rates?.rates[c]}>{c} · {currencyName(c)}</option>)}</select>
         </label>
-        <button className="btn gray" onClick={() => openTxn("new")}><Icon name="arrowUR" />Add Expense</button>
-        <button className="btn primary" onClick={() => openTxn("new-income")}><Icon name="plus" />Add Income</button>
+        {/* Two related actions as liquid glass: white for spending, the green body for money in. */}
+        <GlassButtonGroup size="lg" aria-label="Add a transaction">
+          <GlassButtonGroup><GlassButtonGroupItem onClick={() => openTxn("new")}><Icon name="arrowUR" />Add Expense</GlassButtonGroupItem></GlassButtonGroup>
+          <GlassButtonGroup className="bg-[var(--green-900)] text-white"><GlassButtonGroupItem onClick={() => openTxn("new-income")}><Icon name="plus" />Add Income</GlassButtonGroupItem></GlassButtonGroup>
+        </GlassButtonGroup>
       </div>
     </div>
   );

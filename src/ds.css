@@ -97,15 +97,19 @@
 } }
 
 /* ---------- reset ---------- */
-*, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; background: var(--sky-low); }
 body { margin: 0; font: 400 15px/1.4 var(--font); color: var(--ink); letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; background: transparent; overflow-x: hidden; }
-button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
-button { background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-button:disabled { cursor: default; }
-a { color: var(--green-700); text-decoration: none; }
-h1, h2, h3, h4, p { margin: 0; }
-svg { flex: none; }
+/* Element resets live in the lowest cascade layer, so component libraries' utility classes (the
+   liquid-glass buttons' padding and colour) can set them; Folio's own unlayered rules still win. */
+@layer reset {
+  *, *::before, *::after { box-sizing: border-box; }
+  button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+  button { background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  button:disabled { cursor: default; }
+  a { color: var(--green-700); text-decoration: none; }
+  h1, h2, h3, h4, p { margin: 0; }
+  svg { flex: none; }
+}
 :focus-visible { outline: 2px solid var(--green-500); outline-offset: 2px; }
 /* Rows and tiles: the ring sits just inside the element, following its own corner radius. */
 .tx:focus-visible, .tile2:focus-visible, .fx-row:focus-visible, .budget-card:focus-visible, .r:focus-visible, .cell:focus-visible, .td-acct:focus-visible { outline-offset: -2px; }
@@ -1311,3 +1315,9 @@ html[data-sheet] .sky .clouds, html[data-sheet] .sky .moon { animation-play-stat
 @keyframes boot-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .boot-spin { animation: none; } }
+/* Liquid-glass switches in rows: the label fills the row, the switch sits at the end, Folio's type. */
+.lg-switch > div { display: flex; width: 100%; justify-content: space-between; }
+.lg-switch label { flex: 1; min-width: 0; }
+.lg-switch label > span:first-child { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; color: var(--ink); }
+.lg-switch label > span + span { font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.segmented { background: rgb(var(--gw) / 0.5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / calc(0.5 * var(--rim))); } .segmented button:not([aria-pressed="true"]) { color: var(--ink); opacity: 0.75; }
