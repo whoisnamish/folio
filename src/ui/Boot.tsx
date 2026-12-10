@@ -3,57 +3,69 @@ import { Glyph } from "./Logo.tsx";
 import { reducedMotion } from "./spring.ts";
 
 const EASE_IN_OUT = "cubic-bezier(0.645, 0.045, 0.355, 1)";
-const MIN_SPIN = 650; // ms: long enough to read as a spin even when the app is already cached
+const MIN_SPIN = 900; // ms: long enough to read as a spin even when the app is already cached
+const ZOOM = 1000; // ms
+/** Motion blur, faked cheaply: ghost copies trailing the real one in both the spin and the zoom. */
+const TRAILS = [0, 1, 2, 3, 4];
 
 /**
- * Launch: the Folio starburst spins on its own (easing up to speed) while the account loads.
- * When the app is ready the spin quickens and the mark zooms toward the viewer, as if flying through
- * it, while the sky behind fades and the page underneath settles from 1.06× to its place.
- * Transform and opacity only, played with the Web Animations API, so it runs on the compositor.
+ * Launch: the Folio starburst spins (easing up to speed) while the account loads. When the app is
+ * ready the spin quickens and the mark zooms toward the viewer, as if flying through it, while the
+ * sky behind clears to the page. Motion blur comes from trailing ghost copies (each a separate
+ * compositor layer, lagging a few milliseconds), not from blur filters, which would repaint every
+ * frame. Transform and opacity only, via the Web Animations API, so it holds 60 fps on phones.
  */
 export function BootSplash({ ready }: { ready: boolean }) {
-  const root = useRef<HTMLDivElement>(null), bg = useRef<HTMLDivElement>(null), mark = useRef<HTMLDivElement>(null), spin = useRef<HTMLDivElement>(null);
+  const bg = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
   const [gone, setGone] = useState(false);
   const started = useRef(performance.now());
+  // The drifting sky holds still while the launch plays, so the GPU has only the mark to move.
+  useEffect(() => { const r = document.documentElement; r.dataset.boot = "1"; return () => { delete r.dataset.boot; }; }, []);
   useEffect(() => {
     if (!ready || gone) return;
     const wait = Math.max(0, MIN_SPIN - (performance.now() - started.current));
-    let raf = 0;
-    const t = setTimeout(() => raf = requestAnimationFrame(() => raf = requestAnimationFrame(() => {
-      const el = root.current, m = mark.current;
-      if (!el || !m || reducedMotion() || typeof el.animate !== "function") {
-        el?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-out", fill: "forwards" });
+    let raf = 0, t: ReturnType<typeof setTimeout>;
+    // Keep spinning until the first screen has drawn its content (its data has arrived), so the zoom
+    // plays over a settled page instead of competing with it. Give up waiting after 1.5 s.
+    const until = performance.now() + wait + 1500;
+    const settled = () => !!document.querySelector(".f-flap, .auth-card, .setup, .screen .panel, .screen .list, .screen .card");
+    const poll = () => { if (settled() || performance.now() > until) go(); else t = setTimeout(poll, 50); };
+    const go = () => raf = requestAnimationFrame(() => raf = requestAnimationFrame(() => {
+      const st = stage.current;
+      if (!st || reducedMotion() || typeof st.animate !== "function") {
+        bg.current?.parentElement?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-out", fill: "forwards" });
         setTimeout(() => setGone(true), 200); return;
       }
-      spin.current?.getAnimations().forEach((a) => { a.playbackRate = 2.6; });
-      // A small pull-back, then the zoom: the mark fills the screen and fades as we pass through it.
-      m.animate([
-        { transform: "scale(1)", opacity: 1 },
-        { transform: "scale(0.9)", opacity: 1, offset: 0.18 },
-        { transform: "scale(3.2)", opacity: 1, offset: 0.55 },
-        { transform: "scale(14)", opacity: 0.9, offset: 0.8 },
-        { transform: "scale(26)", opacity: 0 },
-      ], { duration: 680, easing: EASE_IN_OUT, fill: "forwards" });
-      // The sky behind stays until the mark is big, then clears to show the page (the mark is on its own
-      // layer, so it stays visible through the whole zoom).
-      bg.current?.animate([{ opacity: 1 }, { opacity: 1, offset: 0.42 }, { opacity: 0 }], { duration: 680, easing: EASE_IN_OUT, fill: "forwards" });
-      // The page arrives from slightly closer, so the zoom carries on into it.
-      const page = document.querySelector<HTMLElement>(".app, .auth-wrap, .auth-card");
-      page?.animate([{ transform: "scale(1.06)" }, { transform: "scale(1.06)", offset: 0.3 }, { transform: "scale(1)" }], { duration: 680, easing: EASE_IN_OUT });
-      setTimeout(() => setGone(true), 700);
-    })), wait); // two frames after the page's first paint, so its mount work doesn't eat the zoom's first frames
+      st.querySelectorAll<HTMLElement>(".boot-spin").forEach((el) => el.getAnimations().forEach((a) => { a.playbackRate = 2.2; }));
+      // Each ghost zooms a few milliseconds behind the one in front: a radial streak, like zoom blur.
+      st.querySelectorAll<HTMLElement>(".boot-layer").forEach((el, i) => {
+        el.animate([
+          { transform: "scale(1)", opacity: i ? 0.5 / i : 1 },
+          { transform: "scale(0.88)", opacity: i ? 0.5 / i : 1, offset: 0.2 },
+          { transform: "scale(3)", opacity: i ? 0.55 / i : 1, offset: 0.55 },
+          { transform: "scale(14)", opacity: i ? 0.4 / i : 0.9, offset: 0.8 },
+          { transform: "scale(28)", opacity: 0 },
+        ], { duration: ZOOM, delay: i * 22, easing: EASE_IN_OUT, fill: "forwards" });
+      });
+      bg.current?.animate([{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { duration: ZOOM, easing: EASE_IN_OUT, fill: "forwards" });
+      setTimeout(() => setGone(true), ZOOM + TRAILS.length * 22 + 40);
+    })); // two frames after that paint, so its mount work doesn't eat the zoom's first frames
+    t = setTimeout(poll, wait);
     return () => { clearTimeout(t); cancelAnimationFrame(raf); };
   }, [ready, gone]);
   if (gone) return null;
   return (
-    <div ref={root} className="boot" aria-busy={!ready} aria-label="Loading Folio" role="status">
+    <div className="boot" aria-busy={!ready} aria-label="Loading Folio" role="status">
       <div ref={bg} className="boot-bg" />
-      <div ref={mark} className="boot-mark">
-        {/* The starburst alone, on its own HTML layer: HTML transforms run on the compositor, SVG group
-            transforms don't, so the spin keeps turning while the app starts up. */}
-        <div ref={spin} className="boot-spin">
-          <svg width="92" height="92" viewBox="0 0 100 100" aria-hidden="true"><Glyph width={8} /></svg>
-        </div>
+      <div ref={stage} className="boot-mark">
+        {TRAILS.map((i) => (
+          <div key={i} className={`boot-layer ${i ? "ghost" : ""}`} style={{ opacity: i ? 0.5 / i : 1 }}>
+            {/* Ghosts also lag the spin, which smears the rays round the turn. */}
+            <div className="boot-spin" style={{ animationDelay: `${i * 28}ms, ${900 + i * 28}ms` }}>
+              <svg width="92" height="92" viewBox="0 0 100 100" aria-hidden="true"><Glyph width={8} /></svg>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
