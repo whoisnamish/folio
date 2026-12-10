@@ -1301,13 +1301,13 @@ html[data-sheet] .sky .clouds, html[data-sheet] .sky .moon { animation-play-stat
 .boot-mark { position: relative; }
 :root[data-theme="dark"] .boot-bg { background: linear-gradient(180deg, #000, #0b1426); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .boot-bg { background: linear-gradient(180deg, #000, #0b1426); } }
-.boot-mark { will-change: transform, opacity; filter: drop-shadow(0 4px 14px rgb(10 40 80 / 0.35)); }
 .boot-mark { width: 92px; height: 92px; }
-.boot-mark svg { display: block; }
-.boot-tile { border-radius: 22px; }
-.boot-spin { position: absolute; inset: 0; }
-/* Spins up from rest (ease-in on the first turn), then keeps a steady pace. */
-.boot-spin { transform-origin: 50% 50%; animation: boot-spin-in 700ms cubic-bezier(0.55, 0, 1, 0.45) both, boot-spin 900ms linear 700ms infinite; will-change: transform; }
+.boot-mark svg { display: block; filter: drop-shadow(0 3px 10px rgb(10 40 80 / 0.35)); } /* on the still image, not the moving parent */
+/* Spins up from rest (ease-in on the first turn), then keeps a steady, unhurried pace. */
+.boot-layer { position: absolute; inset: 0; will-change: transform, opacity; }
+.boot-spin { position: absolute; inset: 0; transform-origin: 50% 50%; animation: boot-spin-in 900ms cubic-bezier(0.55, 0, 1, 0.45) both, boot-spin 1200ms linear 900ms infinite; will-change: transform; }
+.boot-layer.ghost .boot-spin { animation-name: boot-spin-in, boot-spin; }
 @keyframes boot-spin-in { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes boot-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .boot-spin { animation: none; } }
