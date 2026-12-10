@@ -6,7 +6,7 @@ const EASE_IN_OUT = "cubic-bezier(0.645, 0.045, 0.355, 1)";
 const MIN_SPIN = 650; // ms: long enough to read as a spin even when the app is already cached
 
 /**
- * Launch: the Folio starburst spins inside its tile (easing up to speed) while the account loads.
+ * Launch: the Folio starburst spins on its own (easing up to speed) while the account loads.
  * When the app is ready the spin quickens and the mark zooms toward the viewer, as if flying through
  * it, while the sky behind fades and the page underneath settles from 1.06× to its place.
  * Transform and opacity only, played with the Web Animations API, so it runs on the compositor.
@@ -49,14 +49,10 @@ export function BootSplash({ ready }: { ready: boolean }) {
     <div ref={root} className="boot" aria-busy={!ready} aria-label="Loading Folio" role="status">
       <div ref={bg} className="boot-bg" />
       <div ref={mark} className="boot-mark">
-        {/* The tile, then the starburst on its own HTML layer: HTML transforms run on the compositor,
-            SVG group transforms don't, so the spin keeps turning while the app starts up. */}
-        <svg className="boot-tile" width="92" height="92" viewBox="0 0 100 100" aria-hidden="true">
-          <defs><linearGradient id="boot-tile" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#ff8a3d" /><stop offset="0.5" stopColor="#e97a7a" /><stop offset="1" stopColor="#8fb0dc" /></linearGradient></defs>
-          <rect width="100" height="100" rx="24" fill="url(#boot-tile)" />
-        </svg>
+        {/* The starburst alone, on its own HTML layer: HTML transforms run on the compositor, SVG group
+            transforms don't, so the spin keeps turning while the app starts up. */}
         <div ref={spin} className="boot-spin">
-          <svg width="92" height="92" viewBox="0 0 100 100" aria-hidden="true"><g transform="translate(19 19) scale(.62)"><Glyph width={10} /></g></svg>
+          <svg width="92" height="92" viewBox="0 0 100 100" aria-hidden="true"><Glyph width={8} /></svg>
         </div>
       </div>
     </div>
