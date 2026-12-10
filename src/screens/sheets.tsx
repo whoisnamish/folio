@@ -270,7 +270,7 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [token, setToken] = useState("");
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const payload = mode === "file" ? (file ? { file } : null) : text.trim() ? { text } : null;
 
   // Live preview: nothing is saved until Import is pressed.

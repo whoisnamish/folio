@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type JSX } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { api, type Account, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
