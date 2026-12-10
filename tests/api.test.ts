@@ -341,6 +341,11 @@ test("notifications: subscribe, preferences, alerts sent once, dead devices forg
     // Budget: set a tiny budget so this month's spending is over it → one alert, never repeated.
     await D("PATCH", "/me", { monthlyBudget: "1" });
     await D("POST", "/transactions", { type: "expense", amount: "500", currency: "JPY", date: new Date().toISOString().slice(0, 10), merchant: "Lawson" });
+    // Anything added on the website notifies every device on the account (someone else may have added it).
+    assert.ok(sent.some((s) => s.body.title === "Added ¥500 at Lawson" && s.body.url === "/#activity"), "hand-added transaction is announced");
+    const pasted = ["JPY 1,234 using Axis Bank Credit Card no. XX3390 on 01-12-26 08:41:10 IST at \nSTARBUCKS COFFEE.", "JPY 2,980 using Axis Bank Credit Card no. XX3390 on 02-12-26 14:02:10 IST at \nUNIQLO.CO"].join("\n\n");
+    await D("POST", "/sms/import", { text: pasted });
+    assert.ok(sent.some((s) => s.body.title === "2 transactions added" && /¥4,214 spent at Starbucks.* and Uniqlo/i.test(s.body.body)), "pasted messages are announced as one summary");
     const u = await get<any>("SELECT * FROM users WHERE email = 'same-day@example.com'");
     await budgetCheck(u); await budgetCheck(u);
     const over = sent.filter((s) => s.body.title === "You've gone over budget");
@@ -404,7 +409,7 @@ test("notification wording: spending, top-ups, money in, low balance, quiet hour
     ], true);
     assert.ok(sent.some((x) => x.title === "Spent ¥2,215 across 3 places" && x.body === "7-Eleven, McDonald's and Ito-Yokado"));
     assert.ok(sent.some((x) => x.title === "Topped up ¥2,000 on Mobile Suica" && x.body === "Not counted as spending"));
-    // Imports the person pasted themselves don't announce what they just did.
+    // Website imports are announced as "Added …" (for whoever else is on the account), never as automatic "Spent …".
     const before = sent.length;
     await afterTransactions(u, [{ merchant: "Lawson", amountMinor: 200, currency: "JPY", type: "expense" }], false);
     assert.ok(!sent.slice(before).some((x) => /^Spent /.test(x.title)));
@@ -416,6 +421,8 @@ test("notification wording: spending, top-ups, money in, low balance, quiet hour
     // Forex card low: ¥1,000 left, spending about ¥1,000 a day on it.
     const forex = (await D("POST", "/accounts", { kind: "card", bank: "ICICI Bank", cardType: "Forex Prepaid Card", name: "ICICI forex", last4: "9999", currency: "JPY", balance: "1000" })).body.account;
     for (let i = 1; i <= 21; i++) await D("POST", "/transactions", { type: "expense", amount: "1000", currency: "JPY", date: new Date(Date.now() - i * 864e5).toISOString().slice(0, 10), merchant: `Shop ${i}`, accountId: forex.id, force: true });
+    // Adding those also ran the check as they arrived; clear that so the wording is checked on the full history.
+    await run("DELETE FROM notify_log WHERE key LIKE 'low:%'");
     await lowBalanceCheck(await get<any>("SELECT * FROM users WHERE email = 'same-day@example.com'"));
     assert.ok(sent.some((x) => x.title === "Your forex card is getting low" && /^¥1,000 left on ICICI\. That's about 1 day at your usual pace\.$/.test(x.body)));
     // Quiet hours: 2 am in Tokyo → held; sent once it's morning.
