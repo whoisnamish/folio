@@ -27,8 +27,9 @@ const darkQuery = () => window.matchMedia?.("(prefers-color-scheme: dark)");
 /** Puts the chosen theme on <html> (index.html does the same before first paint). */
 export function applyTheme(pref: ThemePref) {
   const root = document.documentElement;
-  if (pref === "system") delete root.dataset.theme; else root.dataset.theme = pref;
   const dark = pref === "dark" || (pref === "system" && !!darkQuery()?.matches);
+  // Always the resolved theme (System included), so components keyed on data-theme follow it too.
+  root.dataset.theme = dark ? "dark" : "light";
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", dark ? "#03070f" : "#3b72a6"));
 }
 /** The theme choice (System, Light, Dark) and what it resolves to right now. */
