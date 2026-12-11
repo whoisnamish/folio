@@ -3,7 +3,9 @@ import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { fmtDate, fmtMonth, formatMoney } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "@/components/liquid-glass/glass-button-group";
+import { lazy, Suspense } from "react";
+/* The glass engine is large: it loads after the first paint (plain buttons stand in for that moment). */
+const AddActions = lazy(() => import("./AddActions.tsx"));
 import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";
 import { Folder } from "../ui/Folder.tsx";
@@ -78,10 +80,12 @@ function OverviewScreen() {
           <select value={d.display} onChange={(e) => d.setShown(e.target.value)} aria-label="Show amounts in">{d.ccys.map((c) => <option key={c} value={c} disabled={c !== user.baseCurrency && !d.rates?.rates[c]}>{c} · {currencyName(c)}</option>)}</select>
         </label>
         {/* Two related actions as liquid glass: white for spending, the green body for money in. */}
-        <GlassButtonGroup size="lg" aria-label="Add a transaction">
-          <GlassButtonGroup><GlassButtonGroupItem onClick={() => openTxn("new")}><Icon name="arrowUR" />Add Expense</GlassButtonGroupItem></GlassButtonGroup>
-          <GlassButtonGroup className="bg-[var(--green-900)] text-white"><GlassButtonGroupItem onClick={() => openTxn("new-income")}><Icon name="plus" />Add Income</GlassButtonGroupItem></GlassButtonGroup>
-        </GlassButtonGroup>
+        <Suspense fallback={<>
+          <button className="btn gray" onClick={() => openTxn("new")}><Icon name="arrowUR" />Add Expense</button>
+          <button className="btn primary" onClick={() => openTxn("new-income")}><Icon name="plus" />Add Income</button>
+        </>}>
+          <AddActions onExpense={() => openTxn("new")} onIncome={() => openTxn("new-income")} />
+        </Suspense>
       </div>
     </div>
   );

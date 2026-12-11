@@ -117,6 +117,12 @@ test("message without a date uses the received date and is flagged", () => {
 test("splitting pasted text", () => {
   assert.equal(splitMessages(SAMPLE_MESSAGES.join("\n")).length, 4);
   assert.equal(splitMessages("line one\nline two\n\nsecond message").length, 2);
+  // One multi-line SMS whose later lines carry their own amounts stays one message.
+  const axis = "Spent\nCard no. XX3390\nJPY 680\n25-11-26 08:41:10 IST\nSTARBUCKS COFFEE\nAvl Limit: INR 1,52,345.67\nNot you? Call 18001035577";
+  assert.equal(splitMessages(axis).length, 1);
+  assert.equal(splitMessages("JPY 680 using Axis Bank Credit Card no. XX3390 on 25-11-26 08:41:10 IST at\nSTARBUCKS COFFEE.\nAvl Limit: INR 1,52,345.67").length, 1);
+  // Two of them pasted back to back (no blank line) are two messages.
+  assert.equal(splitMessages(axis + "\n" + axis.replace("680", "1,240").replace("STARBUCKS COFFEE", "SUSHIRO")).length, 2);
 });
 
 test("money maths", () => {

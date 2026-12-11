@@ -49,5 +49,6 @@
       "path": "/api/cron/notify?kind=weekly",
       "schedule": "20 11 * * 0"
     }
-  ]
+  ],
+  "fluid": true
 }
