@@ -1,29 +1,36 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type Account, type Category, type Txn, type User } from "./api.ts";
 import { Ctx, type Tab } from "./ctx.ts";
 import { Icon } from "./ui/Icon.tsx";
 import { LogoMark } from "./ui/Logo.tsx";
 import { BootSplash } from "./ui/Boot.tsx";
 import { reducedMotion } from "./ui/spring.ts";
-import { Tour } from "./screens/Tour.tsx";
-import { Setup } from "./screens/Setup.tsx";
 import { ConfirmHost, setCacheOwner, Sheet, ToastHost, useSheetClose } from "./ui/kit.tsx";
 import { Sky } from "./ui/Sky.tsx";
 import { Flag, currencyName } from "./ui/parts.tsx";
 import { handOff, usePref } from "./ui/prefs.ts";
 import { Auth } from "./screens/Auth.tsx";
 import { Home } from "./screens/Home.tsx";
-import { Activity } from "./screens/Activity.tsx";
-import { Plan } from "./screens/Plan.tsx";
-import { Invest } from "./screens/Invest.tsx";
-import { Statements } from "./screens/Statements.tsx";
 import { LiquidPill, useLiquidGlass } from "./ui/Liquid.tsx";
 import { FlingBlur } from "./ui/Fling.tsx";
-import { Settings } from "./screens/Settings.tsx";
-import { Cards } from "./screens/Cards.tsx";
-import { AccountSheet, ImportSheet, TxnSheet } from "./screens/sheets.tsx";
-import { CardSheet } from "./screens/CardSheet.tsx";
 import { MotionConfig } from "motion/react";
+
+/* Screens and sheets other than Home load on demand (and are fetched in the background after launch).
+ * Home stays in the first download, so the app appears as fast as possible. */
+const Tour = lazy(() => import("./screens/Tour.tsx").then((m) => ({ default: m.Tour })));
+const Setup = lazy(() => import("./screens/Setup.tsx").then((m) => ({ default: m.Setup })));
+const Activity = lazy(() => import("./screens/Activity.tsx").then((m) => ({ default: m.Activity })));
+const Plan = lazy(() => import("./screens/Plan.tsx").then((m) => ({ default: m.Plan })));
+const Invest = lazy(() => import("./screens/Invest.tsx").then((m) => ({ default: m.Invest })));
+const Statements = lazy(() => import("./screens/Statements.tsx").then((m) => ({ default: m.Statements })));
+const Settings = lazy(() => import("./screens/Settings.tsx").then((m) => ({ default: m.Settings })));
+const Cards = lazy(() => import("./screens/Cards.tsx").then((m) => ({ default: m.Cards })));
+const AccountSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.AccountSheet })));
+const ImportSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.ImportSheet })));
+const TxnSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.TxnSheet })));
+const CardSheet = lazy(() => import("./screens/CardSheet.tsx").then((m) => ({ default: m.CardSheet })));
+/** Fetches the other screens' code once the app is idle, so moving between them never waits. */
+const preloadScreens = () => { for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx")]) f().catch(() => {}); };
 
 const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings"];
 const tabFromHash = (): Tab => (ORDER.includes(location.hash.slice(1) as Tab) ? (location.hash.slice(1) as Tab) : "home");
@@ -64,6 +71,15 @@ export function App() {
   const [collapsed, setCollapsed] = usePref<"0" | "1">("folio-side", "0");
   const [acctOpen, setAcctOpen] = usePref<"0" | "1">("folio-side-accts", "1");
   useLiquidGlass();
+  // Remember (on this device) whether someone is signed in, so the next launch can fetch their data early.
+  useEffect(() => { if (user === undefined) return; try { if (user) localStorage.setItem("folio-signed-in", "1"); else localStorage.removeItem("folio-signed-in"); } catch { /* storage off */ } }, [user?.id, user === null]);
+  // After launch settles, quietly fetch the other screens' code so switching to them is instant.
+  useEffect(() => {
+    if (!user) return;
+    const idle = (window as any).requestIdleCallback as ((f: () => void, o?: object) => number) | undefined;
+    const t = idle ? idle(preloadScreens, { timeout: 4000 }) : window.setTimeout(preloadScreens, 2500);
+    return () => { ((window as any).cancelIdleCallback ?? clearTimeout)(t); };
+  }, [user?.id]);
   // Keyboard mode: things the arrow keys move change instantly (no animation) until the next pointer input.
   useEffect(() => {
     const root = document.documentElement;
@@ -201,7 +217,7 @@ export function App() {
               <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{first[0]?.toUpperCase()}</button>
             </div>
           </header>
-          <Screen key={tab} />
+          <Suspense fallback={<div className="screen"><div className="skeleton" style={{ height: 320 }} /></div>}><Screen key={tab} /></Suspense>
         </main>
 
         <nav className="tabbar" aria-label="Main">
@@ -217,12 +233,14 @@ export function App() {
         </nav>
       </div>
       {more && <MoreSheet onClose={() => setMore(false)} onGo={(t, type) => { setMore(false); if (type !== undefined) handOff("type", type); go(t); }} onAdd={() => { setMore(false); setTxn("new"); }} onImport={() => { setMore(false); setImporting({}); }} />}
+      <Suspense fallback={null}>
       {card && <CardSheet account={accounts.find((a) => a.id === card.id) ?? card} onClose={() => setCard(null)} />}
       {txn && <TxnSheet txn={txn} onClose={() => setTxn(null)} />}
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
       {tour && <Tour mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}
       {setup && <Setup mode={setup} onFinish={finishSetup} />}
+      </Suspense>
       <ConfirmHost />
       <ToastHost />
       </MotionConfig>

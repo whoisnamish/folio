@@ -246,15 +246,25 @@ export function parseSms(input: string, fallbackDate?: string): ParsedSms {
  * amount starts a new message and lines without one continue the message above. Axis puts the merchant on
  * its own line ("… 21:02:52 IST at" / "SEVEN-ELEVE."), which must stay with its message.
  */
+/** Lines that carry on the message above them (balances, limits, "not you?" footers), never start one. */
+const CONTINUATION = /^(avl|avail|available|bal(ance)?\b|limit\b|credit limit|current (bal|avail|outstanding)|total (due|outstanding)|outstanding|min(imum)? (amt|amount) due|not you|if not (you|done)|call\b|sms\b|to (report|block|dispute)|dial\b|reply\b|block\b|t&c|[-\u2013(.,:;*])/i;
+/** How bank alerts begin, so a new one is spotted even on a line without an amount ("Spent", "Dear Customer"). */
+const OPENER = /^(spent|txn|transaction|dear|your (a\/c|account|card)|alert|debited|credited|payment of|withdrawn)\b/i;
 export function splitMessages(text: string): string[] {
   const t = text.replace(/\r\n?/g, "\n").trim();
   if (!t) return [];
   if (/\n\s*\n/.test(t)) return t.split(/\n\s*\n+/).map(normaliseSms).filter(Boolean);
+  // No blank lines: one message may still span several lines (banks send multi-line SMS, and a later
+  // line can carry its own amount, e.g. "Avl Limit: INR 1,52,345.67"). A line starts a new message only
+  // when the current one already has its amount and the line opens a message: it has an amount of its
+  // own, or starts like a bank alert ("Spent", "Dear…"), and doesn't read as a continuation.
   const out: string[] = [];
-  for (const line of t.split("\n")) {
-    if (!line.trim()) continue;
-    if (out.length && findAmounts(line).length === 0) out[out.length - 1] += " " + line;
-    else out.push(line);
+  for (const raw of t.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const cur = out[out.length - 1];
+    const starts = cur !== undefined && findAmounts(cur).length > 0 && !CONTINUATION.test(line) && (findAmounts(line).length > 0 || OPENER.test(line));
+    if (cur === undefined || starts) out.push(line); else out[out.length - 1] += " " + line;
   }
   return out.map(normaliseSms).filter(Boolean);
 }

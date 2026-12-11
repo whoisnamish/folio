@@ -3,8 +3,8 @@ import { Glyph } from "./Logo.tsx";
 import { reducedMotion } from "./spring.ts";
 
 const EASE_IN_OUT = "cubic-bezier(0.645, 0.045, 0.355, 1)";
-const MIN_SPIN = 900; // ms: long enough to read as a spin even when the app is already cached
-const ZOOM = 1000; // ms
+const MIN_SPIN = 350; // ms: a brief spin even when the app is cached, without holding up a fast launch
+const ZOOM = 750; // ms
 /** Motion blur, faked cheaply: ghost copies trailing the real one in both the spin and the zoom. */
 const TRAILS = [0, 1, 2, 3, 4];
 

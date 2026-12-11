@@ -1,19 +1,46 @@
 /** Thin fetch wrapper. All state-changing requests carry the X-Folio header the server requires. */
 export class ApiError extends Error { constructor(message: string, public status: number, public data: any) { super(message); } }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method: opts.method ?? (opts.body ? "POST" : "GET"),
+type Raw = { ok: boolean; status: number; data: any };
+const send = (path: string, method: string, body?: unknown): Promise<Raw> =>
+  fetch(`/api${path}`, {
+    method,
     headers: { "Content-Type": "application/json", "X-Folio": "1" },
     credentials: "same-origin",
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (res.status === 401 && !path.startsWith("/auth")) window.dispatchEvent(new Event("folio:signed-out"));
-    throw new ApiError(data.error ?? "Something went wrong.", res.status, data);
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  }).then(async (res) => ({ ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) }));
+
+/** GETs started before the app rendered (see prefetch), each handed out once. */
+const early = new Map<string, Promise<Raw>>();
+/** Identical GETs in flight at the same moment share one request. */
+const inflight = new Map<string, Promise<Raw>>();
+
+/**
+ * Starts the first screen's GETs immediately, in parallel with the session check, instead of after
+ * it: saves a full round trip to the server on every launch. Unused ones are dropped after 10 s.
+ */
+export function prefetch(paths: string[]) {
+  for (const p of paths) if (!early.has(p)) early.set(p, send(p, "GET").catch(() => ({ ok: false, status: 0, data: {} })));
+  setTimeout(() => early.clear(), 10_000);
+}
+
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  const method = opts.method ?? (opts.body ? "POST" : "GET");
+  let r: Raw;
+  if (method === "GET") {
+    const pre = early.get(path);
+    if (pre) { early.delete(path); r = await pre; }
+    if (!pre || r!.status === 0) {
+      let f = inflight.get(path);
+      if (!f) { f = send(path, "GET"); inflight.set(path, f); f.finally(() => inflight.delete(path)); }
+      r = await f;
+    }
+  } else r = await send(path, method, opts.body);
+  if (!r!.ok) {
+    if (r!.status === 401 && !path.startsWith("/auth")) window.dispatchEvent(new Event("folio:signed-out"));
+    throw new ApiError(r!.data.error ?? "Something went wrong.", r!.status, r!.data);
   }
-  return data as T;
+  return r!.data as T;
 }
 
 export interface User { id: number; email: string; name: string; baseCurrency: string; monthlyBudgetMinor: number | null; alertThreshold: number; lastReviewedAt: string; hasMarketKey: boolean; marketSource?: "owner" | "user" | null; hasAssistantKey: boolean; hasIngestToken: boolean; onboarded: boolean; tourStep: number;
