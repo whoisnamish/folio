@@ -336,8 +336,10 @@ test("notifications: subscribe, preferences, alerts sent once, dead devices forg
     const me = (await D("GET", "/me")).body.user;
     assert.deepEqual(me.notify, { budget: true, scholarship: true, card: true, transactions: true, daily: false, weekly: true, investing: true, quiet: true });
     // Test notification reaches the device.
-    assert.equal((await D("POST", "/push/test", {})).status, 200);
-    assert.equal(sent.at(-1)!.body.title, "Notifications are on");
+    const test = await D("POST", "/push/test", { endpoint: sub.endpoint });
+    assert.equal(test.status, 200);
+    assert.deepEqual(test.body.devices.map((d: any) => [d.ok, d.thisDevice, d.service]), [[true, true, "push service"]]);
+    assert.equal(sent.at(-1)!.body.title, "Test from Folio 🔔");
     // Budget: set a tiny budget so this month's spending is over it → one alert, never repeated.
     await D("PATCH", "/me", { monthlyBudget: "1" });
     await D("POST", "/transactions", { type: "expense", amount: "500", currency: "JPY", date: new Date().toISOString().slice(0, 10), merchant: "Lawson" });

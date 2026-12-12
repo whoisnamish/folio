@@ -5,7 +5,9 @@ import { Icon } from "./ui/Icon.tsx";
 import { LogoMark } from "./ui/Logo.tsx";
 import { BootSplash } from "./ui/Boot.tsx";
 import { reducedMotion } from "./ui/spring.ts";
-import { ConfirmHost, setCacheOwner, Sheet, ToastHost, useSheetClose } from "./ui/kit.tsx";
+import { ConfirmHost, setCacheOwner, Sheet, toast, ToastHost, useSheetClose } from "./ui/kit.tsx";
+import { syncPush } from "./ui/push.ts";
+import { haptic } from "./ui/haptics.ts";
 import { Sky } from "./ui/Sky.tsx";
 import { Flag, currencyName } from "./ui/parts.tsx";
 import { handOff, usePref } from "./ui/prefs.ts";
@@ -62,7 +64,7 @@ export function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [txn, setTxn] = useState<Txn | "new" | "new-income" | "new-transfer" | null>(null);
   const [card, setCard] = useState<Account | null>(null);
-  const [importing, setImporting] = useState<{ text?: string } | null>(null);
+  const [importing, setImporting] = useState<{ text?: string; manual?: boolean } | null>(null);
   const [account, setAccount] = useState<Account | "new" | null>(null);
   const [tour, setTour] = useState<{ mode: "first" | "replay"; start: number } | null>(null);
   const [setup, setSetup] = useState<"first" | "replay" | null>(null);
@@ -72,6 +74,20 @@ export function App() {
   const [acctOpen, setAcctOpen] = usePref<"0" | "1">("folio-side-accts", "1");
   useLiquidGlass();
   // Remember (on this device) whether someone is signed in, so the next launch can fetch their data early.
+  // Notifications: re-register this device on each launch (so it can't silently drop off), and when a
+  // push arrives while Folio is open, show it in the app with a haptic and fresh numbers.
+  useEffect(() => { if (user) syncPush().catch(() => {}); }, [user?.id]);
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const f = (e: MessageEvent) => {
+      if (e.data?.type !== "folio-push") return;
+      haptic(e.data.kind === "transactions" ? "success" : "medium");
+      refresh();
+      if (document.visibilityState === "visible") toast(e.data.body ? `${e.data.title} · ${e.data.body}` : e.data.title, undefined, 4500);
+    };
+    navigator.serviceWorker.addEventListener("message", f);
+    return () => navigator.serviceWorker.removeEventListener("message", f);
+  }, []);
   useEffect(() => { if (user === undefined) return; try { if (user) localStorage.setItem("folio-signed-in", "1"); else localStorage.removeItem("folio-signed-in"); } catch { /* storage off */ } }, [user?.id, user === null]);
   // After launch settles, quietly fetch the other screens' code so switching to them is instant.
   useEffect(() => {
@@ -142,7 +158,7 @@ export function App() {
   const ctx = useMemo(() => ({
     user: user!, setUser, version, refresh, accounts, categories, go, tab,
     startTour: () => setSetup("replay"),
-    openTxn: setTxn, openImport: (text?: string) => setImporting({ text }), openAccount: setAccount, openCard: setCard,
+    openTxn: setTxn, openImport: (text?: string) => setImporting({ text }), addExpense: () => setImporting({ manual: true }), openAccount: setAccount, openCard: setCard,
   }), [user, version, refresh, accounts, categories, go, tab]);
 
   if (user === undefined) return <><Sky />{veil}</>;
@@ -232,11 +248,11 @@ export function App() {
           })}
         </nav>
       </div>
-      {more && <MoreSheet onClose={() => setMore(false)} onGo={(t, type) => { setMore(false); if (type !== undefined) handOff("type", type); go(t); }} onAdd={() => { setMore(false); setTxn("new"); }} onImport={() => { setMore(false); setImporting({}); }} />}
+      {more && <MoreSheet onClose={() => setMore(false)} onGo={(t, type) => { setMore(false); if (type !== undefined) handOff("type", type); go(t); }} onAdd={() => { setMore(false); setImporting({ manual: true }); }} onImport={() => { setMore(false); setImporting({}); }} />}
       <Suspense fallback={null}>
       {card && <CardSheet account={accounts.find((a) => a.id === card.id) ?? card} onClose={() => setCard(null)} />}
       {txn && <TxnSheet txn={txn} onClose={() => setTxn(null)} />}
-      {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
+      {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} onManual={importing.manual ? () => setTxn("new") : undefined} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
       {tour && <Tour mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}
       {setup && <Setup mode={setup} onFinish={finishSetup} />}

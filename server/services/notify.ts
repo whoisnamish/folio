@@ -64,14 +64,35 @@ export function isQuiet(tz: string | null | undefined, at = clock()): boolean {
   } catch { return false; }
 }
 
-async function deliver(subRow: { id: number; endpoint: string; p256dh: string; auth: string }, payload: string): Promise<boolean> {
+export interface Delivery { ok: boolean; status?: number; reason?: string; removed?: boolean }
+async function deliver(subRow: { id: number; endpoint: string; p256dh: string; auth: string }, payload: string): Promise<Delivery> {
   const send = sender ?? (await defaultSender());
-  try { await send({ endpoint: subRow.endpoint, keys: { p256dh: subRow.p256dh, auth: subRow.auth } }, payload); return true; }
+  try { await send({ endpoint: subRow.endpoint, keys: { p256dh: subRow.p256dh, auth: subRow.auth } }, payload); return { ok: true }; }
   catch (e: any) {
+    const status: number | undefined = e?.statusCode;
+    // Apple and Google explain a refusal in the body, e.g. {"reason":"BadJwtToken"}.
+    let reason = String(e?.body ?? e?.message ?? "unknown error").slice(0, 200);
+    try { const j = JSON.parse(e?.body ?? ""); reason = j.reason ?? j.message ?? reason; } catch { /* plain text */ }
+    console.error(`push: ${pushService(subRow.endpoint)} refused (${status ?? "no status"}): ${reason}`);
     // The device unsubscribed or the subscription expired: forget it.
-    if (e?.statusCode === 404 || e?.statusCode === 410) await run("DELETE FROM push_subs WHERE id = ?", subRow.id);
-    return false;
+    const removed = status === 404 || status === 410;
+    if (removed) await run("DELETE FROM push_subs WHERE id = ?", subRow.id);
+    return { ok: false, status, reason, removed };
   }
+}
+/** Which push service a device's address belongs to, for messages a person can act on. */
+export function pushService(endpoint: string) {
+  const h = (() => { try { return new URL(endpoint).hostname; } catch { return ""; } })();
+  return h.endsWith("push.apple.com") ? "Apple" : h.includes("googleapis.com") ? "Google" : h.includes("mozilla") ? "Mozilla" : h.includes("windows.com") ? "Microsoft" : "push service";
+}
+
+/** A test to every device on the account, reporting what each push service said. */
+export async function testPush(user: User) {
+  const subs = await all<{ id: number; endpoint: string; p256dh: string; auth: string; created_at: string }>("SELECT * FROM push_subs WHERE user_id = ? ORDER BY id", user.id);
+  const payload = JSON.stringify({ title: "Test from Folio 🔔", body: "If you can see this, notifications work on this device.", url: "/#settings", tag: `test:${Date.now()}`, accent: user.accent ?? "teal", kind: "test" });
+  const out: { endpoint: string; service: string; since: string; result: Delivery }[] = [];
+  for (const s of subs) out.push({ endpoint: s.endpoint, service: pushService(s.endpoint), since: s.created_at, result: await deliver(s, payload) });
+  return out;
 }
 
 /**
@@ -87,12 +108,12 @@ export async function notify(user: User, kind: Kind | "test", key: string, push:
     const claimed = await run("INSERT INTO notify_log(user_id, key, sent_at) VALUES (?,?,?) ON CONFLICT DO NOTHING", user.id, key, now());
     if (!claimed.changes) return 0;
   }
-  const payload = JSON.stringify({ title: push.title, body: push.body, url: push.url ?? "/", tag: push.tag ?? key, accent: user.accent ?? "teal" });
+  const payload = JSON.stringify({ title: push.title, body: push.body, url: push.url ?? "/", tag: push.tag ?? key, accent: user.accent ?? "teal", kind });
   const quietOk = kind !== "test" && notifyPrefs(user.notify).quiet;
   let reached = 0;
   for (const s of subs) {
     if (quietOk && isQuiet(s.tz)) { await run("INSERT INTO push_queue(sub_id, payload, created_at) VALUES (?,?,?)", s.id, payload, now()); reached++; continue; }
-    if (await deliver(s, payload)) reached++;
+    if ((await deliver(s, payload)).ok) reached++;
   }
   return reached;
 }

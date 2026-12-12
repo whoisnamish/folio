@@ -1,4 +1,5 @@
 import { takeHandoff } from "../ui/prefs.ts";
+import { haptic } from "../ui/haptics.ts";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Account, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -66,8 +67,10 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
       const r = await api(t ? `/transactions/${t.id}` : "/transactions", { method: t ? "PATCH" : "POST", body });
       toast(t ? (r.alsoUpdated ? `Saved. ${r.alsoUpdated} more from ${f.merchant} updated.` : "Saved")
         : r.transaction.categoryKey === "cash" ? "Cash withdrawal added · not counted as spending" : `Added to ${r.transaction.categoryName ?? "your activity"}`);
+      haptic("success");
       refresh(); sheet.dismiss();
     } catch (e: any) {
+      haptic(e instanceof ApiError && e.status === 409 ? "warning" : "error");
       if (e instanceof ApiError && e.status === 409) setDup(true);
       setError(e.message);
     } finally { setBusy(false); }
@@ -91,6 +94,7 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
     if (!t) return;
     const id = t.id;
     hideRow(id, true);
+    haptic("warning");
     sheet.dismiss();
     const timer = setTimeout(async () => {
       try { await api(`/transactions/${id}`, { method: "DELETE" }); refresh(); }
@@ -260,7 +264,8 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
 // ---------------------------------------------------------------- SMS import
 const STATUS: Record<string, [string, string]> = { new: ["verified", "New"], duplicate: ["", "Duplicate"], ignored: ["", "Ignored"], balance: ["estimate", "Balance only"] };
 
-export function ImportSheet({ initialText, onClose }: { initialText?: string; onClose: () => void }) {
+/** Bank messages in. Opened from "Add expense" it is the first step, with manual entry offered below. */
+export function ImportSheet({ initialText, onClose, onManual }: { initialText?: string; onClose: () => void; onManual?: () => void }) {
   const sheet = useSheetClose(onClose);
   const { refresh, user, setUser } = useApp();
   const [mode, setMode] = useState<"paste" | "file" | "auto">("paste");
@@ -288,20 +293,21 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
     setBusy(true);
     try {
       const r = await api("/sms/import", { body: payload });
+      haptic(r.imported ? "success" : "light");
       toast(`${r.imported} added${r.duplicates ? ` · ${r.duplicates} duplicate${r.duplicates > 1 ? "s" : ""} skipped` : ""}${r.ignored ? ` · ${r.ignored} ignored` : ""}${r.recategorised ? ` · ${r.recategorised} earlier recategorised` : ""}`);
       refresh(); sheet.dismiss();
-    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    } catch (e: any) { haptic("error"); setError(e.message); } finally { setBusy(false); }
   }
   async function makeToken() { const r = await api("/me/ingest-token", { method: "POST" }); setToken(r.token); setUser({ ...user, hasIngestToken: true }); }
   async function revoke() { await api("/me/ingest-token", { method: "DELETE" }); setToken(""); setUser({ ...user, hasIngestToken: false }); toast("Token revoked"); }
   const endpoint = `${location.origin}/api/ingest/sms`;
 
   return (
-    <Sheet closeRef={sheet.ref} title="Import bank messages" onClose={onClose}>
+    <Sheet closeRef={sheet.ref} title={onManual ? "Add expense" : "Import bank messages"} onClose={onClose}>
       <Segmented label="Import method" value={mode} onChange={setMode} options={[{ value: "paste", label: "Paste" }, { value: "file", label: "File" }, { value: "auto", label: "Automatic" }]} />
       {mode === "paste" && (
         <>
-          <textarea className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste one or more bank SMS messages, one per line." aria-label="Bank messages" autoFocus />
+          <textarea className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={onManual ? "Paste the bank SMS for this expense. Folio reads the amount, place and card." : "Paste one or more bank SMS messages, one per line."} aria-label="Bank messages" autoFocus />
           <div className="between">
             <span className="caption faint">Only what you paste is read.</span>
             <button className="btn plain small" onClick={() => setText(SAMPLE_MESSAGES.join("\n"))}>Use example messages</button>
@@ -368,6 +374,12 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
             {fresh ? `Import ${fresh} transaction${fresh === 1 ? "" : "s"}` : balances ? "Update balance" : "Nothing new to import"}
           </button>
         </>
+      )}
+      {onManual && (
+        <div className="import-manual">
+          <span className="caption faint">No message for this one?</span>
+          <button className="btn gray block" onClick={() => { sheet.dismiss(); onManual(); }}><Icon name="pencil" />Enter it manually</button>
+        </div>
       )}
     </Sheet>
   );

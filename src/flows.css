@@ -161,3 +161,7 @@
 @keyframes glow-breathe { to { opacity: 1; } }
 @keyframes overlay-out { to { opacity: 0; transform: scale(1.04); } }
 @keyframes overlay-fade { to { opacity: 0; } }.tour-fade { animation: tour-fade 300ms var(--ease-out) 220ms backwards; } @keyframes tour-fade { from { opacity: 0; } }
+
+/* "Add expense": the bank message comes first; manual entry sits quietly under a hairline. */
+.import-manual { display: grid; gap: 8px; justify-items: center; margin-top: 6px; padding-top: 14px; border-top: 0.5px solid var(--separator, rgba(127,127,127,.25)); }
+.import-manual .btn { width: 100%; }
