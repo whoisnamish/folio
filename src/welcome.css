@@ -1,0 +1,237 @@
+/* ============================================================================================
+ * Onboarding (before an account). Always dark, Apple-style: one idea per screen, the title low and
+ * left, one white button, real pieces of the app above. The night sky shows through on the last
+ * screen. Self-contained colours: it doesn't follow the light/dark theme.
+ * ========================================================================================== */
+.wl {
+  --w1: #fff; --w2: rgb(255 255 255 / 0.64); --w3: rgb(255 255 255 / 0.42);
+  --wfill: rgb(255 255 255 / 0.08); --wline: rgb(255 255 255 / 0.1);
+  --wglass: rgb(28 28 30 / 0.72);
+  position: fixed; inset: 0; z-index: 30; display: grid; grid-template-rows: auto 1fr auto;
+  color: var(--w1); font-family: var(--font-display); -webkit-font-smoothing: antialiased;
+  background: #000; transition: background-color 600ms var(--ease-out, ease);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  overflow: hidden;
+}
+.wl.on-sky { background: rgb(0 0 0 / 0.38); }
+/* A faint light from above, so black reads as depth rather than a void. */
+.wl::before { content: ""; position: absolute; inset: -20% -20% auto; height: 70%; pointer-events: none;
+  background: radial-gradient(60% 50% at 50% 30%, rgb(120 140 170 / 0.16), transparent 70%); transition: opacity 600ms; }
+.wl.on-sky::before { opacity: 0; }
+.wl > * { width: 100%; max-width: 440px; margin: 0 auto; position: relative; }
+
+.wl-top { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; height: 52px; padding: 0 16px; }
+.wl-back { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--wfill); color: var(--w1); }
+.wl-back svg { width: 18px; height: 18px; }
+.wl-count { justify-self: center; font-size: 13px; color: var(--w3); font-variant-numeric: tabular-nums; }
+.wl-skip { justify-self: end; grid-column: 3; font-size: 15px; font-weight: 500; color: var(--w2); padding: 8px 0; white-space: nowrap; }
+
+.wl-stage { position: relative; min-height: 0; }
+.wl-step { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 0 24px; }
+
+/* Hero: the real pieces, above the words. */
+.wl-hero { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+/* Pictures never push into the words: they fit or fade out at the top edge. */
+.wl-hero.chart, .wl-hero.stack { overflow: hidden; -webkit-mask-image: linear-gradient(#0000, #000 18px); mask-image: linear-gradient(#0000, #000 18px); padding-top: 18px; }
+.wl-copy { padding: 8px 0 4px; }
+.wl-copy.top { padding-top: 12px; }
+.wl-title { font: 600 32px/1.1 var(--font-display); letter-spacing: -0.028em; margin: 0; text-wrap: balance; }
+.wl-title.center { text-align: center; }
+.wl-sub { margin: 12px 0 0; font-size: 16px; line-height: 1.4; color: var(--w2); text-wrap: pretty; }
+.wl-figure { color: #4ade80; white-space: nowrap; }
+
+.wl-foot { display: grid; gap: 14px; justify-items: center; padding: 14px 24px 18px; }
+.wl-dots { display: flex; gap: 6px; height: 6px; }
+.wl-dots i { display: block; height: 6px; border-radius: 3px; background: var(--w1); }
+/* The one white control on each screen. */
+.wl-cta { width: 100%; height: 54px; border-radius: 27px; background: #fff; color: #000; font: 600 17px var(--font-display); letter-spacing: -0.01em;
+  transition: transform 160ms var(--ease-out, ease), opacity 200ms; }
+.wl-cta:active:not(:disabled) { transform: scale(0.97); }
+.wl-cta:disabled { opacity: 0.3; }
+.wl-link { font-size: 15px; color: var(--w2); min-height: 32px; }
+.wl-link b { color: var(--w1); font-weight: 600; }
+.wl-link-space { height: 32px; }
+
+/* ---- 2. What gets in the way: a grouped list, iOS Settings style ---- */
+.wl-list { margin-top: 22px; border-radius: 18px; background: var(--wfill); overflow: hidden; }
+.wl-opt { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; padding: 0 16px; text-align: left; color: var(--w1); position: relative; transition: background-color 160ms; }
+.wl-opt + .wl-opt::before { content: ""; position: absolute; top: 0; left: 62px; right: 0; height: 0.5px; background: var(--wline); }
+.wl-opt:active { background: rgb(255 255 255 / 0.05); }
+.wl-opt-ic { flex: none; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: rgb(255 255 255 / 0.1); }
+.wl-opt-ic svg { width: 17px; height: 17px; }
+.wl-opt-l { flex: 1; font-size: 16px; letter-spacing: -0.01em; }
+.wl-check { flex: none; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.28); display: grid; place-items: center; transition: background-color 160ms, box-shadow 160ms; }
+.wl-opt.on .wl-check { background: #fff; box-shadow: none; color: #000; }
+.wl-check svg { width: 14px; height: 14px; stroke-width: 2.6; }
+.wl-check > span { display: grid; place-items: center; }
+
+/* ---- 3. What it's costing ---- */
+.wl-hero.chart { place-items: end center; padding-bottom: 4px; }
+.wl-spend { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 0.5px solid rgb(255 255 255 / 0.08); font-size: 13.5px; color: var(--w2); }
+.wl-spend b { color: var(--w1); font-weight: 600; }
+.wl-spend select { background: var(--wfill); color: var(--w1); border: 0; border-radius: 8px; padding: 4px 6px; font: 500 13px var(--font-display); }
+.wl-spend input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: #fff; height: 26px; margin: 0; }
+.wl-note { margin: 10px 0 0; font-size: 14px; line-height: 1.4; color: var(--w3); }
+.wl-missing, .wl-fixes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 9px; }
+.wl-missing li, .wl-fixes li { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--w2); line-height: 1.3; }
+.wl-minus { flex: none; width: 18px; height: 18px; border-radius: 50%; background: rgb(255 99 99 / 0.16); position: relative; }
+.wl-minus::after { content: ""; position: absolute; left: 5px; right: 5px; top: 8.25px; height: 1.5px; border-radius: 1px; background: #ff8a8a; }
+.wl-tick { flex: none; width: 20px; height: 20px; border-radius: 50%; background: rgb(74 222 128 / 0.16); color: #4ade80; display: grid; place-items: center; }
+.wl-tick svg { width: 12px; height: 12px; stroke-width: 2.8; }
+.wl-fixes li { color: var(--w1); }
+
+/* ---- 4. Set up around you: the chosen pieces, layered ---- */
+.wl-hero.stack { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 8px; padding-bottom: 8px; }
+.wl-hero.stack .sc-card { padding: 10px 14px; }
+.wl-hero.stack .sc-big { font-size: 22px; }
+.wl-hero.stack .sc-tx { padding: 5px 0; }
+.wl-hero.stack .sc-notice { padding: 10px 12px; }
+.wl-layer { position: relative; }
+
+/* ---- 5. Account ---- */
+.wl-step.account { justify-content: flex-start; padding-bottom: 12px; overflow-y: auto; scrollbar-width: none; }
+.wl-step.account::-webkit-scrollbar { display: none; }
+/* Centred when it fits; when the email form makes it taller, it scrolls from the top instead of clipping. */
+.wl-account { display: grid; gap: 16px; justify-items: center; margin-block: auto; padding-top: 4px; }
+.wl:has(.wl-done) .wl-back { visibility: hidden; }
+.wl-brand { text-align: center; display: grid; justify-items: center; gap: 8px; }
+.wl-appicon { display: block; border-radius: 18px; box-shadow: 0 14px 40px -10px rgb(0 0 0 / 0.7), 0 0 0 0.5px rgb(255 255 255 / 0.2); line-height: 0; }
+.wl-brand h1 { font: 600 28px/1.15 var(--font-display); letter-spacing: -0.026em; margin: 8px 0 0; }
+.wl-brand p { margin: 0; font-size: 15px; color: var(--w2); max-width: 300px; }
+.wl-panel { width: 100%; display: grid; gap: 10px; padding: 18px; border-radius: 26px; background: var(--wglass);
+  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 30px 60px -30px rgb(0 0 0 / 0.8); }
+.wl-google, .wl-ghost { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 52px; border-radius: 26px; font: 600 16px var(--font-display); letter-spacing: -0.01em; transition: transform 160ms var(--ease-out, ease); }
+.wl-google { background: #fff; color: #1f1f1f; }
+.wl-ghost { background: var(--wfill); color: var(--w1); box-shadow: inset 0 0 0 0.5px var(--wline); }
+.wl-ghost svg { width: 18px; height: 18px; }
+.wl-google:active, .wl-ghost:active { transform: scale(0.97); }
+.wl-form { display: grid; gap: 10px; overflow: hidden; }
+.wl-or { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--w3); margin: 4px 0 2px; }
+.wl-or::before, .wl-or::after { content: ""; flex: 1; height: 0.5px; background: var(--wline); }
+.wl-input { width: 100%; height: 50px; padding: 0 16px; border-radius: 14px; border: 0; background: var(--wfill); color: var(--w1); font: 400 16px var(--font-display);
+  box-shadow: inset 0 0 0 0.5px var(--wline); outline: none; transition: box-shadow 160ms; }
+.wl-input::placeholder { color: var(--w3); }
+.wl-input:focus { box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.55); }
+.wl-ccy { display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 0 6px 0 16px; border-radius: 14px; background: var(--wfill); font-size: 15px; color: var(--w2); }
+.wl-ccy select { background: transparent; color: var(--w1); border: 0; font: 600 15px var(--font-display); padding: 8px; }
+.wl-form .wl-cta { margin-top: 4px; }
+/* When the email form is the main path (no Google), its button is the white one; with Google above,
+   Google stays the only white control and the email button turns to glass. */
+.wl-google ~ .wl-form .wl-cta { background: rgb(255 255 255 / 0.16); color: #fff; }
+.wl-error { margin: 2px 0 0; font-size: 14px; color: #ff8a8a; text-align: center; }
+.wl-fine { margin: 0; max-width: 320px; text-align: center; font-size: 12px; line-height: 1.45; color: var(--w3); }
+.wl-done { display: grid; justify-items: center; gap: 18px; margin: auto; }
+
+/* ---------------- Showcase pieces (shared with setup) ---------------- */
+.sc-fan { position: relative; width: 260px; height: 180px; }
+.sc-fan img { position: absolute; left: 50%; top: 50%; width: 236px; height: auto; margin: -75px 0 0 -118px; border-radius: 13px;
+  box-shadow: 0 24px 50px -18px rgb(0 0 0 / 0.85), 0 0 0 0.5px rgb(255 255 255 / 0.18); }
+.sc-fan.compact { width: 220px; height: 150px; }
+.sc-fan.compact img { width: 200px; margin: -63px 0 0 -100px; border-radius: 11px; }
+.wl-step.welcome .wl-hero { padding-top: 64px; }
+.wl-step.welcome .sc-notice { position: absolute; top: 8px; left: 0; right: 0; }
+.wl-step.welcome .sc-pill { position: absolute; bottom: 14px; left: 50%; translate: -50% 0; }
+
+.sc-notice { display: flex; gap: 11px; align-items: center; padding: 12px 14px; border-radius: 22px; text-align: left; color: #fff;
+  background: rgb(58 58 60 / 0.72); -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 18px 40px -18px rgb(0 0 0 / 0.8); }
+.sc-notice-ic { flex: none; line-height: 0; border-radius: 9px; overflow: hidden; }
+.sc-notice-t { display: grid; min-width: 0; gap: 1px; font-size: 14px; line-height: 1.25; }
+.sc-notice-t .sc-row { display: flex; justify-content: space-between; gap: 8px; }
+.sc-notice-t .sc-row b { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; color: rgb(255 255 255 / 0.6); }
+.sc-notice-t .sc-row small { font-size: 12px; color: rgb(255 255 255 / 0.5); }
+.sc-notice-t strong { font-weight: 600; }
+.sc-notice-t > span:last-child { color: rgb(255 255 255 / 0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.sc-pill { display: grid; justify-items: center; gap: 2px; padding: 10px 20px; border-radius: 20px; white-space: nowrap;
+  background: rgb(28 28 30 / 0.75); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.14); }
+.sc-pill small { font-size: 12px; color: rgb(255 255 255 / 0.55); }
+.sc-pill b { font: 600 22px var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+.sc-card { width: 100%; padding: 14px 16px; border-radius: 22px; color: #fff; text-align: left;
+  background: rgb(28 28 30 / 0.92); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 20px 44px -22px rgb(0 0 0 / 0.9); }
+.sc-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.sc-head span { font-size: 13px; font-weight: 600; color: rgb(255 255 255 / 0.62); letter-spacing: -0.005em; }
+.sc-head small { font-size: 12px; color: rgb(255 255 255 / 0.42); }
+.sc-tx { display: flex; align-items: center; gap: 11px; padding: 7px 0; }
+.sc-tx + .sc-tx { border-top: 0.5px solid rgb(255 255 255 / 0.08); }
+.sc-ic { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / 0.1); }
+.sc-ic svg { width: 16px; height: 16px; }
+.sc-grow { flex: 1; min-width: 0; display: grid; }
+.sc-grow b { font-size: 15px; font-weight: 500; }
+.sc-grow small { font-size: 12.5px; color: rgb(255 255 255 / 0.5); }
+.sc-num { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.sc-big { font: 600 26px var(--font-display); letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+.sc-big span { font: 500 15px var(--font-display); color: rgb(255 255 255 / 0.55); letter-spacing: 0; }
+.sc-bar { position: relative; height: 6px; margin: 10px 0 8px; border-radius: 3px; background: rgb(255 255 255 / 0.1); }
+.sc-bar i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: #fff; }
+.sc-bar s { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: rgb(255 255 255 / 0.5); }
+.sc-foot { font-size: 12.5px; color: rgb(255 255 255 / 0.5); }
+.sc-cards { display: flex; align-items: center; gap: 14px; }
+.sc-cards img { width: 74px; height: auto; border-radius: 6px; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.2); }
+.sc-cards .sc-grow b { font: 600 22px var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+.sc-chart { position: relative; padding-bottom: 10px; }
+.sc-chart svg { display: block; width: 100%; height: 112px; overflow: visible; }
+.sc-chart .grid { stroke: rgb(255 255 255 / 0.07); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sc-chart .ln { fill: none; stroke: #4ade80; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.sc-chart .dot { fill: #4ade80; stroke: #000; stroke-width: 3; transform-box: fill-box; transform-origin: center; }
+.sc-months { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: rgb(255 255 255 / 0.4); }
+.sc-tag { position: absolute; left: 16px; top: 38px; display: grid; gap: 1px; padding: 8px 12px; border-radius: 14px;
+  background: rgb(44 44 46 / 0.9); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.12); }
+.sc-tag small { font-size: 11.5px; color: rgb(255 255 255 / 0.55); }
+.sc-tag b { font: 600 18px var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+/* Shorter phones: tighten the hero, never the words. */
+@media (max-height: 720px) {
+  .wl-title { font-size: 28px; }
+  .sc-fan { transform: scale(0.86); }
+  .sc-chart svg { height: 84px; }
+  .wl-step.fix .sc-card:nth-child(n) { padding: 11px 14px; }
+}
+/* The app's own sky (always night here) sits under onboarding; nothing else of the app shows. */
+html[data-onboarding] body { background: #000; }
+
+/* ---------------- Setup (after sign-up), same language ---------------- */
+.wl.setup-wl { z-index: 90; }
+.wl.setup-wl.leaving { animation: wl-leave 300ms cubic-bezier(0.32, 0.72, 0, 1) both; pointer-events: none; }
+@keyframes wl-leave { to { opacity: 0; transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .wl.setup-wl.leaving { animation: wl-fade 250ms ease-out both; } @keyframes wl-fade { to { opacity: 0; } } }
+.setup-step { overflow-y: auto; scrollbar-width: none; padding-bottom: 8px; }
+.setup-step::-webkit-scrollbar { display: none; }
+.setup-step .wl-list { flex: none; }
+/* Zeigarnik: a thin bar that fills as the steps are done. */
+.wl-progress { width: 100%; height: 3px; border-radius: 2px; background: rgb(255 255 255 / 0.12); overflow: hidden; }
+.wl-progress i { display: block; height: 100%; border-radius: inherit; background: #fff; }
+
+.wl-opt-l small { display: block; font-size: 13px; color: var(--w3); margin-top: 1px; }
+.wl-opt-ic b { font: 600 15px var(--font-display); }
+.wl-opt.radio .wl-check .dot { display: block; width: 10px; height: 10px; border-radius: 50%; background: #000; }
+.wl-opt.static { cursor: default; }
+.wl-other select, .wl-inline { background: rgb(255 255 255 / 0.1); color: var(--w1); border: 0; border-radius: 9px; padding: 7px 10px; font: 500 15px var(--font-display); outline: none; }
+.wl-inline { width: 110px; text-align: right; }
+.wl-inline::placeholder { color: var(--w3); }
+.wl-val { font-size: 15px; color: var(--w2); text-align: right; max-width: 55%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.wl-cards { display: grid; gap: 12px; margin-top: 20px; }
+.wl-cards .wl-list { margin-top: 0; }
+.wl-mini { flex: none; width: 44px !important; height: 28px !important; aspect-ratio: auto !important; border-radius: 6px !important; padding: 0 !important; }
+.wl-x { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / 0.08); color: var(--w2); }
+.wl-x svg { width: 14px; height: 14px; }
+.wl-form-card { display: grid; gap: 10px; padding: 14px; border-radius: 18px; background: var(--wfill); }
+.wl-form-card .wl-input { background: rgb(255 255 255 / 0.07); }
+.wl-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 2px; border-radius: 11px; background: rgb(255 255 255 / 0.07); }
+.wl-seg button { height: 32px; border-radius: 9px; font: 500 13px var(--font-display); color: var(--w2); transition: background-color 160ms, color 160ms; }
+.wl-seg button[aria-pressed="true"] { background: rgb(255 255 255 / 0.9); color: #000; }
+.wl-pair { display: grid; grid-template-columns: 1fr 104px; gap: 10px; }
+select.wl-input { appearance: auto; padding: 0 10px; }
+.wl-ghost:disabled { opacity: 0.4; }
+
+.wl-hero.import { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; }
+.wl-arrow { align-self: center; color: var(--w3); line-height: 0; }
+.wl-arrow svg { width: 18px; height: 18px; }
+
+.wl-finish { display: grid; justify-items: center; gap: 16px; margin: auto 0; width: 100%; }
+.wl-finish .wl-list { width: 100%; margin-top: 8px; }
+.sc-msg { display: grid; place-items: center; width: 38px; height: 38px; background: linear-gradient(180deg, #67e46b, #2fbf46); color: #fff; }
+.sc-msg svg { width: 22px; height: 22px; }

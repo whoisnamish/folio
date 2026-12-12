@@ -1,45 +1,43 @@
 /**
- * First-run setup, one question at a time (after Duolingo's onboarding): a progress bar with Back, the
- * Folio mark as a guide whose speech bubble asks the question and reacts to the answer, big tappable
- * tiles, and one Continue button. Every answer is saved as it's given, so a reload resumes the step.
+ * First-run setup, after the account exists: one question per screen, in the same quiet dark style as
+ * the onboarding before it (title, a grouped list of answers, one white button). Every answer is saved
+ * as it's given, so a reload resumes the step; questions answered before sign-up are skipped.
  *
- *   hello → goals → currency → money in → budget → colour → cards → bank messages → done
+ *   hello → goals → currency → money in → budget → cards → bank messages → done
  *
- * The answers personalise Folio: base currency, monthly budget, accent colour (app and home-screen
- * icon), the person's own cards (nobody else's), which parts the tour covers and what Ask suggests.
+ * The answers personalise Folio: base currency, monthly budget (suggested from the spending they gave
+ * before sign-up), their own cards, and which parts the tour covers.
  */
-import { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { accentOf } from "../../shared/accents.ts";
 import { CURRENCIES, toMinor } from "../../shared/money.ts";
 import { formatMoney } from "../format.ts";
+import { Icon } from "../ui/Icon.tsx";
+import { toast, useLeave } from "../ui/kit.tsx";
+import { haptic } from "../ui/haptics.ts";
+import { CardFan, Notice } from "../ui/Showcase.tsx";
 
 /** Round amounts without decimals: ₹25,000, ¥50,000. */
 const whole = (minor: number, currency: string) => formatMoney(minor, currency).replace(/\.00(?!\d)/, "");
-import { Icon } from "../ui/Icon.tsx";
-import { Dots, Scene } from "../ui/Onboard.tsx";
-import { Typed } from "../ui/Typed.tsx";
-import { LogoMark } from "../ui/Logo.tsx";
-import { toast, useLeave } from "../ui/kit.tsx";
 
 const STEPS = ["hello", "goals", "currency", "income", "budget", "cards", "import", "done"] as const;
 type Step = (typeof STEPS)[number];
 
 const GOALS = [
-  { id: "spending", icon: "pie", label: "See where my money goes", reply: "I'll sort every purchase into a category for you." },
-  { id: "budget", icon: "percent", label: "Stick to a monthly budget", reply: "I'll show what's left and warn you before you go over." },
-  { id: "scholarship", icon: "cap", label: "Track a scholarship or allowance", reply: "Expected and received kept apart, so you always know what's really arrived." },
-  { id: "investing", icon: "trend", label: "Follow my investments", reply: "Your holdings, valued with real market prices." },
-  { id: "saving", icon: "wallet", label: "Save up for something", reply: "Let's find room for it every month." },
+  { id: "spending", icon: "pie", label: "See where my money goes" },
+  { id: "budget", icon: "percent", label: "Stick to a monthly budget" },
+  { id: "scholarship", icon: "cap", label: "Track a scholarship or allowance" },
+  { id: "investing", icon: "trend", label: "Follow my investments" },
+  { id: "saving", icon: "wallet", label: "Save up for something" },
 ];
 const MONEY_IN = [
-  { id: "scholarship", icon: "cap", label: "Scholarship", reply: "Scholarships stay separate from everything else. Only what's arrived counts." },
-  { id: "allowance", icon: "heart", label: "Allowance from family", reply: "Family transfers get their own place too." },
-  { id: "part-time", icon: "cup", label: "Part-time job", reply: "Nice. Your pay will show up as money in." },
-  { id: "salary", icon: "card", label: "Salary", reply: "Got it. Payday will be easy to spot." },
-  { id: "none", icon: "dots", label: "Nothing regular yet", reply: "No problem. You can add income any time in Plan." },
+  { id: "scholarship", icon: "cap", label: "Scholarship" },
+  { id: "allowance", icon: "heart", label: "Allowance from family" },
+  { id: "part-time", icon: "cup", label: "Part-time job" },
+  { id: "salary", icon: "card", label: "Salary" },
+  { id: "none", icon: "dots", label: "Nothing regular yet" },
 ];
 const MAIN_CURRENCIES: [string, string, string][] = [
   ["JPY", "¥", "Japanese yen"], ["INR", "₹", "Indian rupee"], ["USD", "$", "US dollar"],
@@ -48,26 +46,24 @@ const MAIN_CURRENCIES: [string, string, string][] = [
 const BUDGETS: Record<string, number[]> = { JPY: [30000, 50000, 80000, 120000], INR: [10000, 25000, 50000, 100000] };
 const BANKS = ["ICICI Bank", "Axis Bank", "HDFC Bank", "State Bank of India", "Kotak Mahindra Bank", "IDFC FIRST Bank", "Niyo", "Wise", "Revolut", "SMBC", "MUFG", "Mizuho", "Rakuten Bank", "Sony Bank", "PayPay Bank", "Japan Post Bank"];
 const CARD_KINDS = [
-  { id: "Credit Card", icon: "card", label: "Credit card" },
-  { id: "Debit Card", icon: "card", label: "Debit card" },
-  { id: "Forex Prepaid Card", icon: "plane", label: "Prepaid or forex card" },
-  { id: "bank", icon: "home", label: "Bank account" },
+  { id: "Credit Card", label: "Credit" },
+  { id: "Debit Card", label: "Debit" },
+  { id: "Forex Prepaid Card", label: "Prepaid" },
+  { id: "bank", label: "Bank" },
 ];
 
-const QUESTION: Record<Step, (first: string) => string> = {
-  hello: (n) => `Hi ${n}! I'm Folio. Let's make this yours. It takes about a minute.`,
-  goals: () => "What would you like help with?",
-  currency: () => "Which currency do you spend in most?",
-  income: () => "How does money come in?",
-  budget: () => "How much would you like to spend in a month?",
-  cards: () => "Add the cards you pay with.",
-  import: () => "Shall we bring in your bank messages?",
-  done: (n) => `You're all set, ${n}!`,
+const COPY: Record<Exclude<Step, "done">, (first: string, spend: string | null) => [string, string]> = {
+  hello: (n) => [`Let's set up Folio, ${n}`, "About a minute. Everything here can be changed later."],
+  goals: () => ["What would you like help with?", "Choose as many as you like."],
+  currency: () => ["Which currency do you spend in most?", "Budgets and totals use it. Other currencies convert at live rates."],
+  income: () => ["How does money come in?", "Each source is kept apart, so you know what has actually arrived."],
+  budget: (_n, spend) => ["Set a monthly budget", spend ? `You said you spend about ${spend} a month. A little under that is a good place to start.` : "Folio shows what's left and a daily limit as you spend."],
+  cards: () => ["Add the cards you pay with", "Only the last four digits: that's how Folio matches your bank messages."],
+  import: () => ["Bring in your bank messages?", "Paste a few bank SMS and Folio reads the amount, the place and the card."],
 };
 
 export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: (o: { tour: boolean; importNow: boolean }) => void }) {
   const { user, setUser, accounts, refresh } = useApp();
-  const reduce = useReducedMotion();
   const first = user.name.split(" ")[0];
   const p = user.profile ?? {};
   const [step, setStep] = useState<number>(mode === "first" ? Math.min(p.setupStep ?? 0, STEPS.length - 2) : 0);
@@ -77,23 +73,18 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
   const [currency, setCurrency] = useState(user.baseCurrency);
   const [budget, setBudget] = useState<string>(user.monthlyBudgetMinor != null ? "set" : "");
   const [budgetValue, setBudgetValue] = useState<number | null>(user.monthlyBudgetMinor);
-  const [accent, setAccent] = useState(user.accent ?? "teal");
   const [importNow, setImportNow] = useState<boolean | null>(null);
-  const [reply, setReply] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const cards = accounts.filter((a) => a.kind === "card" || a.kind === "bank");
   const s = STEPS[step];
   const exit = useLeave();
-  // Setup sits straight on the live sky: hide the app underneath until setup starts to leave.
+  // Setup covers the app: hide what's underneath until it starts to leave.
   useEffect(() => {
     const root = document.documentElement;
     if (exit.leaving) root.classList.remove("setup-open"); else root.classList.add("setup-open");
     return () => root.classList.remove("setup-open");
   }, [exit.leaving]);
   const finish = (o: { tour: boolean; importNow: boolean }) => exit.leave(() => onFinish(o));
-
-  // Each step starts with its question; an answer swaps the bubble to a reply.
-  useEffect(() => setReply(null), [step]);
 
   const save = (body: object) => api("/me", { method: "PATCH", body }).then((r) => { setUser(r.user); return r; });
   const canContinue = s === "goals" ? goals.length > 0 : s === "income" ? incomes.length > 0 : s === "budget" ? budget !== "" : s === "import" ? importNow !== null : true;
@@ -108,10 +99,10 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
       else if (s === "currency") await save({ baseCurrency: currency, profile });
       else if (s === "income") await save({ profile: { ...profile, incomes } });
       else if (s === "budget") await save({ monthlyBudget: budget === "skip" || budgetValue == null ? null : String(fromMinorFor(budgetValue, currency)), profile });
-      else if (s === "import") await save({ profile: { ...profile, setupDone: true } });
+      else if (s === "import") { await save({ profile: { ...profile, setupDone: true } }); haptic("success"); }
       else if (mode === "first") await save({ profile });
       setDir(1); setStep(nextStep);
-    } catch (e: any) { toast(e.message); }
+    } catch (e: any) { haptic("error"); toast(e.message); }
     finally { setBusy(false); }
   }
   function back() { if (step > 0) { setDir(-1); setStep(step - 1); } }
@@ -123,145 +114,137 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
   });
 
   const toggle = (list: string[], set: (v: string[]) => void, id: string, exclusive?: string) => {
+    haptic("selection");
     const on = list.includes(id);
     let v = on ? list.filter((x) => x !== id) : [...list.filter((x) => x !== exclusive || id === exclusive), id];
     if (id === exclusive && !on) v = [id];
     set(v);
-    if (!on && "vibrate" in navigator) navigator.vibrate?.(8);
-    return !on;
   };
+  const pick = (fn: () => void) => () => { haptic("selection"); fn(); };
 
-  const progress = Math.min(1, step / (STEPS.length - 1));
-  const slide = reduce ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
-    : { initial: { opacity: 0, x: 40 * dir }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -40 * dir } };
+  const spendMinor = p.spendMinor ?? null;
+  const copy = s === "done" ? null : COPY[s](first, spendMinor ? whole(spendMinor, currency) : null);
+  const shown = STEPS.length - 1;
 
   return (
-    <div className={`setup ${exit.leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-label="Set up Folio" onAnimationEnd={exit.onAnimationEnd}>
-      {s !== "done" && (
-        <header className="setup-top">
-          <button className="icon-btn" onClick={step === 0 && mode === "replay" ? () => finish({ tour: false, importNow: false }) : back} disabled={step === 0 && mode === "first"} aria-label={step === 0 ? "Close" : "Back"}>
-            <Icon name={step === 0 ? "x" : "back"} />
-          </button>
-          <Dots n={STEPS.length - 1} at={step} />
-          <button className="ob-skip" onClick={() => finish({ tour: false, importNow: false })}>Skip</button>
+    <MotionConfig reducedMotion="user">
+      <div className={`wl setup-wl ${exit.leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-label="Set up Folio" onAnimationEnd={exit.onAnimationEnd}>
+        <header className="wl-top">
+          {s !== "done" && !(step === 0 && mode === "first")
+            ? <button className="wl-back" onClick={step === 0 ? () => finish({ tour: false, importNow: false }) : back} aria-label={step === 0 ? "Close" : "Back"}><Icon name={step === 0 ? "x" : "back"} /></button>
+            : <span />}
+          {s !== "done" ? <span className="wl-count" aria-hidden="true">{step + 1} of {shown}</span> : <span />}
+          {s !== "done" ? <button className="wl-skip" onClick={() => finish({ tour: false, importNow: false })}>Skip</button> : <span />}
         </header>
-      )}
 
-      <div className="setup-body">
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div key={s} className="setup-step" {...slide} transition={{ type: "spring", visualDuration: 0.28, bounce: 0 }}>
-            {s === "done" ? <Done first={first} goals={goals} currency={currency} budgetMinor={budget === "set" ? budgetValue : null} accent={accent} cards={cards} /> : (
-              <>
-                <Scene step={s} />
-                <Guide text={reply ?? QUESTION[s](first)} big={s === "hello"} hop={reply} />
-                {s === "goals" && (
-                  <Tiles label="What would you like help with?">
-                    {GOALS.map((g) => <Tile key={g.id} icon={g.icon} label={g.label} on={goals.includes(g.id)} onClick={() => { if (toggle(goals, setGoals, g.id)) setReply(g.reply); }} multi />)}
-                    <p className="caption faint setup-hint">Choose as many as you like.</p>
-                  </Tiles>
+        <main className="wl-stage">
+          <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+            <motion.section key={s} className={`wl-step setup-step ${s}`} custom={dir}
+              variants={{ in: (d: number) => ({ opacity: 0, x: 48 * d }), on: { opacity: 1, x: 0 }, out: (d: number) => ({ opacity: 0, x: -48 * d }) }}
+              initial="in" animate="on" exit="out" transition={{ type: "spring", visualDuration: 0.36, bounce: 0 }}>
+              {s === "done" ? <Done first={first} goals={goals} currency={currency} budgetMinor={budget === "set" ? budgetValue : null} cards={cards} /> : <>
+                {s === "hello" && <div className="wl-hero"><CardFan /></div>}
+                {s === "import" && (
+                  <div className="wl-hero import">
+                    <Notice messages title="AXIS BANK" body={`${currency} ${currency === "JPY" ? "680" : "450"} spent on card XX3390 at STARBUCKS`} delay={0.2} when="now" />
+                    <motion.span className="wl-arrow" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }}><Icon name="down" /></motion.span>
+                    <Notice title="Spent at Starbucks" body="Card 3390 · Food & drink · sorted" delay={0.8} />
+                  </div>
                 )}
+                <div className={`wl-copy ${s === "hello" || s === "import" ? "" : "top"}`}>
+                  <motion.h1 className="wl-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.08 }}>{copy![0]}</motion.h1>
+                  <motion.p className="wl-sub" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.14 }}>{copy![1]}</motion.p>
+                </div>
+
+                {s === "goals" && <List label="What would you like help with?">{GOALS.map((g, i) => <Row key={g.id} i={i} icon={g.icon} label={g.label} on={goals.includes(g.id)} onClick={() => toggle(goals, setGoals, g.id)} />)}</List>}
                 {s === "currency" && (
-                  <Tiles label="Main currency" grid>
-                    {MAIN_CURRENCIES.map(([c, sym, name]) => <Tile key={c} glyph={sym} label={name} sub={c} on={currency === c} onClick={() => { setCurrency(c); setReply(`${sym} ${name} it is!`); }} />)}
-                    <label className="setup-other">
-                      <span className="footnote muted">Something else</span>
-                      <select className="input" value={MAIN_CURRENCIES.some(([c]) => c === currency) ? "" : currency} onChange={(e) => { if (e.target.value) { setCurrency(e.target.value); setReply(`${e.target.value} it is!`); } }}>
-                        <option value="">Choose…</option>{CURRENCIES.filter((c) => !MAIN_CURRENCIES.some(([m]) => m === c)).map((c) => <option key={c}>{c}</option>)}
+                  <List label="Main currency">
+                    {MAIN_CURRENCIES.map(([c, sym, name], i) => <Row key={c} i={i} glyph={sym} label={name} sub={c} radio on={currency === c} onClick={pick(() => setCurrency(c))} />)}
+                    <label className="wl-opt wl-other">
+                      <span className="wl-opt-ic"><Icon name="globe" /></span>
+                      <span className="wl-opt-l">Something else</span>
+                      <select value={MAIN_CURRENCIES.some(([c]) => c === currency) ? "" : currency} onChange={(e) => { if (e.target.value) { haptic("selection"); setCurrency(e.target.value); } }} aria-label="Another currency">
+                        <option value="">Choose</option>{CURRENCIES.filter((c) => !MAIN_CURRENCIES.some(([m]) => m === c)).map((c) => <option key={c}>{c}</option>)}
                       </select>
                     </label>
-                  </Tiles>
+                  </List>
                 )}
-                {s === "income" && (
-                  <Tiles label="How money comes in">
-                    {MONEY_IN.map((m) => <Tile key={m.id} icon={m.icon} label={m.label} on={incomes.includes(m.id)} onClick={() => { if (toggle(incomes, setIncomes, m.id, "none")) setReply(m.reply); }} multi />)}
-                  </Tiles>
-                )}
-                {s === "budget" && <Budget currency={currency} value={budgetValue} chosen={budget} onPick={(v) => { setBudget(v == null ? "skip" : "set"); setBudgetValue(v); setReply(v == null ? "You can set one any time in Plan." : `${whole(v, currency)} a month. I'll show what's left as you spend.`); }} />}
-                {s === "cards" && <Cards currency={currency} cards={cards} refresh={refresh} onAdded={(a) => setReply(`Nice. ${a.bank ?? a.name}${a.last4 ? ` ••${a.last4}` : ""} is in. Add another, or continue.`)} />}
+                {s === "income" && <List label="How money comes in">{MONEY_IN.map((m, i) => <Row key={m.id} i={i} icon={m.icon} label={m.label} on={incomes.includes(m.id)} onClick={() => toggle(incomes, setIncomes, m.id, "none")} />)}</List>}
+                {s === "budget" && <Budget currency={currency} spendMinor={spendMinor} value={budgetValue} chosen={budget} onPick={(v) => { haptic("selection"); setBudget(v == null ? "skip" : "set"); setBudgetValue(v); }} />}
+                {s === "cards" && <Cards currency={currency} cards={cards} refresh={refresh} />}
                 {s === "import" && (
-                  <Tiles label="Bank messages">
-                    <Tile icon="tray" label="Paste them now" sub="Copy a few bank SMS and Folio reads them" on={importNow === true} onClick={() => { setImportNow(true); setReply("Great. I'll open the importer right after this."); }} />
-                    <Tile icon="calendar" label="Maybe later" sub="Import from Home whenever you like" on={importNow === false} onClick={() => { setImportNow(false); setReply("Whenever you're ready."); }} />
-                  </Tiles>
+                  <List label="Bank messages">
+                    <Row i={0} icon="tray" label="Paste them now" sub="Folio opens the importer next" radio on={importNow === true} onClick={pick(() => setImportNow(true))} />
+                    <Row i={1} icon="calendar" label="Maybe later" sub="Import from Home whenever you like" radio on={importNow === false} onClick={pick(() => setImportNow(false))} />
+                  </List>
                 )}
-              </>
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </div>
+              </>}
+            </motion.section>
+          </AnimatePresence>
+        </main>
 
-      <footer className="setup-foot">
-        {s === "done" ? (
-          <>
-            <button className="setup-cta" onClick={() => finish({ tour: true, importNow: !!importNow })}>Show me around</button>
-            <button className="btn plain" onClick={() => finish({ tour: false, importNow: !!importNow })}>Start using Folio</button>
-          </>
-        ) : (
-          <button className="setup-cta" disabled={!canContinue || busy} onClick={next}>
-            {s === "hello" ? "Let's go" : s === "cards" && cards.length === 0 ? "Skip for now" : "Continue"}
-          </button>
-        )}
-      </footer>
-    </div>
+        <footer className="wl-foot">
+          {s === "done" ? (
+            <>
+              <button className="wl-cta" onClick={() => finish({ tour: true, importNow: !!importNow })}>Show me around</button>
+              <button className="wl-link" onClick={() => finish({ tour: false, importNow: !!importNow })}>Start using Folio</button>
+            </>
+          ) : (
+            <>
+              <div className="wl-progress" aria-hidden="true"><motion.i animate={{ width: `${((step + 1) / shown) * 100}%` }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0 }} /></div>
+              <button className="wl-cta" disabled={!canContinue || busy} onClick={next}>
+                {s === "hello" ? "Let's go" : s === "cards" && cards.length === 0 ? "Skip for now" : "Continue"}
+              </button>
+            </>
+          )}
+        </footer>
+      </div>
+    </MotionConfig>
   );
 }
 
 const fromMinorFor = (minor: number, currency: string) => minor / 10 ** ((toMinor("1", currency) ?? 1).toString().length - 1);
 
-/** The Folio mark as a guide, with a speech bubble. It bobs while it waits and hops when it replies. */
-function Guide({ text, big, hop }: { text: string; big?: boolean; hop: string | null }) {
-  const reduce = useReducedMotion();
-  return (
-    <div className={`guide ${big ? "big" : ""}`}>
-      <motion.div className="guide-mark" key={hop ?? "q"}
-        initial={reduce ? false : { y: 0, rotate: 0, scale: 1 }}
-        animate={reduce ? {} : hop ? { y: [0, -14, 0], rotate: [0, -8, 0], scale: [1, 1.08, 1] } : { y: [0, -4, 0] }}
-        transition={hop ? { duration: 0.28, ease: [0.23, 1, 0.32, 1] } : { duration: 2.4, repeat: Infinity, ease: "easeInOut" }}>
-        <LogoMark size={big ? 96 : 56} />
-      </motion.div>
-      <div className="guide-bubble" aria-live="polite">
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.p key={text} initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}><Typed text={text} speed={hop ? 16 : 22} /></motion.p>
-        </AnimatePresence>
-      </div>
-    </div>
-  );
+function List({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="wl-list" role="group" aria-label={label}>{children}</div>;
 }
 
-const TILE_IN = { h: { opacity: 0, y: 8, scale: 0.95 }, v: { opacity: 1, y: 0, scale: 1 } };
-function Tiles({ label, grid, children }: { label: string; grid?: boolean; children: React.ReactNode }) {
-  // The options arrive as a group, one after another (70 ms apart).
-  return <motion.div className={`setup-tiles ${grid ? "grid" : ""}`} role="group" aria-label={label} initial="h" animate="v" variants={{ v: { transition: { staggerChildren: 0.07, delayChildren: 0.08 } } }}>{children}</motion.div>;
-}
-
-function Tile({ icon, glyph, label, sub, on, onClick, multi }: { icon?: string; glyph?: string; label: string; sub?: string; on: boolean; onClick: () => void; multi?: boolean }) {
+/** One answer: an icon (or currency sign), its label, and a check (several) or radio (one). */
+function Row({ i, icon, glyph, label, sub, on, onClick, radio }: { i: number; icon?: string; glyph?: string; label: string; sub?: string; on: boolean; onClick: () => void; radio?: boolean }) {
   return (
-    <motion.button className={`setup-tile ${on ? "on" : ""}`} aria-pressed={on} onClick={onClick} whileTap={{ scale: 0.97 }} variants={TILE_IN} transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}>
-      {glyph ? <span className="tile-glyph">{glyph}</span> : icon && <span className="tile-icon" data-icon={icon}><Icon name={icon} /></span>}
-      <span className="tile-text"><span className="tile-label">{label}</span>{sub && <span className="tile-sub">{sub}</span>}</span>
-      {multi && <span className={`tile-check ${on ? "on" : ""}`} aria-hidden="true">{on && <Icon name="check" />}</span>}
+    <motion.button className={`wl-opt ${on ? "on" : ""} ${radio ? "radio" : ""}`} aria-pressed={on} onClick={onClick}
+      initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.32, bounce: 0, delay: 0.1 + i * 0.045 }}>
+      <span className="wl-opt-ic">{glyph ? <b>{glyph}</b> : <Icon name={icon!} />}</span>
+      <span className="wl-opt-l">{label}{sub && <small>{sub}</small>}</span>
+      <span className="wl-check" aria-hidden="true">{on && <motion.span initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={{ type: "spring", visualDuration: 0.25, bounce: 0.3 }}>{radio ? <i className="dot" /> : <Icon name="check" />}</motion.span>}</span>
     </motion.button>
   );
 }
 
-function Budget({ currency, value, chosen, onPick }: { currency: string; value: number | null; chosen: string; onPick: (minor: number | null) => void }) {
+/** Budget choices: suggested from what they said they spend (a little under it), or round presets. */
+function Budget({ currency, spendMinor, value, chosen, onPick }: { currency: string; spendMinor: number | null; value: number | null; chosen: string; onPick: (minor: number | null) => void }) {
   const unit = toMinor("1", currency) ?? 1;
-  const presets = (BUDGETS[currency] ?? [500, 1000, 2000, 3500]).map((v) => v * unit);
+  const roundTo = (m: number) => { const step = (currency === "JPY" ? 5000 : currency === "INR" ? 1000 : 50) * unit; return Math.max(step, Math.round(m / step) * step); };
+  const presets = spendMinor
+    ? [...new Set([0.9, 0.8, 0.7].map((f) => roundTo(spendMinor * f)))]
+    : (BUDGETS[currency] ?? [500, 1000, 2000, 3500]).map((v) => v * unit);
   const [custom, setCustom] = useState(value != null && !presets.includes(value) ? String(value / unit) : "");
+  const label = (i: number) => (spendMinor ? ["Gentle start", "Balanced", "Saving hard"][i] : undefined);
   return (
-    <div className="setup-tiles grid" role="group" aria-label="Monthly budget">
-      {presets.map((v) => <Tile key={v} glyph={whole(v, currency)} label="a month" on={chosen === "set" && value === v} onClick={() => { setCustom(""); onPick(v); }} />)}
-      <label className="setup-other">
-        <span className="footnote muted">Another amount</span>
-        <input className="input num" inputMode="decimal" placeholder="e.g. 65000" value={custom}
+    <List label="Monthly budget">
+      {presets.map((v, i) => <Row key={v} i={i} icon="percent" label={`${whole(v, currency)} a month`} sub={label(i)} radio on={chosen === "set" && value === v} onClick={() => { setCustom(""); onPick(v); }} />)}
+      <label className="wl-opt wl-other">
+        <span className="wl-opt-ic"><Icon name="pencil" /></span>
+        <span className="wl-opt-l">Another amount</span>
+        <input className="wl-inline num" inputMode="decimal" placeholder="Amount" value={custom}
           onChange={(e) => { const t = e.target.value.replace(/[^\d.]/g, ""); setCustom(t); const m = toMinor(t, currency); if (m && m > 0) onPick(m); }} />
       </label>
-      <Tile icon="calendar" label="I'll decide later" on={chosen === "skip"} onClick={() => { setCustom(""); onPick(null); }} />
-    </div>
+      <Row i={presets.length + 1} icon="calendar" label="Decide later" radio on={chosen === "skip"} onClick={() => { setCustom(""); onPick(null); }} />
+    </List>
   );
 }
 
-function Cards({ currency, cards, refresh, onAdded }: { currency: string; cards: Account[]; refresh: () => void; onAdded: (a: Account) => void }) {
+function Cards({ currency, cards, refresh }: { currency: string; cards: Account[]; refresh: () => void }) {
   const [f, setF] = useState({ bank: "", kind: "Credit Card", last4: "", currency });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -271,73 +254,68 @@ function Cards({ currency, cards, refresh, onAdded }: { currency: string; cards:
     setBusy(true); setError("");
     const bank = f.bank.trim(), isBank = f.kind === "bank";
     try {
-      const r = await api("/accounts", { body: { kind: isBank ? "bank" : "card", bank, cardType: isBank ? null : f.kind, name: isBank ? `${bank} account` : `${bank} ${f.kind}`, last4: f.last4 || null, currency: f.currency } });
-      refresh(); onAdded(r.account);
+      await api("/accounts", { body: { kind: isBank ? "bank" : "card", bank, cardType: isBank ? null : f.kind, name: isBank ? `${bank} account` : `${bank} ${f.kind}`, last4: f.last4 || null, currency: f.currency } });
+      haptic("success"); refresh();
       setF({ ...f, bank: "", last4: "" });
-    } catch (e: any) { setError(e.message); }
+    } catch (e: any) { haptic("error"); setError(e.message); }
     finally { setBusy(false); }
   }
   async function remove(a: Account) { await api(`/accounts/${a.id}`, { method: "DELETE" }).catch(() => {}); refresh(); }
   return (
-    <div className="stack" style={{ gap: 14 }}>
+    <div className="wl-cards">
       {cards.length > 0 && (
-        <div className="list">
+        <div className="wl-list">
           {cards.map((a) => (
-            <div className="cell" key={a.id}>
-              <span className={`pay-card ${a.theme}`} style={{ width: 44, height: 28, aspectRatio: "auto", borderRadius: 6, padding: 0, flex: "none" }} />
-              <span className="grow"><span className="headline truncate" style={{ display: "block" }}>{a.bank ?? a.name}</span><span className="footnote muted">{a.cardType ?? "Account"}{a.last4 ? ` · •••• ${a.last4}` : ""} · {a.currency}</span></span>
-              <button className="icon-btn" aria-label={`Remove ${a.name}`} onClick={() => remove(a)}><Icon name="x" /></button>
+            <div className="wl-opt static" key={a.id}>
+              <span className={`pay-card ${a.theme} wl-mini`} />
+              <span className="wl-opt-l">{a.bank ?? a.name}<small>{a.cardType ?? "Account"}{a.last4 ? ` · •••• ${a.last4}` : ""} · {a.currency}</small></span>
+              <button className="wl-x" aria-label={`Remove ${a.name}`} onClick={() => remove(a)}><Icon name="x" /></button>
             </div>
           ))}
         </div>
       )}
-      <div className="card stack setup-card-form" style={{ gap: 12 }}>
-        <input className="input" list="setup-banks" placeholder="Bank or issuer, e.g. HDFC Bank" value={f.bank} onChange={(e) => setF({ ...f, bank: e.target.value })} aria-label="Bank or issuer" />
+      <div className="wl-form-card">
+        <input className="wl-input" list="setup-banks" placeholder="Bank or issuer, e.g. HDFC Bank" value={f.bank} onChange={(e) => setF({ ...f, bank: e.target.value })} aria-label="Bank or issuer" />
         <datalist id="setup-banks">{BANKS.map((b) => <option key={b} value={b} />)}</datalist>
-        <div className="chips" role="group" aria-label="Type" style={{ margin: 0, padding: 0, flexWrap: "wrap" }}>
-          {CARD_KINDS.map((k) => <button key={k.id} className="chip" aria-pressed={f.kind === k.id} onClick={() => setF({ ...f, kind: k.id })}><Icon name={k.icon} style={{ width: 14, height: 14 }} />{k.label}</button>)}
+        <div className="wl-seg" role="group" aria-label="Type">
+          {CARD_KINDS.map((k) => <button key={k.id} aria-pressed={f.kind === k.id} onClick={() => { haptic("selection"); setF({ ...f, kind: k.id }); }}>{k.label}</button>)}
         </div>
-        <div className="form-row">
-          <input className="input num" inputMode="numeric" maxLength={4} placeholder={f.kind === "bank" ? "Last 4 (optional)" : "Last 4 digits"} value={f.last4}
+        <div className="wl-pair">
+          <input className="wl-input num" inputMode="numeric" maxLength={4} placeholder={f.kind === "bank" ? "Last 4 (optional)" : "Last 4 digits"} value={f.last4}
             onChange={(e) => setF({ ...f, last4: e.target.value.replace(/\D/g, "").slice(0, 4) })} aria-label="Last four digits" />
-          <select className="input" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} aria-label="Card currency">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
+          <select className="wl-input" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} aria-label="Card currency">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
         </div>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="btn tinted" disabled={!ok || busy} onClick={add}><Icon name="plus" />Add {f.kind === "bank" ? "account" : "card"}</button>
-        <p className="caption faint" style={{ margin: 0 }}>Only the last four digits, which is how Folio matches your bank messages. Never the full number or CVV. Cards also appear by themselves when you import messages that mention them.</p>
+        {error && <p className="wl-error" role="alert">{error}</p>}
+        <button className="wl-ghost" disabled={!ok || busy} onClick={add}><Icon name="plus" />Add {f.kind === "bank" ? "account" : "card"}</button>
       </div>
+      <p className="wl-note">Never the full number or CVV. Cards also appear by themselves when you import messages that mention them.</p>
     </div>
   );
 }
 
-/** The finish: the mark leaps, confetti in the accent's colours, and a summary of what was set up. */
-function Done({ first, goals, currency, budgetMinor, accent, cards }: { first: string; goals: string[]; currency: string; budgetMinor: number | null; accent: string; cards: Account[] }) {
-  const reduce = useReducedMotion();
-  const a = accentOf(accent);
-  const bits = useMemo(() => Array.from({ length: 36 }, (_, i) => ({
-    x: (Math.random() - 0.5) * 520, y: -(160 + Math.random() * 260), r: (Math.random() - 0.5) * 540, d: 0.9 + Math.random() * 0.8,
-    c: a.stops[i % 3], w: 6 + Math.random() * 6, round: i % 4 === 0,
-  })), [a.key]);
-  const chips = [
-    `${currency}`, budgetMinor != null ? `${whole(budgetMinor, currency)} a month` : null,
-    `${cards.length} ${cards.length === 1 ? "card" : "cards"}`,
-    ...goals.map((g) => GOALS.find((x) => x.id === g)?.label.replace(/^(See|Stick to|Track|Follow|Save up for) /, "")),
-  ].filter(Boolean) as string[];
+const FOCUS: Record<string, string> = { spending: "Spending", budget: "Budget", scholarship: "Scholarship", investing: "Investing", saving: "Saving" };
+/** The finish: a check that draws itself, and what was set up, row by row. */
+function Done({ first, goals, currency, budgetMinor, cards }: { first: string; goals: string[]; currency: string; budgetMinor: number | null; cards: Account[] }) {
+  const rows: [string, string, string][] = [
+    ["globe", "Currency", currency],
+    ["percent", "Monthly budget", budgetMinor != null ? whole(budgetMinor, currency) : "Not yet"],
+    ["card", "Cards", cards.length ? `${cards.length} added` : "None yet"],
+    ...(goals.length ? [["spark", "Focus", goals.map((g) => FOCUS[g]).filter(Boolean).slice(0, 3).join(", ")] as [string, string, string]] : []),
+  ];
   return (
-    <div className="setup-done">
-      {!reduce && <div className="confetti" aria-hidden="true">{bits.map((b, i) => (
-        <motion.i key={i} style={{ background: b.c, width: b.w, height: b.round ? b.w : b.w * 1.6, borderRadius: b.round ? "50%" : 2 }}
-          initial={{ x: 0, y: 0, rotate: 0, opacity: 1 }} animate={{ x: b.x, y: [0, b.y, b.y + 520], rotate: b.r, opacity: [1, 1, 0] }}
-          transition={{ duration: b.d + 1, ease: [0.2, 0.7, 0.4, 1], times: [0, 0.35, 1] }} />
-      ))}</div>}
-      <motion.div className="done-mark" initial={reduce ? false : { scale: 0.95, y: 16, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.5, bounce: 0.3 }}>
-        <LogoMark size={112} />
-      </motion.div>
-      <h1 className="setup-title"><Typed text={`You're all set, ${first}!`} delay={300} /></h1>
-      <motion.p className="subhead muted" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2, duration: 0.28 }}>Folio is ready, set up the way you like it.</motion.p>
-      <motion.div className="setup-summary" initial="h" animate="v" variants={{ v: { transition: { staggerChildren: 0.07, delayChildren: 0.3 } } }}>
-        {chips.map((c) => <motion.span key={c} className="badge" variants={{ h: { opacity: 0, y: 6, scale: 0.95 }, v: { opacity: 1, y: 0, scale: 1 } }}>{c}</motion.span>)}
-      </motion.div>
+    <div className="wl-finish">
+      <motion.svg width="76" height="76" viewBox="0 0 76 76" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0.3 }} aria-hidden="true">
+        <circle cx="38" cy="38" r="36" fill="rgba(74,222,128,.14)" />
+        <motion.path d="M24 39 l10 10 l19 -21" fill="none" stroke="#4ade80" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.4, delay: 0.2, ease: [0.23, 1, 0.32, 1] }} />
+      </motion.svg>
+      <motion.h1 className="wl-title center" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.25 }}>You're all set, {first}</motion.h1>
+      <div className="wl-list summary">
+        {rows.map(([icon, k, v], i) => (
+          <motion.div key={k} className="wl-opt static" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.32, bounce: 0, delay: 0.4 + i * 0.06 }}>
+            <span className="wl-opt-ic"><Icon name={icon} /></span><span className="wl-opt-l">{k}</span><span className="wl-val">{v}</span>
+          </motion.div>
+        ))}
+      </div>
     </div>
   );
 }

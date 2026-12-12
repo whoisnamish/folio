@@ -37,6 +37,7 @@ export const core = Router();
 /** What setup can record: goals and ways money comes in. */
 const GOALS = ["spending", "budget", "scholarship", "investing", "saving"];
 const INCOMES = ["scholarship", "allowance", "part-time", "salary", "none"];
+const PROBLEMS = ["spending", "bills", "spread", "overspend", "saving"];
 
 // ---------- profile and settings ----------
 core.get("/me", h(async (req, res) => res.json({ user: publicUser(req.user) })));
@@ -68,10 +69,12 @@ core.patch("/me", h(async (req, res) => {
   if (b.profile && typeof b.profile === "object") {
     const list = (v: unknown, allowed: string[]) => (Array.isArray(v) ? [...new Set(v.map(String))].filter((x) => allowed.includes(x)) : undefined);
     const p = b.profile;
-    const goals = list(p.goals, GOALS), incomes = list(p.incomes, INCOMES);
+    const goals = list(p.goals, GOALS), incomes = list(p.incomes, INCOMES), problems = list(p.problems, PROBLEMS);
+    const spend = Number(p.spendMinor);
     profile = {
       ...profile,
-      ...(goals ? { goals } : {}), ...(incomes ? { incomes } : {}),
+      ...(goals ? { goals } : {}), ...(incomes ? { incomes } : {}), ...(problems ? { problems } : {}),
+      ...(Number.isFinite(spend) && spend > 0 && spend < 1e13 ? { spendMinor: Math.round(spend) } : {}),
       ...(p.setupStep !== undefined ? { setupStep: Math.max(0, Math.min(20, Math.trunc(Number(p.setupStep)) || 0)) } : {}),
       ...(p.setupDone !== undefined ? { setupDone: !!p.setupDone } : {}),
     };
