@@ -1,7 +1,8 @@
 /**
- * Before an account: what gets in the way → what it's costing → each problem with Folio's fix →
- * create the account (Google or email). Two light panels on a black frame: a tactile picture (real
- * cards, inked stamps, 3D objects, the real pieces of Folio) and the words with one black button.
+ * Before an account (value before effort): what gets in the way → what it's costing → each problem
+ * with Folio's fix, in the person's own numbers → save it to an account (Google or email).
+ * Folio's night: dark glass over the dot-cloud sky, segmented progress, two-tone titles, glossy
+ * objects (a wallet of real card art, stickers that land as you pick), one metallic pill per screen.
  *
  * The answers are kept on this device (folio-intro) and saved to the account right after sign-up
  * (App applies them), so the setup that follows skips what was already asked.
@@ -13,18 +14,18 @@ import { CURRENCIES, toMinor } from "../../shared/money.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Odometer } from "../ui/parts.tsx";
 import { haptic } from "../ui/haptics.ts";
-import { BudgetCard, CardFan, CardsCard, GoalCard, Notice, Purchases, STEP_MOTION, SavingsChart, TopProgress, ex, money } from "../ui/Showcase.tsx";
-import { Float, Heading, Obj, Pocket, Stamp, Tile } from "../ui/Bento.tsx";
+import { BudgetCard, CardsCard, GoalCard, Notice, Purchases, STEP_MOTION, SavingsChart, ex, money } from "../ui/Showcase.tsx";
+import { Chip, Obj, StickerBoard, Title, TopBar, Wallet, type Sticker } from "../ui/Bento.tsx";
 
 type Step = "welcome" | "problem" | "missing" | "fix" | "account";
 const FLOW: Step[] = ["welcome", "problem", "missing", "fix", "account"];
 
 export const PROBLEMS = [
-  { id: "spending", obj: "receipt", title: "Where it goes", sub: "I lose track of what I spend" },
-  { id: "bills", obj: "spiral-calendar", title: "Surprise bills", sub: "Renewals and dues catch me out" },
-  { id: "spread", obj: "credit-card", title: "Too many cards", sub: "Spread over cards and currencies" },
-  { id: "overspend", obj: "money-with-wings", title: "Overspending", sub: "It's gone before month-end" },
-  { id: "saving", obj: "money-bag", title: "Not saving", sub: "Nothing left to put aside" },
+  { id: "spending", obj: "receipt", tint: "#ff4f9a", chip: "Where it goes", sticker: "Where'd it go?", sub: "I lose track of what I spend", x: 6, y: 12, r: -8 },
+  { id: "bills", obj: "spiral-calendar", tint: "#ff8a1f", chip: "Surprise bills", sticker: "Surprise bill", sub: "Renewals and dues catch me out", x: 44, y: 34, r: 7 },
+  { id: "spread", obj: "credit-card", tint: "#3d8bff", chip: "Too many cards", sticker: "Card chaos", sub: "Spread over cards and currencies", x: 8, y: 58, r: 5 },
+  { id: "overspend", obj: "money-with-wings", tint: "#ff4747", chip: "Overspending", sticker: "Broke by the 25th", sub: "It's gone before month-end", x: 40, y: 8, r: -5 },
+  { id: "saving", obj: "money-bag", tint: "#1fbf6a", chip: "Not saving", sticker: "Savings: zero", sub: "Nothing left to put aside", x: 38, y: 64, r: -9 },
 ] as const;
 type ProblemId = (typeof PROBLEMS)[number]["id"];
 
@@ -63,10 +64,13 @@ export async function applyIntro(u: User): Promise<User> {
   const goals = [...new Set(v.problems.map((p) => ({ spending: "spending", spread: "spending", bills: "budget", overspend: "budget", saving: "saving" } as const)[p]))];
   const spendMinor = toMinor(String(v.spend), v.currency) ?? undefined;
   try {
-    const r = await api("/me", { method: "PATCH", body: { profile: { problems: v.problems, goals, spendMinor, setupStep: Math.max(u.profile?.setupStep ?? 0, 2) }, ...(CURRENCIES.includes(v.currency) ? { baseCurrency: v.currency } : {}) } });
+    const r = await api("/me", { method: "PATCH", body: { profile: { problems: v.problems, goals, spendMinor, setupStep: Math.max(u.profile?.setupStep ?? 0, 3) }, ...(CURRENCIES.includes(v.currency) ? { baseCurrency: v.currency } : {}) } });
     return r.user;
   } catch { return u; }
 }
+
+/** "namish" → "Namish" for greetings (the name is stored as typed). */
+export const cap = (n: string) => n.charAt(0).toUpperCase() + n.slice(1);
 
 const ERRORS: Record<string, string> = {
   "google-off": "Google sign-in isn't switched on for this Folio yet. Use email for now.",
@@ -110,82 +114,56 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
   };
   const toggle = (id: ProblemId) => { haptic("selection"); setProblems((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); };
   const pickCurrency = (c: string) => { setCurrency(c); setSpend(spendRange(c).start); };
-  // Progress counts each problem's screen: welcome, problem, cost, one per problem, account.
-  const units = 4 + list.length;
-  const done = step === "fix" ? 3 + fixAt + 1 : step === "account" ? units : at + 1;
   const key = step === "fix" ? `fix-${fixAt}` : step;
-  const cta = (label: string, disabled = false) => <button className="ob-cta" disabled={disabled} onClick={next}>{label}</button>;
+  // Segments: welcome, problem, cost, fix (filling across its problems), account.
+  const part = step === "fix" ? (fixAt + 1) / list.length : 1;
+  const stickers: Sticker[] = chosen.map((p) => ({ id: p.id, obj: p.obj, text: p.sticker, tint: p.tint, x: p.x, y: p.y, r: p.r }));
+  const total = money(ex(412860, currency), currency);
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="ob">
-        <TopProgress value={returning && step === "account" ? 1 : done / units} label="Onboarding progress" />
+        <TopBar n={FLOW.length} at={returning && step === "account" ? FLOW.length - 1 : at} part={part}
+          onBack={at > 0 && !(step === "account" && returning) ? back : undefined} onSkip={step !== "account" && step !== "welcome" ? () => go("account") : undefined} />
         <div className="ob-stage">
-          <nav className="ob-nav">
-            {at > 0 && !(step === "account" && returning) ? <button className="ob-back" onClick={back} aria-label="Back"><Icon name="back" /></button> : <span />}
-            {step !== "account" && step !== "welcome" ? <button className="ob-skip" onClick={() => go("account")}>Skip</button> : <span />}
-          </nav>
           <AnimatePresence mode="popLayout" initial={false} custom={dir}>
             <motion.div key={key} className={`ob-step is-${step}`} custom={dir} {...STEP_MOTION}>
               {step === "welcome" && <>
-                <section className="pn pn-main">
-                  <Heading eyebrow="Personal finance, simplified" title="Your Money, Finally Clear" sub="Every card, bill and currency in one place. No spreadsheets. No surprises." />
-                  <div className="ob-actions">
-                    <button className="ob-cta" onClick={next}>See How It Works</button>
-                    <button className="ob-ghost" onClick={() => { setMode("login"); go("account"); }}>Sign In</button>
-                  </div>
-                </section>
-                <section className="pn pn-art pn-pockets" aria-hidden="true">
-                  <Pocket color="#e4e3fb" label="Rent day" line="Due Dec 25" amount={money(ex(85000, currency), currency)} x="-10%" y="44%" r={-22} w={170} delay={0.05} />
-                  <Pocket color="#f8e14f" label="Osaka trip" line="Saving · 62%" amount={money(ex(48000, currency), currency)} x="64%" y="26%" r={12} w={176} delay={0.12} />
-                  <Pocket color="#f6c391" label="Coffee runs" line="Dec 1 – Dec 31" amount={money(ex(4280, currency), currency)} x="6%" y="8%" r={-12} w={182} delay={0.2}>
-                    <Stamp word="PAID" line="12 DEC" color="#7a2a33" x="40%" y="62%" r={-12} w={92} delay={0.6} />
-                  </Pocket>
-                  <Pocket color="#efe8df" label="Groceries" line="This week" amount={money(ex(9340, currency), currency)} x="33%" y="38%" r={-3} w={182} delay={0.3}>
-                    <Stamp word="SORTED" line="AUTO" color="#2b3a8f" x="40%" y="60%" r={8} w={98} delay={0.75} />
-                  </Pocket>
-                </section>
+                <div className="ob-hero"><Wallet total={total} chip="3 cards, auto-sorted" /></div>
+                <Title lead="Your money," rest="finally clear." sub="Every card, bill and currency, sorted the second your bank texts you." />
+                <Foot>
+                  <button className="ob-cta" onClick={next}>See how it works</button>
+                  <button className="ob-alt" onClick={() => { setMode("login"); go("account"); }}>I already have an account</button>
+                </Foot>
               </>}
 
               {step === "problem" && <>
-                <section className="pn pn-art pn-stamps" aria-hidden="true">
-                  <Stamp word="OVERDUE" line="25 NOV" color="#a3242f" x="4%" y="38%" r={-10} w={132} delay={0.1} />
-                  <Stamp word="DECLINED" round line="CARD ••3390" color="#6b2a7a" x="70%" y="34%" r={14} w={100} delay={0.2} />
-                  <Stamp word="UNPAID" line="NOTICE" color="#2b3a8f" x="30%" y="8%" r={-6} w={120} delay={0.3} />
-                  <Float name="receipt" x="22%" y="40%" size={68} r={-12} delay={0.15} />
-                  <Float name="spiral-calendar" x="44%" y="30%" size={64} r={8} delay={0.25} />
-                  <Float name="money-with-wings" x="62%" y="46%" size={60} r={-6} delay={0.35} />
-                </section>
-                <section className="pn pn-main">
-                  <Heading eyebrow="Step 1 · Your money" title="What Gets in the Way?" sub="Pick any. Folio shapes itself around it." />
-                  <div className="ob-tiles" role="group" aria-label="What gets in the way">
-                    {PROBLEMS.map((p, i) => <Tile key={p.id} i={i} obj={p.obj} title={p.title} sub={p.sub} on={problems.includes(p.id)} onClick={() => toggle(p.id)} wide={i === PROBLEMS.length - 1} />)}
-                  </div>
-                  {cta("Continue", !problems.length)}
-                </section>
+                <Title lead="What gets" rest="in the way?" sub="Pick any. Each one lands on your sheet, and Folio shapes itself around it." />
+                <div className="ob-hero"><StickerBoard items={stickers} empty="Your problems land here" hint="Tap a chip again to peel it off" /></div>
+                <div className="ob-chips" role="group" aria-label="What gets in the way">
+                  {PROBLEMS.map((p, i) => <Chip key={p.id} i={i} obj={p.obj} tint={p.tint} label={p.chip} on={problems.includes(p.id)} onClick={() => toggle(p.id)} />)}
+                </div>
+                <Foot><button className="ob-cta" disabled={!problems.length} onClick={next}>{problems.length ? "That's me" : "Pick at least one"}</button></Foot>
               </>}
 
               {step === "missing" && <>
-                <section className="pn pn-art pn-chart">
-                  <SavingsChart monthly={monthly} ccy={currency}>
-                    <label className="ob-spend">
-                      <span>You spend about <b><Odometer text={money(spend, currency)} /></b> a month</span>
-                      <select value={currency} onChange={(e) => pickCurrency(e.target.value)} aria-label="Currency">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
-                      <input type="range" min={spendRange(currency).min} max={spendRange(currency).max} step={spendRange(currency).step} value={spend} onChange={(e) => setSpend(Number(e.target.value))} aria-label="Monthly spending" />
-                    </label>
-                  </SavingsChart>
-                  <Float name="coin" x="80%" y="78%" size={50} r={14} delay={0.5} />
-                </section>
-                <section className="pn pn-main">
-                  <Heading eyebrow="What you're missing" title={<><span className="ob-figure"><Odometer text={money(monthly * 12, currency)} /></span> a Year</>} sub="Example: 10% of what you spend, kept once you can see it." />
-                  {cta("Show Me the Fix")}
-                </section>
+                <Title lead="Here's what" rest="it's costing you." sub="Example: a tenth of what you spend, kept once you can see it." />
+                <motion.div className="ob-amount" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.35, delay: 0.1 }}>
+                  <b><Odometer text={money(monthly * 12, currency)} /></b><small>a year, slipping away</small>
+                </motion.div>
+                <div className="ob-hero"><div className="ob-widget"><SavingsChart monthly={monthly} ccy={currency} /></div></div>
+                <label className="ob-range">
+                  <span className="row"><span>You spend about <b><Odometer text={money(spend, currency)} /></b> a month</span>
+                    <select value={currency} onChange={(e) => pickCurrency(e.target.value)} aria-label="Currency">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></span>
+                  <input type="range" min={spendRange(currency).min} max={spendRange(currency).max} step={spendRange(currency).step} value={spend} onChange={(e) => setSpend(Number(e.target.value))} aria-label="Monthly spending" />
+                </label>
+                <Foot><button className="ob-cta" onClick={next}>Show me the fix</button></Foot>
               </>}
 
               {step === "fix" && <Story p={list[fixAt]} n={fixAt + 1} of={list.length} ccy={currency} spend={spend} monthly={monthly}
-                cta={cta(fixAt === list.length - 1 ? "Create My Account" : "Next Problem")} />}
+                cta={<button className="ob-cta" onClick={next}>{fixAt === list.length - 1 ? "Save my plan" : "Next problem"}</button>} />}
 
-              {step === "account" && <Account returning={returning} mode={mode} setMode={setMode} currency={currency} setCurrency={setCurrency} error={ERRORS[new URLSearchParams(hash.split("?")[1] ?? "").get("error") ?? ""] ?? ""} onDone={onDone} />}
+              {step === "account" && <Account returning={returning} mode={mode} setMode={setMode} currency={currency} setCurrency={setCurrency} total={total} error={ERRORS[new URLSearchParams(hash.split("?")[1] ?? "").get("error") ?? ""] ?? ""} onDone={onDone} />}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -194,40 +172,33 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
   );
 }
 
+/** The bottom of a screen: pushed down, holding the one main button. */
+const Foot = ({ children }: { children: React.ReactNode }) => <div className="ob-foot ob-foot-in">{children}</div>;
+
 /** One problem: their words, what it costs them, and Folio's fix, shown with their own numbers. */
 function Story({ p, n, of, ccy, spend, monthly, cta }: { p: (typeof PROBLEMS)[number]; n: number; of: number; ccy: string; spend: number; monthly: number; cta: React.ReactNode }) {
   const step = ccy === "JPY" ? 1000 : ccy === "INR" ? 500 : 10;
   const budget = Math.max(step, Math.round((spend * 0.9) / step) * step), daily = Math.round(budget / 30);
-  const plan: Record<ProblemId, { cost: string; fix: string; widget: React.ReactNode; stamp: [string, string, string] }> = {
-    spending: { cost: `${money(spend, ccy)} a month you can't trace`, fix: "Every Purchase, Sorted", widget: <Purchases ccy={ccy} delay={0.3} />, stamp: ["SORTED", "AUTO", "#2b3a8f"] },
-    bills: { cost: "Renewals you'd have cancelled", fix: "Warned Before Every Bill", widget: <BillNotice ccy={ccy} delay={0.3} />, stamp: ["REMINDED", "3 DAYS AHEAD", "#a3242f"] },
-    spread: { cost: "No clear total of what you have", fix: "One Balance, Every Card", widget: <CardsCard ccy={ccy} delay={0.3} />, stamp: ["ALL IN ONE", "JPY · INR · USD", "#6b2a7a"] },
-    overspend: { cost: "No warning until it's too late", fix: `${money(daily, ccy)} a Day Keeps You on Track`, widget: <BudgetCard ccy={ccy} delay={0.3} left={Math.round(budget * 0.77)} daily={daily} />, stamp: ["ON TRACK", "DAILY LIMIT", "#1f6b3a"] },
-    saving: { cost: `${money(monthly, ccy)} a month you could keep`, fix: `${money(monthly, ccy)} Saved, First`, widget: <GoalCard ccy={ccy} delay={0.3} monthly={monthly} />, stamp: ["SAVED", "EVERY MONTH", "#1f6b3a"] },
+  const plan: Record<ProblemId, { cost: string; lead: string; rest: string; widget: React.ReactNode }> = {
+    spending: { cost: `${money(spend, ccy)} a month you can't trace`, lead: "Every purchase,", rest: "sorted for you.", widget: <Purchases ccy={ccy} delay={0.3} /> },
+    bills: { cost: "Renewals you'd have cancelled", lead: "Warned before", rest: "every bill.", widget: <Notice title="Netflix renews tomorrow" body={`${money(ex(1490, ccy), ccy)} on Sapphire Reserve`} delay={0.3} when="9:41" /> },
+    spread: { cost: "No clear total of what you have", lead: "One balance,", rest: "every card.", widget: <CardsCard ccy={ccy} delay={0.3} /> },
+    overspend: { cost: "No warning until it's too late", lead: `${money(daily, ccy)} a day`, rest: "keeps you on track.", widget: <BudgetCard ccy={ccy} delay={0.3} left={Math.round(budget * 0.77)} daily={daily} /> },
+    saving: { cost: `${money(monthly, ccy)} a month you could keep`, lead: `${money(monthly, ccy)} saved,`, rest: "before you spend.", widget: <GoalCard ccy={ccy} delay={0.3} monthly={monthly} /> },
   };
   const x = plan[p.id];
   return (
     <>
-      <section className="pn pn-art pn-fix" aria-hidden="true">
-        <Stamp word={x.stamp[0]} line={x.stamp[1]} color={x.stamp[2]} x="56%" y="72%" r={-8} w={130} delay={0.55} />
-        <Float name={p.obj} x="6%" y="70%" size={72} r={-10} delay={0.1} />
-        <div className="ob-widget">{x.widget}</div>
-      </section>
-      <section className="pn pn-main">
-        <motion.div className="ob-problem" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1], delay: 0.06 }}>
-          <Obj name={p.obj} size={30} />
-          <span><small>Your problem{of > 1 ? ` · ${n} of ${of}` : ""}</small><b>{p.sub}</b></span>
-        </motion.div>
-        <motion.p className="ob-cost" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, delay: 0.16 }}><i />Costing you: {x.cost}</motion.p>
-        <Heading eyebrow="Folio's fix for you" title={x.fix} />
-        {cta}
-      </section>
+      <motion.div className="ob-problem" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}>
+        <span className="ob-chip-ic" style={{ background: p.tint }}><Obj name={p.obj} size={22} /></span>
+        <span><small>Your problem{of > 1 ? ` · ${n} of ${of}` : ""}</small><b>{p.sub}</b></span>
+      </motion.div>
+      <motion.p className="ob-cost" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, delay: 0.1 }}><i />Costing you: {x.cost}</motion.p>
+      <Title lead={x.lead} rest={x.rest} />
+      <div className="ob-hero"><div className="ob-widget">{x.widget}</div></div>
+      <Foot>{cta}</Foot>
     </>
   );
-}
-
-function BillNotice({ ccy, delay = 0 }: { ccy: string; delay?: number }) {
-  return <Notice title="Netflix renews tomorrow" body={`${money(ex(1490, ccy), ccy)} on Sapphire Reserve`} delay={delay} when="9:41" />;
 }
 
 /** Google's "G", in its own colours (Google's sign-in branding guidelines). */
@@ -240,8 +211,8 @@ const GoogleG = () => (
   </svg>
 );
 
-/** The account screen: Google first, email below it, sign in for people coming back. */
-function Account({ returning, mode, setMode, currency, setCurrency, error: initialError, onDone }: { returning: boolean; mode: "register" | "login"; setMode: (m: "register" | "login") => void; currency: string; setCurrency: (c: string) => void; error: string; onDone: (u: User) => void }) {
+/** Save the plan to an account: Google first, email instead; sign in for people coming back. */
+function Account({ returning, mode, setMode, currency, setCurrency, total, error: initialError, onDone }: { returning: boolean; mode: "register" | "login"; setMode: (m: "register" | "login") => void; currency: string; setCurrency: (c: string) => void; total: string; error: string; onDone: (u: User) => void }) {
   const [email, setEmail] = useState(returning || mode === "login");
   const [google, setGoogle] = useState(false);
   const [f, setF] = useState({ name: "", email: "", password: "" });
@@ -264,46 +235,45 @@ function Account({ returning, mode, setMode, currency, setCurrency, error: initi
   }
 
   if (done) return (
-    <section className="pn pn-main pn-done" role="status">
-      <motion.span initial={{ scale: 0.6, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.45, bounce: 0.4 }}><Obj name="check-mark-button" size={96} /></motion.span>
-      <Heading eyebrow={mode === "login" ? "Signed in" : "Account created"} title={mode === "login" ? "Welcome Back" : `Welcome, ${done.name.split(" ")[0]}`} />
-    </section>
+    <div className="ob-hero" role="status">
+      <div style={{ display: "grid", justifyItems: "center", gap: 16 }}>
+        <motion.span initial={{ scale: 0.6, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.45, bounce: 0.4 }}><Obj name="check-mark-button" size={96} /></motion.span>
+        <Title center lead={mode === "login" ? "Welcome" : "Saved,"} rest={mode === "login" ? "back." : `${cap(done.name.split(" ")[0])}.`} />
+      </div>
+    </div>
   );
 
   return (
     <>
-      <section className="pn pn-art pn-account" aria-hidden="true">
-        <CardFan compact />
-        <Stamp word="APPROVED" line="FOLIO" color="#1f6b3a" x="4%" y="62%" r={-12} w={124} delay={0.5} />
-        <Float name="locked" x="76%" y="62%" size={54} r={10} delay={0.4} />
-      </section>
-      <section className="pn pn-main">
-        <Heading eyebrow={mode === "register" ? "Almost there" : "Good to see you"} title={mode === "register" ? "Create Your Account" : "Welcome Back"} />
-        <div className="ob-actions">
-          {google && <button className="ob-cta google" onClick={() => { location.href = `/api/auth/google?currency=${encodeURIComponent(currency)}`; }}><span className="g"><GoogleG /></span>Continue with Google</button>}
-          {!email && <button className={google ? "ob-ghost" : "ob-cta"} onClick={() => setEmail(true)}><Icon name="mail" />Continue with Email</button>}
-        </div>
-        <AnimatePresence initial={false}>
-          {email && (
-            <motion.form key="form" className="ob-form" onSubmit={submit} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}>
-              {mode === "register" && <input className="ob-input" value={f.name} onChange={set("name")} placeholder="Your name" aria-label="Your name" autoComplete="name" required />}
-              <input className="ob-input" type="email" value={f.email} onChange={set("email")} placeholder="Email" aria-label="Email" autoComplete="email" required />
-              <input className="ob-input" type="password" value={f.password} onChange={set("password")} placeholder={mode === "register" ? "Password (10+ characters)" : "Password"} aria-label="Password"
-                autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={mode === "register" ? 10 : undefined} required />
-              {mode === "register" && (
-                <label className="ob-input ob-select"><span>Main currency</span>
-                  <select value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
-                </label>
-              )}
-              <button className={google ? "ob-ghost" : "ob-cta"} disabled={busy}>{busy ? "One moment…" : mode === "register" ? "Create Account" : "Sign In"}</button>
-            </motion.form>
-          )}
-        </AnimatePresence>
-        {error && <p className="ob-error" role="alert">{error}</p>}
+      {!email && <div className="ob-hero"><Wallet total={total} chip="Your plan is ready" /></div>}
+      <Title lead={mode === "register" ? "Save your" : "Welcome"} rest={mode === "register" ? "plan." : "back."} sub={mode === "register" ? "So everything you picked is here tomorrow." : "Sign in to pick up where you left off."} />
+      <AnimatePresence initial={false}>
+        {email && (
+          <motion.form key="form" className="ob-form" onSubmit={submit} id="ob-auth" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}>
+            {mode === "register" && <input className="ob-input" value={f.name} onChange={set("name")} placeholder="Your name" aria-label="Your name" autoComplete="name" required />}
+            <input className="ob-input" type="email" value={f.email} onChange={set("email")} placeholder="Email" aria-label="Email" autoComplete="email" required />
+            <input className="ob-input" type="password" value={f.password} onChange={set("password")} placeholder={mode === "register" ? "Password (10+ characters)" : "Password"} aria-label="Password"
+              autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={mode === "register" ? 10 : undefined} required />
+            {mode === "register" && (
+              <label className="ob-input ob-select"><span>Main currency</span>
+                <select value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
+              </label>
+            )}
+          </motion.form>
+        )}
+      </AnimatePresence>
+      {error && <p className="ob-error" role="alert">{error}</p>}
+      <Foot>
+        {email
+          ? <button className="ob-cta" form="ob-auth" disabled={busy}>{busy ? "One moment…" : mode === "register" ? "Create account" : "Sign in"}</button>
+          : google
+            ? <button className="ob-cta" onClick={() => { location.href = `/api/auth/google?currency=${encodeURIComponent(currency)}`; }}><GoogleG />Continue with Google</button>
+            : <button className="ob-cta" onClick={() => setEmail(true)}>Continue with email</button>}
+        {!email && google && <button className="ob-alt" onClick={() => setEmail(true)}>Use email instead</button>}
         <button className="ob-link" onClick={() => { setMode(mode === "register" ? "login" : "register"); setEmail(true); setError(""); }}>
           {mode === "register" ? <>Already have an account? <b>Sign in</b></> : <>New to Folio? <b>Create an account</b></>}
         </button>
-      </section>
+      </Foot>
     </>
   );
 }
