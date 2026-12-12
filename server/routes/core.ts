@@ -12,7 +12,7 @@ import { messagesFromFile, splitMessages } from "../../shared/sms.js";
 import { categoryByKey, ensureWallet, fingerprint, findDuplicate, importMessages, previewMessages, resolveCategory, type IncomingSms } from "../services/ingest.js";
 import { homeInsights } from "../services/insights.js";
 import { liveRates } from "../services/fxlive.js";
-import { afterTransactions, budgetCheck, notify, vapidKeys } from "../services/notify.js";
+import { afterTransactions, budgetCheck, testPush, vapidKeys } from "../services/notify.js";
 import { NOTIFY_KINDS } from "../auth.js";
 import { incomeSummary, monthComparison, monthSummary, rates, recurring, thisMonth, today, userRow } from "../services/summary.js";
 
@@ -434,10 +434,11 @@ core.post("/push/unsubscribe", h(async (req, res) => {
   await run("DELETE FROM push_subs WHERE user_id = ? AND endpoint = ?", req.user.id, String(req.body?.endpoint ?? ""));
   res.json({ ok: true });
 }));
+/** Sends a test to every device on the account and says, per device, what its push service answered. */
 core.post("/push/test", h(async (req, res) => {
-  const reached = await notify(req.user, "test", "test", { title: "Notifications are on", body: "Folio will let you know about your budget, payments and new transactions.", url: "/#settings" });
-  if (!reached) bad("No device received it. Turn notifications on again on this device.");
-  res.json({ ok: true, reached });
+  const mine = typeof req.body?.endpoint === "string" ? req.body.endpoint : "";
+  const devices = (await testPush(req.user)).map((d) => ({ service: d.service, since: d.since, thisDevice: !!mine && d.endpoint === mine, ...d.result }));
+  res.json({ ok: devices.some((d) => d.ok), devices });
 }));
 export const ingestBody = incoming;
 

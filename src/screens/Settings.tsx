@@ -13,7 +13,8 @@ import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
 import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 const THEME_LABEL: Record<ThemePref, string> = { system: "System", light: "Light", dark: "Dark" };
-import { disablePush, enablePush, isIOS, pushState, type PushState } from "../ui/push.ts";
+import { disablePush, enablePush, isIOS, pushState, sendTest, showLocal, type PushState, type TestResult } from "../ui/push.ts";
+import { haptic, hapticsOn } from "../ui/haptics.ts";
 
 export function Settings() {
   const { user, setUser, accounts, categories, version, refresh, openAccount, openImport, startTour, go } = useApp();
@@ -231,7 +232,7 @@ function CategoriesSheet({ rules, onClose, onOpen }: { rules: any[]; onClose: ()
 }
 
 const ALERTS: { key: "budget" | "scholarship" | "card" | "transactions" | "daily" | "weekly" | "investing" | "quiet"; icon: string; title: string; sub: string }[] = [
-  { key: "transactions", icon: "tray", title: "Spending", sub: "\"Spent ¥494 at 7-Eleven\", as bank messages arrive by automatic import" },
+  { key: "transactions", icon: "tray", title: "Every transaction", sub: "Whenever anyone on your account adds one (pasted SMS, by hand or automatic): what, where and on which card" },
   { key: "budget", icon: "percent", title: "Budget", sub: "Spending fast, at your alert level, over, and back under" },
   { key: "scholarship", icon: "cap", title: "Scholarship and income", sub: "Landing soon, just came in, or still waiting" },
   { key: "card", icon: "card", title: "Cards", sub: "A bill due in three days, and a forex card running low" },
@@ -256,7 +257,20 @@ function Notifications() {
     finally { setBusy(false); }
   }
   async function turnOff() { setBusy(true); try { setState(await disablePush()); toast("Notifications are off for this device"); } finally { setBusy(false); } }
-  async function test() { await api("/push/test", { body: {} }); }
+  const [test, setTest] = useState<TestResult | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [feel, setFeel] = useState(hapticsOn);
+  async function runTest() {
+    setTesting(true); setTest(null);
+    try { const r = await sendTest(); setTest(r); haptic(r.ok ? "success" : "error"); }
+    catch (e: any) { haptic("error"); toast(e.message ?? "Couldn't send a test"); }
+    finally { setTesting(false); }
+  }
+  async function runLocal() {
+    try { await showLocal(); haptic("success"); }
+    catch (e: any) { haptic("error"); toast(e?.message ?? "This device couldn't show a notification"); }
+  }
+  function setHaptics(on: boolean) { try { localStorage.setItem("folio-haptics", on ? "1" : "0"); } catch { /* private mode */ } setFeel(on); if (on) haptic("success"); }
   async function setPref(key: string, on: boolean) {
     try { const r = await api("/me", { method: "PATCH", body: { notify: { [key]: on } } }); setUser(r.user); } catch (e: any) { toast(e.message); }
   }
@@ -281,9 +295,18 @@ function Notifications() {
           </>)}
           {state === "on" && (<>
             <div className="row" style={{ gap: 10 }}><span className="badge verified">On</span><span className="subhead">Notifications are on for this device</span></div>
-            <div className="duo"><GlassActionButton material="tinted" className="w-full bg-white/75 dark:bg-black/60 dark:text-white" onAction={test} pendingLabel="Sending…" successLabel="Sent: check your phone" errorLabel="Didn’t send. Try again" resetAfter={2600}>Send a test</GlassActionButton><button className="btn gray" disabled={busy} onClick={turnOff}>Turn off here</button></div>
+            <button className="btn gray" disabled={busy} onClick={turnOff}>Turn off on this device</button>
           </>)}
           {state === null && <div className="skeleton" style={{ height: 44 }} />}
+        </div>
+        <div className="card stack notif-test" style={{ gap: 10 }}>
+          <div className="headline">Test notifications</div>
+          <p className="subhead muted" style={{ margin: 0 }}>Sends a test to every device with notifications on, and shows what {isIOS() ? "Apple" : "the push service"} answered for each.</p>
+          <div className="duo">
+            <button className="btn primary" disabled={testing} onClick={runTest}><Icon name="send" />{testing ? "Sending…" : "Send a test"}</button>
+            {state === "on" && <button className="btn gray" onClick={runLocal}><Icon name="bell" />Show one here</button>}
+          </div>
+          {test && <TestReport result={test} />}
         </div>
         <div className="list">
           {ALERTS.map((a) => (
@@ -294,8 +317,40 @@ function Notifications() {
             </div>
           ))}
         </div>
+        <div className="section-label">Feel</div>
+        <div className="list">
+          <div className="cell notif-row">
+            <span className="tx-icon soft" style={{ ["--tint" as any]: "var(--accent)" }}><Icon name="wave" /></span>
+            <div className="grow lg-switch"><Switch label="Haptics" description="A light tap on buttons and tabs, and a firmer one when a transaction is added or something fails" labelSide="left" color={resolved === "dark" ? "#2a9a6c" : "#0f3b34"} theme={resolved} checked={feel} onChange={setHaptics} /></div>
+          </div>
+        </div>
       </div>
     </section>
+  );
+}
+
+/** What each device's push service said to the test, in words a person can act on. */
+function TestReport({ result }: { result: TestResult }) {
+  if (!result.devices.length) return <p className="footnote" role="status" style={{ margin: 0 }}>No device has notifications on for this account yet. Turn them on above, on the phone you want them on.</p>;
+  const date = (d: string) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const why = (d: TestResult["devices"][number]) =>
+    d.removed ? "Its subscription had expired, so it was removed. Open Folio on that device and turn notifications on again."
+    : d.status === 403 ? `${d.service} refused Folio's signature (${d.reason}).`
+    : d.status === 400 ? `${d.service} rejected the message (${d.reason}).`
+    : `${d.service} didn't accept it${d.status ? ` (${d.status}${d.reason ? `: ${d.reason}` : ""})` : d.reason ? ` (${d.reason})` : ""}.`;
+  return (
+    <div className="stack" role="status" style={{ gap: 6 }}>
+      {result.devices.map((d, i) => (
+        <div key={i} className="row" style={{ gap: 10, alignItems: "flex-start" }}>
+          <span className={`badge ${d.ok ? "verified" : "neg"}`}>{d.ok ? "Sent" : "Failed"}</span>
+          <div className="grow">
+            <div className="subhead">{d.thisDevice ? "This device" : `${d.service} device`}<span className="muted"> · on since {date(d.since)}</span></div>
+            <div className="footnote muted">{d.ok ? `${d.service} accepted it. It should appear within a few seconds.` : why(d)}</div>
+          </div>
+        </div>
+      ))}
+      {result.ok && <p className="caption faint" style={{ margin: 0 }}>Sent but nothing appeared? {isIOS() ? "On the iPhone: Settings → Notifications → Folio → Allow Notifications, and check a Focus mode isn't holding it." : "Check this browser and your system allow notifications from Folio."}</p>}
+    </div>
   );
 }
 

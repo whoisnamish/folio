@@ -61,7 +61,7 @@ export function Home() {
 /* ================================ Website: Overview ================================ */
 
 function OverviewScreen() {
-  const { user, go, openTxn, openImport, openAccount, openCard } = useApp();
+  const { user, go, openTxn, openImport, openAccount, openCard, addExpense } = useApp();
   const d = useHomeData();
   const port = useLoad(() => api("/portfolio?range=1M"), []);
   const [frontId, setFrontId] = useState<number | null>(null);
@@ -81,10 +81,10 @@ function OverviewScreen() {
         </label>
         {/* Two related actions as liquid glass: white for spending, the green body for money in. */}
         <Suspense fallback={<>
-          <button className="btn gray" onClick={() => openTxn("new")}><Icon name="arrowUR" />Add Expense</button>
+          <button className="btn gray" onClick={addExpense}><Icon name="arrowUR" />Add Expense</button>
           <button className="btn primary" onClick={() => openTxn("new-income")}><Icon name="plus" />Add Income</button>
         </>}>
-          <AddActions onExpense={() => openTxn("new")} onIncome={() => openTxn("new-income")} />
+          <AddActions onExpense={addExpense} onIncome={() => openTxn("new-income")} />
         </Suspense>
       </div>
     </div>
@@ -317,7 +317,7 @@ function BalancesPanel({ accounts, base, rates, hide, className = "" }: { accoun
 /* ================================ Phone: Cash ================================ */
 
 function Cash() {
-  const { user, go, openTxn, openImport, openAccount, openCard, version } = useApp();
+  const { user, go, openTxn, openImport, openAccount, openCard, version, addExpense } = useApp();
   const d = useHomeData();
   const [frontId, setFrontId] = useState<number | null>(null);
   const data = d.home.data;
@@ -364,7 +364,7 @@ function Cash() {
       </section>
 
       <nav className="acts rise d1" aria-label="Quick actions" data-tour="summary">
-        <button className="act" onClick={() => openTxn("new")}><span className="c"><Icon name="arrowUR" /></span>Add Expense</button>
+        <button className="act" onClick={addExpense}><span className="c"><Icon name="arrowUR" /></span>Add Expense</button>
         <button className="act" onClick={() => openTxn("new-income")}><span className="c"><Icon name="plus" /></span>Add Income</button>
         <button className="act" onClick={() => (front ? openCard(front) : openAccount("new"))}><span className="c"><Icon name="bank" /></span>Card Details</button>
         <button className="act" onClick={() => { handOff("type", ""); go("activity"); }}><span className="c"><Icon name="receipt" /></span>Statements</button>

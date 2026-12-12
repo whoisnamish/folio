@@ -16,6 +16,8 @@ export interface AppCtx {
   /** Card/account detail sheet: the card, its month and its transactions. */
   openCard: (a: Account) => void;
   openImport: (text?: string) => void;
+  /** "Add expense": bank message first, manual entry offered below it. */
+  addExpense: () => void;
   openAccount: (a: Account | "new") => void;
 }
 export const Ctx = createContext<AppCtx>(null as any);
