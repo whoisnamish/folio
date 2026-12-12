@@ -86,23 +86,39 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
   const [currency, setCurrency] = useState(saved?.currency ?? guessCurrency());
   const [spend, setSpend] = useState(saved?.spend ?? spendRange(saved?.currency ?? guessCurrency()).start);
   const at = FLOW.indexOf(step);
+  // The fix is told one problem at a time: your problem → what it costs you → Folio's fix for you.
+  const [fixAt, setFixAt] = useState(0);
+  const [fixDir, setFixDir] = useState(1);
 
   useEffect(() => { if (problems.length) writeIntro({ problems, spend, currency }); }, [problems, spend, currency]);
   // The night sky shows through only on the last screen.
   useEffect(() => { document.documentElement.dataset.onboarding = step === "account" ? "sky" : "dark"; return () => { delete document.documentElement.dataset.onboarding; }; }, [step]);
 
   const go = (s: Step) => { const d = FLOW.indexOf(s) - at; setDir(d >= 0 ? 1 : -1); setStep(s); };
-  const next = () => { haptic("light"); go(FLOW[Math.min(at + 1, FLOW.length - 1)]); };
-  const back = () => go(FLOW[Math.max(at - 1, 0)]);
+  const next = () => {
+    haptic("light");
+    if (step === "fix" && fixAt < list.length - 1) { setFixDir(1); setFixAt(fixAt + 1); return; }
+    if (step === "missing") setFixAt(0);
+    go(FLOW[Math.min(at + 1, FLOW.length - 1)]);
+  };
+  const back = () => {
+    if (step === "fix" && fixAt > 0) { setFixDir(-1); setFixAt(fixAt - 1); return; }
+    if (step === "account") setFixAt(Math.max(0, list.length - 1));
+    go(FLOW[Math.max(at - 1, 0)]);
+  };
   const toggle = (id: ProblemId) => { haptic("selection"); setProblems((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); };
   const pickCurrency = (c: string) => { setCurrency(c); setSpend(spendRange(c).start); };
   const chosen = PROBLEMS.filter((p) => problems.includes(p.id));
+  const list = chosen.length ? chosen : PROBLEMS.slice(0, 2);
   const monthly = Math.round(spend * KEEP);
+  // Progress counts each problem's screen: welcome, problem, cost, one per problem, account.
+  const units = 4 + list.length;
+  const done = step === "fix" ? 3 + fixAt + 1 : step === "account" ? units : at + 1;
 
   return (
     <MotionConfig reducedMotion="user">
       <div className={`wl ${step === "account" ? "on-sky" : ""}`}>
-        <TopProgress value={returning && step === "account" ? 1 : (at + 1) / FLOW.length} label="Onboarding progress" />
+        <TopProgress value={returning && step === "account" ? 1 : done / units} label="Onboarding progress" />
         <header className="wl-top">
           {at > 0 && !(step === "account" && returning) ? <button className="wl-back" onClick={back} aria-label="Back"><Icon name="back" /></button> : <span />}
           <span />
@@ -145,37 +161,21 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
                 </div>
                 <div className="wl-copy">
                   <motion.h1 className="wl-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.1 }}>
-                    You could keep <span className="wl-figure"><Odometer text={money(monthly * 12, currency)} /></span> a year
+                    You're missing <span className="wl-figure"><Odometer text={money(monthly * 12, currency)} /></span> a year
                   </motion.h1>
-                  <p className="wl-note">Example: 10% of your spending.</p>
-                  <ul className="wl-missing">
-                    {(chosen.length ? chosen : PROBLEMS.slice(0, 2)).slice(0, 3).map((p, i) => (
-                      <motion.li key={p.id} {...rowIn(i, 0.35)}>
-                        <span className="wl-minus" aria-hidden="true" />{p.missing}
-                      </motion.li>
-                    ))}
-                  </ul>
+                  <p className="wl-note">Example: 10% of what you spend, kept once you can see it.</p>
                 </div>
               </>}
 
-              {step === "fix" && <>
-                <div className="wl-hero stack">
-                  {(chosen.length ? chosen : PROBLEMS.slice(0, 2)).slice(0, 3).map((p, i) => {
-                    const W = { spending: Purchases, bills: BillNotice, spread: CardsCard, overspend: BudgetCard, saving: GoalCard }[p.id];
-                    return <div key={p.id} className="wl-layer" style={{ zIndex: 3 - i }}><W ccy={currency} delay={0.1 + i * 0.14} compact /></div>;
-                  })}
+              {step === "fix" && (
+                <div className="fx-wrap">
+                  <AnimatePresence mode="popLayout" initial={false} custom={fixDir}>
+                    <motion.div key={list[fixAt].id} className="fx-story" custom={fixDir} {...STEP_MOTION}>
+                      <Story p={list[fixAt]} n={fixAt + 1} of={list.length} ccy={currency} spend={spend} monthly={monthly} />
+                    </motion.div>
+                  </AnimatePresence>
                 </div>
-                <div className="wl-copy">
-                  <motion.h1 className="wl-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.1 }}>Set up around you</motion.h1>
-                  <ul className="wl-fixes">
-                    {(chosen.length ? chosen : PROBLEMS.slice(0, 2)).map((p, i) => (
-                      <motion.li key={p.id} {...rowIn(i, 0.3)}>
-                        <span className="wl-tick" aria-hidden="true"><Icon name="check" /></span>{p.fix}
-                      </motion.li>
-                    ))}
-                  </ul>
-                </div>
-              </>}
+              )}
 
               {step === "account" && <Account returning={returning} currency={currency} setCurrency={setCurrency} error={ERRORS[new URLSearchParams(hash.split("?")[1] ?? "").get("error") ?? ""] ?? ""} onDone={onDone} />}
             </motion.section>
@@ -184,12 +184,43 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
 
         {step !== "account" && (
           <footer className="wl-foot">
-            <button className="wl-cta" disabled={step === "problem" && !problems.length} onClick={next}>{step === "fix" ? "Create my account" : "Continue"}</button>
+            <button className="wl-cta" disabled={step === "problem" && !problems.length} onClick={next}>{step === "fix" && fixAt === list.length - 1 ? "Create my account" : step === "fix" ? "Next problem" : "Continue"}</button>
             {step === "welcome" ? <button className="wl-link" onClick={() => go("account")}>I already have an account</button> : <span className="wl-link-space" />}
           </footer>
         )}
       </div>
     </MotionConfig>
+  );
+}
+
+/** One problem's story: their words, what it costs them, and Folio's fix, built with their numbers. */
+function Story({ p, n, of, ccy, spend, monthly }: { p: (typeof PROBLEMS)[number]; n: number; of: number; ccy: string; spend: number; monthly: number }) {
+  const step = ccy === "JPY" ? 1000 : ccy === "INR" ? 500 : 10;
+  const budget = Math.max(step, Math.round((spend * 0.9) / step) * step), daily = Math.round(budget / 30);
+  const plan: Record<ProblemId, { cost: string; fix: string; widget: React.ReactNode }> = {
+    spending: { cost: `${money(spend, ccy)} a month with no clear picture of where it goes`, fix: "Every purchase sorted the moment your bank texts", widget: <Purchases ccy={ccy} delay={0.75} compact /> },
+    bills: { cost: "Renewals you'd cancel keep charging, unnoticed", fix: "A heads-up before every bill and renewal", widget: <BillNotice ccy={ccy} delay={0.75} /> },
+    spread: { cost: "No single number for what you actually have", fix: "One live balance across every card and currency", widget: <CardsCard ccy={ccy} delay={0.75} /> },
+    overspend: { cost: "You find out after the money's already gone", fix: `A ${money(budget, ccy)} budget, ${money(daily, ccy)} a day`, widget: <BudgetCard ccy={ccy} delay={0.75} left={Math.round(budget * 0.77)} daily={daily} /> },
+    saving: { cost: `${money(monthly, ccy)} a month that could be saved, spent instead`, fix: `${money(monthly, ccy)} set aside first, every month`, widget: <GoalCard ccy={ccy} delay={0.75} monthly={monthly} /> },
+  };
+  const x = plan[p.id];
+  return (
+    <>
+      <motion.div className="fx-block" {...rowIn(0, 0.08)}>
+        <span className="fx-eye">Your problem{of > 1 ? ` · ${n} of ${of}` : ""}</span>
+        <span className="fx-problem"><span className="wl-opt-ic tile" style={{ backgroundColor: p.tint }}><Icon name={p.icon} /></span>{p.label}</span>
+      </motion.div>
+      <motion.div className="fx-block" {...rowIn(1, 0.16)}>
+        <span className="fx-eye red">What it costs you</span>
+        <span className="fx-cost"><span className="wl-minus" aria-hidden="true" />{x.cost}</span>
+      </motion.div>
+      <motion.div className="fx-block fix" {...rowIn(2, 0.2)}>
+        <span className="fx-eye green">Folio's fix for you</span>
+        <h1 className="fx-title">{x.fix}</h1>
+        <div className="fx-widget">{x.widget}</div>
+      </motion.div>
+    </>
   );
 }
 
