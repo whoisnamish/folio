@@ -29,7 +29,7 @@ export function BootSplash({ ready }: { ready: boolean }) {
     // plays over a settled page instead of competing with it. Give up waiting after 1.5 s.
     const until = performance.now() + wait + 1500;
     // Any first screen counts once it has drawn and its loading placeholders are gone.
-    const settled = () => !!document.querySelector(".screen, .wl, .setup") && !document.querySelector(".screen .skeleton");
+    const settled = () => !!document.querySelector(".screen, .ob, .setup") && !document.querySelector(".screen .skeleton");
     const poll = () => { if (settled() || performance.now() > until) go(); else t = setTimeout(poll, 50); };
     const go = () => raf = requestAnimationFrame(() => raf = requestAnimationFrame(() => {
       const st = stage.current;
