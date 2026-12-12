@@ -442,3 +442,40 @@ test("notification wording: spending, top-ups, money in, low balance, quiet hour
     await run("DELETE FROM push_subs WHERE endpoint = ?", sub.endpoint);
   } finally { setPushSender(null); setPushClock(null); }
 });
+
+test("Continue with Google: off without keys; state checked; verified email signs in or creates the account", async () => {
+  const { setGoogleFetch } = await import("../server/google.ts");
+  const raw = (path: string, cookie = "") => fetch(base + path, { redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
+  assert.deepEqual(await (await raw("/auth/providers")).json(), { google: false });
+  assert.equal((await raw("/auth/google")).headers.get("location"), "/#signup?error=google-off");
+  process.env.GOOGLE_CLIENT_ID = "test-client"; process.env.GOOGLE_CLIENT_SECRET = "test-secret";
+  let verified = true;
+  setGoogleFetch((async (url: string) => String(url).includes("/token")
+    ? new Response(JSON.stringify({ access_token: "at" }))
+    : new Response(JSON.stringify({ email: "Google.Person@example.com", email_verified: verified, name: "Google Person" }))) as any);
+  try {
+    assert.deepEqual(await (await raw("/auth/providers")).json(), { google: true });
+    const start = await raw("/auth/google?currency=INR");
+    const to = new URL(start.headers.get("location")!);
+    assert.equal(to.host, "accounts.google.com");
+    assert.equal(to.searchParams.get("client_id"), "test-client");
+    const state = to.searchParams.get("state")!;
+    const stateCookie = start.headers.get("set-cookie")!.split(";")[0];
+    // A forged state is refused.
+    assert.equal((await raw(`/auth/google/callback?code=c&state=nope${"x".repeat(state.length - 4)}`, stateCookie)).headers.get("location"), "/#signup?error=google-state");
+    // An unverified email is refused.
+    verified = false;
+    assert.equal((await raw(`/auth/google/callback?code=c&state=${state}`, stateCookie)).headers.get("location"), "/#signup?error=google-unverified");
+    verified = true;
+    const done = await raw(`/auth/google/callback?code=c&state=${state}`, stateCookie);
+    assert.equal(done.headers.get("location"), "/#home");
+    const session = done.headers.getSetCookie().find((c) => c.startsWith("folio_session="))!.split(";")[0];
+    const me = await (await fetch(base + "/me", { headers: { Cookie: session } })).json() as any;
+    assert.equal(me.user.email, "google.person@example.com");
+    assert.equal(me.user.baseCurrency, "INR", "the currency chosen before sign-up");
+    // Signing in again reaches the same account.
+    const again = await raw(`/auth/google/callback?code=c&state=${state}`, stateCookie);
+    const s2 = again.headers.getSetCookie().find((c) => c.startsWith("folio_session="))!.split(";")[0];
+    assert.equal(((await (await fetch(base + "/me", { headers: { Cookie: s2 } })).json()) as any).user.id, me.user.id);
+  } finally { delete process.env.GOOGLE_CLIENT_ID; delete process.env.GOOGLE_CLIENT_SECRET; setGoogleFetch(null); }
+});

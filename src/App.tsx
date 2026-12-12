@@ -11,7 +11,7 @@ import { haptic } from "./ui/haptics.ts";
 import { Sky } from "./ui/Sky.tsx";
 import { Flag, currencyName } from "./ui/parts.tsx";
 import { handOff, usePref } from "./ui/prefs.ts";
-import { Auth } from "./screens/Auth.tsx";
+import { Welcome, applyIntro } from "./screens/Welcome.tsx";
 import { Home } from "./screens/Home.tsx";
 import { LiquidPill, useLiquidGlass } from "./ui/Liquid.tsx";
 import { FlingBlur } from "./ui/Fling.tsx";
@@ -88,7 +88,7 @@ export function App() {
     navigator.serviceWorker.addEventListener("message", f);
     return () => navigator.serviceWorker.removeEventListener("message", f);
   }, []);
-  useEffect(() => { if (user === undefined) return; try { if (user) localStorage.setItem("folio-signed-in", "1"); else localStorage.removeItem("folio-signed-in"); } catch { /* storage off */ } }, [user?.id, user === null]);
+  useEffect(() => { if (user === undefined) return; try { if (user) { localStorage.setItem("folio-signed-in", "1"); localStorage.setItem("folio-has-account", "1"); } else localStorage.removeItem("folio-signed-in"); } catch { /* storage off */ } }, [user?.id, user === null]);
   // After launch settles, quietly fetch the other screens' code so switching to them is instant.
   useEffect(() => {
     if (!user) return;
@@ -121,7 +121,7 @@ export function App() {
   }, [setup]);
 
   useEffect(() => {
-    api("/me").then((r) => setUser(r.user)).catch(() => setUser(null));
+    api("/me").then((r) => applyIntro(r.user)).then(setUser).catch(() => setUser(null));
     const out = () => setUser(null), hash = () => goRef.current(tabFromHash());
     window.addEventListener("folio:signed-out", out);
     window.addEventListener("hashchange", hash);
@@ -162,7 +162,7 @@ export function App() {
   }), [user, version, refresh, accounts, categories, go, tab]);
 
   if (user === undefined) return <><Sky />{veil}</>;
-  if (!user) return <><Sky />{veil}<Auth onDone={(u) => { setUser(u); go("home"); }} /><ToastHost /></>;
+  if (!user) return <><Sky night />{veil}<Welcome onDone={(u) => { applyIntro(u).then((v) => { setUser(v); go("home"); }); }} /><ToastHost /></>;
 
   const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings }[tab];
   const first = user.name.split(" ")[0];

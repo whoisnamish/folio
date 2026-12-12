@@ -12,9 +12,10 @@ import { PALETTE, moonUrl, paintTile, type Mode } from "./skyPaint.ts";
  * frame, so the frosted panels above it only re-blur a few times a second.
  */
 
-export function Sky() {
+/** `night` forces the night sky (onboarding is always dark, whatever the theme). */
+export function Sky({ night = false }: { night?: boolean } = {}) {
   const { resolved } = useTheme();
-  const mode: Mode = resolved === "dark" ? "night" : "day";
+  const mode: Mode = night || resolved === "dark" ? "night" : "day";
   const ref = useRef<HTMLCanvasElement>(null);
   const [tw, setTw] = useState(0);
   const [moon, setMoon] = useState<string | null>(null);

@@ -3,6 +3,7 @@ import { ConfigError, explainDbError, ready } from "./db.js";
 import { secretConfigured } from "./crypto.js";
 import { changePassword, csrf, HttpError, login, logout, register, requireUser, userByIngestToken } from "./auth.js";
 import { afterImport, core, h, ingestBody } from "./routes/core.js";
+import { googleCallback, googleStart, providers } from "./google.js";
 import { scheduledRun } from "./services/notify.js";
 import { income } from "./routes/income.js";
 import { portfolio } from "./routes/portfolio.js";
@@ -37,6 +38,9 @@ app.use("/api", express.json({ limit: "5mb" }), (_req, res, next) => { res.setHe
 app.post("/api/auth/register", h(register));
 app.post("/api/auth/login", h(login));
 app.post("/api/auth/logout", h(logout));
+app.get("/api/auth/providers", providers);
+app.get("/api/auth/google", googleStart);
+app.get("/api/auth/google/callback", h(googleCallback));
 
 /**
  * Personal ingest endpoint for automations that can see incoming SMS on the user's own device

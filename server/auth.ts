@@ -30,7 +30,8 @@ export function notifyPrefs(raw: string | null | undefined): NotifyPrefs {
 }
 
 /** First-run setup answers, as stored. Unknown keys are dropped. */
-export interface Profile { goals?: string[]; incomes?: string[]; setupStep?: number; setupDone?: boolean }
+/** problems: what the person said gets in the way (asked before sign-up); spendMinor: their rough monthly spending. */
+export interface Profile { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; setupStep?: number; setupDone?: boolean }
 export function parseProfile(raw: string | null | undefined): Profile {
   try { const p = raw ? JSON.parse(raw) : {}; return p && typeof p === "object" ? p : {}; } catch { return {}; }
 }
@@ -51,11 +52,22 @@ function cookieOf(req: Request): string | null {
   const m = (req.headers.cookie ?? "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
   return m ? decodeURIComponent(m[1]) : null;
 }
-async function startSession(res: Response, userId: number) {
+/** A new account with the default categories. Shared by email sign-up and Google. */
+export async function createUser(email: string, name: string, passHash: string, base: string) {
+  return tx(async () => {
+    const t = now();
+    const uid = await insert("INSERT INTO users(email,name,pass_hash,base_currency,last_reviewed_at,created_at) VALUES (?,?,?,?,?,?)", email, name, passHash, base, t, t);
+    // One statement for all categories: sign-up is a few round trips, not twenty.
+    await run(`INSERT INTO categories(user_id,key,name,icon,slot,kind) VALUES ${DEFAULT_CATEGORIES.map(() => "(?,?,?,?,?,?)").join(",")}`,
+      ...DEFAULT_CATEGORIES.flatMap((c) => [uid, c.key, c.name, c.icon, c.slot, c.kind]));
+    return uid;
+  });
+}
+export async function startSession(res: Response, userId: number) {
   const token = randomToken();
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5);
   await run("INSERT INTO sessions(token_hash, user_id, expires_at, created_at) VALUES (?,?,?,?)", sha256(token), userId, expires.toISOString(), now());
-  res.setHeader("Set-Cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${PROD ? "; Secure" : ""}`);
+  res.append("Set-Cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${PROD ? "; Secure" : ""}`);
 }
 
 export function publicUser(u: User) {
@@ -96,15 +108,7 @@ export async function register(req: Request, res: Response) {
   if (!name) throw new HttpError(400, "Enter your name.");
   if (password.length < 10) throw new HttpError(400, "Use a password of at least 10 characters.");
   if (await get("SELECT 1 FROM users WHERE email = ?", email)) throw new HttpError(409, "An account with this email already exists.");
-  const hash = await hashPassword(password);
-  const id = await tx(async () => {
-    const t = now();
-    const uid = await insert("INSERT INTO users(email,name,pass_hash,base_currency,last_reviewed_at,created_at) VALUES (?,?,?,?,?,?)", email, name, hash, base, t, t);
-    // One statement each for categories and cards: sign-up is a few round trips, not twenty.
-    await run(`INSERT INTO categories(user_id,key,name,icon,slot,kind) VALUES ${DEFAULT_CATEGORIES.map(() => "(?,?,?,?,?,?)").join(",")}`,
-      ...DEFAULT_CATEGORIES.flatMap((c) => [uid, c.key, c.name, c.icon, c.slot, c.kind]));
-    return uid;
-  });
+  const id = await createUser(email, name, await hashPassword(password), base);
   await startSession(res, id);
   res.status(201).json({ user: publicUser((await get<User>("SELECT * FROM users WHERE id = ?", id))!) });
 }
