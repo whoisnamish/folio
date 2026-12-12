@@ -1,13 +1,12 @@
 /**
- * Onboarding's visual language (after an editorial reference): two light rounded panels on a black
- * frame, one holding a tactile picture (real cards, inked rubber stamps, 3D objects) and one holding
- * the words and a single black pill button.
- *
- * The 3D objects are Microsoft's Fluent Emoji (MIT licence, public/obj/LICENSE.txt).
+ * Onboarding's visual language: Folio's night (dark glass over the dot-cloud sky, Folio green) with
+ * tactile, glossy objects — a wallet of real card art, stickers that land on a board when you pick
+ * a chip, 3D objects (Microsoft's Fluent Emoji, MIT licence, public/obj/LICENSE.txt), and two-tone
+ * titles: the first line white, the rest grey.
  */
-import { motion } from "motion/react";
-import { useId } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { Icon } from "./Icon.tsx";
+import { Odometer } from "./parts.tsx";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
@@ -16,85 +15,92 @@ export function Obj({ name, size = 44, className = "" }: { name: string; size?: 
   return <img className={`ob-obj ${className}`} src={`/obj/${name}.webp`} width={size} height={size} alt="" draggable={false} decoding="async" />;
 }
 
-/** A floating 3D object in a picture panel: drops in, then sits at its angle. */
-export function Float({ name, x, y, size = 64, r = 0, delay = 0 }: { name: string; x: string; y: string; size?: number; r?: number; delay?: number }) {
-  return (
-    <motion.span className="ob-float" style={{ left: x, top: y, width: size, height: size }} aria-hidden="true"
-      initial={{ opacity: 0, y: 18, scale: 0.9, rotate: r - 8 }} animate={{ opacity: 1, y: 0, scale: 1, rotate: r }}
-      transition={{ type: "spring", visualDuration: 0.5, bounce: 0.25, delay }}>
-      <Obj name={name} size={size} />
-    </motion.span>
-  );
-}
-
 /**
- * A rubber stamp in ink: double border, a big word, a small line, slightly uneven like a real
- * impression (an SVG turbulence filter roughens the edges and leaves speckles).
+ * Progress as segments across the top, one per step. The current segment fills by scaleX
+ * (compositor only, 450 ms ease-in-out), so it glides at full frame rate.
  */
-export function Stamp({ word, line, color = "#2b3a8f", x, y, r = -8, w = 150, round = false, delay = 0 }: { word: string; line?: string; color?: string; x: string; y: string; r?: number; w?: number; round?: boolean; delay?: number }) {
-  const id = useId().replace(/:/g, "");
-  const h = round ? w : Math.round(w * 0.52);
+export function Segments({ n, at, part = 1 }: { n: number; at: number; part?: number }) {
   return (
-    <motion.svg className="ob-stamp" width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ left: x, top: y, color }} aria-hidden="true"
-      initial={{ opacity: 0, scale: 1.25, rotate: r }} animate={{ opacity: 0.88, scale: 1, rotate: r }} transition={{ duration: 0.28, ease: EASE_OUT, delay }}>
-      <defs>
-        <filter id={`ink${id}`} x="-5%" y="-5%" width="110%" height="110%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed={w} result="n" />
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" result="d" />
-          <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.45" result="holes" />
-          <feComposite in="d" in2="holes" operator="in" />
-        </filter>
-      </defs>
-      <g filter={`url(#ink${id})`} fill="none" stroke="currentColor">
-        {round ? <>
-          <circle cx={w / 2} cy={h / 2} r={w / 2 - 3} strokeWidth="3" />
-          <circle cx={w / 2} cy={h / 2} r={w / 2 - 10} strokeWidth="1.4" />
-          <text x={w / 2} y={h / 2 + 7} textAnchor="middle" fill="currentColor" stroke="none" fontFamily="Outfit, sans-serif" fontWeight="700" fontSize={w * 0.17} letterSpacing="1">{word}</text>
-          {line && <text x={w / 2} y={h / 2 + 26} textAnchor="middle" fill="currentColor" stroke="none" fontFamily="ui-monospace, monospace" fontSize={w * 0.085}>{line}</text>}
-        </> : <>
-          <rect x="3" y="3" width={w - 6} height={h - 6} rx="7" strokeWidth="3" />
-          <rect x="9" y="9" width={w - 18} height={h - 18} rx="4" strokeWidth="1.3" />
-          <text x={w / 2} y={line ? h / 2 + 2 : h / 2 + 9} textAnchor="middle" fill="currentColor" stroke="none" fontFamily="Outfit, sans-serif" fontWeight="700" fontSize={h * 0.34} letterSpacing="2">{word}</text>
-          {line && <text x={w / 2} y={h / 2 + h * 0.27} textAnchor="middle" fill="currentColor" stroke="none" fontFamily="ui-monospace, monospace" fontSize={h * 0.15}>{line}</text>}
-        </>}
-      </g>
-    </motion.svg>
+    <div className="ob-segs" role="progressbar" aria-valuemin={0} aria-valuemax={n} aria-valuenow={at + part} aria-label={`Step ${at + 1} of ${n}`}>
+      {Array.from({ length: n }, (_, i) => <span key={i}><i style={{ transform: `scaleX(${i < at ? 1 : i === at ? part : 0})` }} /></span>)}
+    </div>
   );
 }
 
-/** A tilted pastel card with a black tape label, like a spending pocket. */
-export function Pocket({ color, label, line, amount, x, y, r, w = 190, delay = 0, children }: { color: string; label: string; line: string; amount: string; x: string; y: string; r: number; w?: number; delay?: number; children?: React.ReactNode }) {
+/** The top bar: back on the left, segments filling the rest. */
+export function TopBar({ n, at, part, onBack, onSkip }: { n: number; at: number; part?: number; onBack?: () => void; onSkip?: () => void }) {
   return (
-    <motion.div className="ob-pocket" style={{ left: x, top: y, width: w, background: color }} aria-hidden="true"
-      initial={{ opacity: 0, y: 90, rotate: r * 0.3 }} animate={{ opacity: 1, y: 0, rotate: r }}
-      transition={{ type: "spring", visualDuration: 0.55, bounce: 0.2, delay }}>
-      <small>{line}</small>
-      <b>{label.split(" ").map((w2, i) => <span key={i}>{w2}</span>)}</b>
-      <em><Icon name="card" />{amount}</em>
-      {children}
-    </motion.div>
+    <header className="ob-top">
+      {onBack ? <button className="ob-back" onClick={onBack} aria-label="Back"><Icon name="back" /></button> : <span className="ob-back ghost" />}
+      <Segments n={n} at={at} part={part} />
+      {onSkip ? <button className="ob-skip" onClick={onSkip}>Skip</button> : null}
+    </header>
   );
 }
 
-/** An answer as a tile: 3D object, a title and a short line; a black check when chosen. */
-export function Tile({ obj, title, sub, on, onClick, i, wide = false, radio = false }: { obj: string; title: string; sub?: string; on: boolean; onClick: () => void; i: number; wide?: boolean; radio?: boolean }) {
+/** A title in two tones: the lead in white, the rest in grey (as one sentence for screen readers). */
+export function Title({ lead, rest, sub, center = false }: { lead: React.ReactNode; rest?: React.ReactNode; sub?: React.ReactNode; center?: boolean }) {
   return (
-    <motion.button className={`ob-tile ${on ? "on" : ""} ${wide ? "wide" : ""}`} aria-pressed={on} onClick={onClick}
-      initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.34, ease: EASE_OUT, delay: 0.18 + i * 0.08 }}>
-      <motion.span className="ob-tile-obj" animate={{ scale: on ? [1, 1.16, 1] : 1, rotate: on ? [0, -6, 0] : 0 }} transition={{ duration: 0.36, ease: EASE_OUT }}><Obj name={obj} size={wide ? 40 : 46} /></motion.span>
-      <span className="ob-tile-t"><b>{title}</b>{sub && <small>{sub}</small>}</span>
-      <span className={`ob-tick ${radio ? "radio" : ""}`} aria-hidden="true">{on && <Icon name="check" />}</span>
+    <div className={`ob-head ${center ? "center" : ""}`}>
+      <motion.h1 className="ob-h1" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.42, ease: EASE_OUT, delay: 0.05 }}>
+        {lead}{rest && <> <span className="dim">{rest}</span></>}
+      </motion.h1>
+      {sub && <motion.p className="ob-sub" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE_OUT, delay: 0.12 }}>{sub}</motion.p>}
+    </div>
+  );
+}
+
+/** A choice as a pill: a 3D object in a coloured disc and a label; white when chosen. */
+export function Chip({ obj, label, tint, on, onClick, i = 0 }: { obj: string; label: string; tint: string; on: boolean; onClick: () => void; i?: number }) {
+  return (
+    <motion.button className={`ob-chip ${on ? "on" : ""}`} aria-pressed={on} onClick={onClick}
+      initial={{ opacity: 0, y: 12, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.32, ease: EASE_OUT, delay: 0.16 + i * 0.06 }}>
+      <span className="ob-chip-ic" style={{ background: tint }}><Obj name={obj} size={22} /></span>{label}
     </motion.button>
   );
 }
 
-/** Eyebrow, title and one line: the reference's three-part heading. */
-export function Heading({ eyebrow, title, sub }: { eyebrow?: string; title: React.ReactNode; sub?: React.ReactNode }) {
+export interface Sticker { id: string; obj: string; text: string; tint: string; x?: number; y?: number; r?: number }
+/** Where the nth sticker lands: alternating sides, stepping down the board, each at its own angle. */
+const SLOTS = [{ l: 5, y: 8, r: -7 }, { rt: 5, y: 26, r: 6 }, { l: 8, y: 44, r: 4 }, { rt: 7, y: 62, r: -6 }, { l: 14, y: 78, r: 3 }];
+/**
+ * A board that chosen answers land on as die-cut stickers: each drops in with a little bounce and
+ * peels off again when its chip is unpicked. Empty, it says what it's for.
+ */
+export function StickerBoard({ items, empty, hint }: { items: Sticker[]; empty: string; hint?: string }) {
   return (
-    <div className="ob-head">
-      {eyebrow && <motion.span className="ob-eyebrow" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, delay: 0.05 }}>{eyebrow}</motion.span>}
-      <motion.h1 className="ob-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE_OUT, delay: 0.08 }}>{title}</motion.h1>
-      {sub && <motion.p className="ob-sub" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE_OUT, delay: 0.14 }}>{sub}</motion.p>}
+    <div className="ob-board" aria-hidden="true">
+      <AnimatePresence>
+        {items.map((s, i) => { const at = SLOTS[i % SLOTS.length]; return (
+          <motion.div key={s.id} className="ob-sticker" style={{ ...(at.l != null ? { left: `${at.l}%` } : { right: `${at.rt}%` }), top: `${at.y}%`, ["--tint" as any]: s.tint }}
+            initial={{ opacity: 0, scale: 1.35, rotate: at.r - 14, y: -24 }} animate={{ opacity: 1, scale: 1, rotate: at.r, y: 0 }}
+            exit={{ opacity: 0, scale: 0.8, rotate: at.r + 10, y: 10, transition: { duration: 0.18 } }}
+            transition={{ type: "spring", visualDuration: 0.42, bounce: 0.42 }}>
+            <Obj name={s.obj} size={40} /><b>{s.text}</b>
+          </motion.div>
+        ); })}
+      </AnimatePresence>
+      {items.length === 0 && <span className="ob-board-empty">{empty}</span>}
+      {hint && items.length > 0 && <span className="ob-board-hint">{hint}</span>}
+    </div>
+  );
+}
+
+/** A dark leather wallet with real card art sliding up out of it, and the total on its face. */
+export function Wallet({ total, chip }: { total: string; chip: string }) {
+  const cards = ["amex-platinum", "chase-sapphire-reserve", "amex-blue-cash"];
+  return (
+    <div className="ob-wallet" aria-hidden="true">
+      {cards.map((c, i) => (
+        <motion.img key={c} className="ob-wcard" src={`/cards/${c}.webp`} alt="" width={480} height={304} draggable={false}
+          style={{ zIndex: i, left: `${8 + i * 6}%` }}
+          initial={{ y: 70, rotate: 0 }} animate={{ y: -(58 - i * 22), rotate: [-7, 4, -2][i] }}
+          transition={{ type: "spring", visualDuration: 0.6, bounce: 0.3, delay: 0.15 + i * 0.1 }} />
+      ))}
+      <div className="ob-pocket">
+        <b className="ob-total"><Odometer text={total} /></b>
+        <motion.span className="ob-pill-green" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, delay: 0.7 }}><Icon name="bolt" />{chip}</motion.span>
+      </div>
     </div>
   );
 }
