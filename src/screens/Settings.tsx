@@ -270,7 +270,7 @@ function Notifications() {
     try { await showLocal(); haptic("success"); }
     catch (e: any) { haptic("error"); toast(e?.message ?? "This device couldn't show a notification"); }
   }
-  function setHaptics(on: boolean) { try { localStorage.setItem("folio-haptics", on ? "1" : "0"); } catch { /* private mode */ } setFeel(on); if (on) haptic("success"); }
+  function setHaptics(on: boolean) { try { localStorage.setItem("folio-haptics", on ? "1" : "0"); } catch { /* private mode */ } setFeel(on); haptic("selection"); }
   async function setPref(key: string, on: boolean) {
     try { const r = await api("/me", { method: "PATCH", body: { notify: { [key]: on } } }); setUser(r.user); } catch (e: any) { toast(e.message); }
   }
@@ -313,7 +313,7 @@ function Notifications() {
             <div className="cell notif-row" key={a.key}>
               <span className="tx-icon soft" style={{ ["--tint" as any]: "var(--accent)" }}><Icon name={a.icon} /></span>
               {/* Liquid-glass switch: the knob swells into a lens as it crosses; its label is the row's title. */}
-              <div className="grow lg-switch"><Switch label={a.title} description={a.sub} labelSide="left" color={resolved === "dark" ? "#2a9a6c" : "#0f3b34"} theme={resolved} checked={!!prefs[a.key]} onChange={(v) => setPref(a.key, v)} /></div>
+              <div className="grow lg-switch"><Switch label={a.title} description={a.sub} labelSide="left" color={resolved === "dark" ? "#2a9a6c" : "#0f3b34"} theme={resolved} checked={!!prefs[a.key]} onChange={(v) => { haptic("selection"); setPref(a.key, v); }} /></div>
             </div>
           ))}
         </div>
@@ -321,7 +321,7 @@ function Notifications() {
         <div className="list">
           <div className="cell notif-row">
             <span className="tx-icon soft" style={{ ["--tint" as any]: "var(--accent)" }}><Icon name="wave" /></span>
-            <div className="grow lg-switch"><Switch label="Haptics" description="A light tap on buttons and tabs, and a firmer one when a transaction is added or something fails" labelSide="left" color={resolved === "dark" ? "#2a9a6c" : "#0f3b34"} theme={resolved} checked={feel} onChange={setHaptics} /></div>
+            <div className="grow lg-switch"><Switch label="Haptics" description="Only when something real happens: a refresh starting, a switch flipping, a transaction saved" labelSide="left" color={resolved === "dark" ? "#2a9a6c" : "#0f3b34"} theme={resolved} checked={feel} onChange={setHaptics} /></div>
           </div>
         </div>
       </div>

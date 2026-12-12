@@ -81,7 +81,7 @@ export function App() {
     if (!("serviceWorker" in navigator)) return;
     const f = (e: MessageEvent) => {
       if (e.data?.type !== "folio-push") return;
-      haptic(e.data.kind === "transactions" ? "success" : "medium");
+      if (e.data.kind === "transactions") haptic("success");
       refresh();
       if (document.visibilityState === "visible") toast(e.data.body ? `${e.data.title} · ${e.data.body}` : e.data.title, undefined, 4500);
     };

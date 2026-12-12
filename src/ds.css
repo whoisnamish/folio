@@ -1321,3 +1321,53 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 .lg-switch label > span:first-child { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; color: var(--ink); }
 .lg-switch label > span + span { font-size: 13px; line-height: 1.35; color: var(--ink-2); }
 .segmented { background: rgb(var(--gw) / 0.5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / calc(0.5 * var(--rim))); } .segmented button:not([aria-pressed="true"]) { color: var(--ink); opacity: 0.75; }
+
+/* ---- Home (phone): one accent action, progress, and the moment a transaction lands ---- */
+/* Von Restorff: Add expense is the only filled, accent-coloured control on the screen. */
+.act { font-size: 12.5px; letter-spacing: -0.01em; }
+.act .c { color: var(--ink); }
+.act.primary .c { background: var(--accent); color: var(--on-accent); box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--accent) 70%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.25); }
+.act.primary .c svg { filter: none; }
+.act.primary { font-weight: 600; }
+:root[data-theme="dark"] .act .c { color: var(--ink); }
+:root[data-theme="dark"] .act.primary .c { color: var(--on-accent); }
+/* Identity, not an action: the avatar and "new" dots leave the accent to the main button. */
+.m-top .avatar { background: linear-gradient(145deg, #5d6b76, #1f2a33); }
+.tx .ic .new { background: var(--ink-2); }
+.budget-card .progress:not(.warning):not(.over) > i { background: var(--ink); }
+:root[data-theme="dark"] .budget-card .progress:not(.warning):not(.over) > i { background: rgb(255 255 255 / 0.85); }
+
+/* Budget: spent (bar) against time gone (tick). */
+.budget-track { position: relative; display: block; }
+.budget-track .month-tick { position: absolute; top: -3px; width: 2px; height: 11px; margin-left: -1px; border-radius: 1px; background: var(--ink-3); }
+.budget-card small.faint { color: var(--ink-3); font-size: 12px; }
+
+/* Zeigarnik: setup as a four-segment bar, with only the next step offered. */
+.home-setup { display: grid; gap: 10px; width: 100%; padding: 16px; border-radius: 22px; text-align: left; background: var(--glass-strong); box-shadow: var(--shadow-s), inset 0 0 0 1px var(--glass-line); transition: transform 200ms var(--ease-out); }
+.home-setup:active { transform: scale(0.97); }
+.sp-top { display: flex; justify-content: space-between; align-items: baseline; }
+.sp-top b { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; }
+.sp-top small { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.sp-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.sp-bar i { height: 5px; border-radius: 3px; background: rgb(var(--k) / 0.08); }
+.sp-bar i.on { background: var(--ink); }
+:root[data-theme="dark"] .sp-bar i.on { background: rgb(255 255 255 / 0.85); }
+.sp-next { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 550; color: var(--ink); }
+.sp-next svg { width: 16px; height: 16px; color: var(--ink-3); }
+
+/* The exchange rate is information now, not a button. */
+.fx-row { cursor: default; }
+.fx-row:active { transform: none; }
+.flags2 { width: 50px; }
+.flags2 .flag:last-child { left: 16px; box-shadow: 0 0 0 2px rgb(var(--gw-solid)); border-radius: 50%; }
+
+/* Peak-end: the transaction you just added drops into the list and glows once. */
+.tx-arrive { animation: tx-arrive 420ms var(--ease-out) both, tx-glow 1600ms var(--ease-out) 200ms both; }
+@keyframes tx-arrive { from { opacity: 0; transform: translateY(-10px) scale(0.98); } }
+@keyframes tx-glow { 0% { background-color: color-mix(in srgb, var(--accent) 14%, transparent); } 100% { background-color: transparent; } }
+.tx-arrive .ic { animation: tx-pop 480ms cubic-bezier(.34, 1.4, .64, 1) 120ms both; }
+@keyframes tx-pop { from { transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) { .tx-arrive, .tx-arrive .ic { animation: tx-glow 1600ms linear both; } .tx-arrive .ic { animation: none; } }
+.flags2 .flag:first-child { z-index: 1; box-shadow: 0 0 0 2px rgb(var(--gw-solid)); border-radius: 50%; }
+.flags2 .flag:last-child { left: 18px; box-shadow: none; }
+.fx-row > .delta, .fx-row .delta { align-self: center; }

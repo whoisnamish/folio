@@ -9,7 +9,6 @@ import "./flows.css";
 import "./onboarding.css";
 import { App } from "./App.tsx";
 import { registerWorker } from "./ui/push.ts";
-import { installHaptics } from "./ui/haptics.ts";
 
 // Ask for the first screen's data now, alongside the session check, not one round trip after it.
 const firstTab = location.hash.slice(1) || "home";
@@ -20,4 +19,3 @@ prefetch(signedIn ? ["/me", "/accounts", "/categories", ...(firstTab === "home" 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 // Receives push notifications while Folio is closed.
 registerWorker();
-installHaptics();
