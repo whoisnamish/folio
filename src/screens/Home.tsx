@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { fmtDate, fmtMonth, formatMoney } from "../format.ts";
@@ -11,8 +11,9 @@ import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";
 import { Folder } from "../ui/Folder.tsx";
 import { WalletCard } from "../ui/WalletCard.tsx";
 const WalletCardMini = ({ account }: { account: Account }) => <WalletCard account={account} mini />;
-import { Amt, Delta, Flag, MASK, Squares, TxRow, convMinor, currencyName, useRates } from "../ui/parts.tsx";
-import { handOff, useHideAmounts, usePref } from "../ui/prefs.ts";
+import { Amt, Delta, Flag, MASK, Odometer, Squares, TxRow, convMinor, currencyName, useRates } from "../ui/parts.tsx";
+import { pushState } from "../ui/push.ts";
+import { useHideAmounts, usePref } from "../ui/prefs.ts";
 import { NewBell } from "../App.tsx";
 
 const greet = () => { const h = new Date().getHours(); return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
@@ -341,6 +342,7 @@ function Cash() {
   const other = d.ccys.find((c) => c !== user.baseCurrency) ?? "USD";
   const rate = d.rates?.rates[other], prevRate = d.rates?.previous?.[other];
   const daysLeft = (() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate() - n.getDate() + 1; })();
+  const monthPct = (() => { const n = new Date(), days = new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate(); return Math.round(((n.getDate() - 1 + n.getHours() / 24) / days) * 100); })();
   const owed = nextIncome(data.income);
 
   return (
@@ -363,43 +365,78 @@ function Cash() {
         ) : <div className="card"><Empty icon="card" title="No cards yet"><button className="btn primary small" onClick={() => openAccount("new")}>Add your first card</button></Empty></div>}
       </section>
 
+      {/* One clear thing to do: Add expense is the only filled, accent-coloured action. */}
       <nav className="acts rise d1" aria-label="Quick actions" data-tour="summary">
-        <button className="act" onClick={addExpense}><span className="c"><Icon name="arrowUR" /></span>Add Expense</button>
-        <button className="act" onClick={() => openTxn("new-income")}><span className="c"><Icon name="plus" /></span>Add Income</button>
-        <button className="act" onClick={() => (front ? openCard(front) : openAccount("new"))}><span className="c"><Icon name="bank" /></span>Card Details</button>
-        <button className="act" onClick={() => { handOff("type", ""); go("activity"); }}><span className="c"><Icon name="receipt" /></span>Statements</button>
+        <button className="act primary" onClick={addExpense} aria-label="Add expense"><span className="c"><Icon name="plus" /></span>Expense</button>
+        <button className="act" onClick={() => openTxn("new-income")} aria-label="Add income"><span className="c"><Icon name="in" /></span>Income</button>
+        <button className="act" onClick={() => (front ? openCard(front) : openAccount("new"))} aria-label="Card details"><span className="c"><Icon name="card" /></span>Card</button>
+        <button className="act" onClick={() => go("statements")}><span className="c"><Icon name="doc" /></span>Statements</button>
       </nav>
 
-      <div className="sec-title rise d2"><h2>Exchange Rate</h2></div>
-      <button className="fx-row rise d2" onClick={() => d.setShown(d.display === other ? user.baseCurrency : other)} aria-label={`Exchange rate. Tap to show your balance in ${d.display === other ? user.baseCurrency : other}`}>
-        <span className="flags2"><Flag ccy={user.baseCurrency} /><Flag ccy={other} /></span>
-        <span className="grow">
-          <b className="num">{rate ? `1 ${user.baseCurrency} = ${rate >= 1 ? rate.toFixed(2) : rate.toFixed(4)} ${other}` : "Rate unavailable"}</b>
-          <small>{d.rates?.date ? `ECB reference rate · ${new Date(d.rates.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "Live rate"}</small>
-        </span>
-        {rate && prevRate ? <Delta pct={((rate - prevRate) / prevRate) * 100} /> : null}
-      </button>
+      <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn={data.recent.length > 0} />
 
-      <button className="budget-card rise d3" onClick={() => go("plan")} data-tour="budget">
+      <button className="budget-card rise d2" onClick={() => go("plan")} data-tour="budget">
         {s.budget != null ? <>
-          <b>{d.hide ? MASK : formatMoney(Math.max(0, s.remaining), s.currency)} {s.remaining >= 0 ? "left this month" : "over budget"}</b>
-          <small>{d.hide ? MASK : formatMoney(s.spent, s.currency)} spent{s.remaining > 0 ? ` · about ${d.hide ? MASK : formatMoney(Math.floor(s.remaining / daysLeft), s.currency)} a day for ${daysLeft} day${daysLeft === 1 ? "" : "s"}` : ""}</small>
-          <span className={`progress thin grow-in ${s.spent > s.budget ? "over" : s.pctUsed >= user.alertThreshold ? "warning" : ""}`}><i style={{ width: `${Math.min(100, s.pctUsed)}%` }} /></span>
+          <b><Amt roll minor={Math.max(0, s.remaining)} ccy={s.currency} hide={d.hide} /> {s.remaining >= 0 ? "left this month" : "over budget"}</b>
+          <small><Amt roll minor={s.spent} ccy={s.currency} hide={d.hide} /> spent{s.remaining > 0 ? <> · about <Amt roll minor={Math.floor(s.remaining / daysLeft)} ccy={s.currency} hide={d.hide} /> a day for {daysLeft} day{daysLeft === 1 ? "" : "s"}</> : ""}</small>
+          {/* The bar is how much is spent; the tick is how far through the month it is. */}
+          <span className="budget-track">
+            <span className={`progress thin grow-in ${s.spent > s.budget ? "over" : s.pctUsed >= user.alertThreshold ? "warning" : ""}`}><i style={{ width: `${Math.min(100, s.pctUsed)}%` }} /></span>
+            <i className="month-tick" style={{ left: `${monthPct}%` }} aria-hidden="true" />
+          </span>
+          <small className="faint">{Math.round(s.pctUsed)}% of budget used · {monthPct}% of {fmtMonth(s.month).split(" ")[0]} gone</small>
         </> : <>
           <b>Set a monthly budget</b>
-          <small>{d.hide ? MASK : formatMoney(s.spent, s.currency)} spent so far in {fmtMonth(s.month).split(" ")[0]}. A budget shows what's left and a daily limit.</small>
+          <small><Amt roll minor={s.spent} ccy={s.currency} hide={d.hide} /> spent so far in {fmtMonth(s.month).split(" ")[0]}. A budget shows what's left and a daily limit.</small>
         </>}
         {owed && <small className="insight-line"><Icon name="cap" />{owed.name.split(" (")[0]}: {d.hide ? MASK : formatMoney(owed.next!.outstandingMinor, owed.currency)} {owed.next!.status === "overdue" ? "expected since" : "expected"} {shortDate(owed.next!.expectedDate!)}{owed.next!.status === "overdue" ? " · not marked received yet" : ""}</small>}
       </button>
 
-      <div className="sec-title rise d4"><h2>Transactions</h2>{data.recent.length > 0 && <button onClick={() => go("activity")}>See all</button>}</div>
-      <section className="panel rise d4" style={{ padding: "8px 10px" }} aria-label="Recent transactions" data-tour="transactions">
+      <div className="sec-title rise d3"><h2>Transactions</h2>{data.recent.length > 0 && <button onClick={() => go("activity")}>See all</button>}</div>
+      <section className="panel rise d3" style={{ padding: "8px 10px" }} aria-label="Recent transactions" data-tour="transactions">
         <div className="tx-list" style={{ margin: 0 }}>
           {data.recent.slice(0, 5).map((t: any) => <TxRow key={t.id} t={t} hide={d.hide} onClick={() => openTxn(t)} />)}
-          {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><p className="footnote muted">Paste your bank messages and Folio reads the amount, merchant and card.</p><button className="btn primary small" onClick={() => openImport()}>Import bank messages</button></Empty>}
+          {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><p className="footnote muted">Paste your bank messages and Folio reads the amount, merchant and card.</p><button className="btn gray small" onClick={() => openImport()}>Import bank messages</button></Empty>}
         </div>
       </section>
+
+      {/* Reference information, not an action: it sits below the things you do, and the balance's own
+          currency pill is where the display currency changes. */}
+      <div className="fx-row rise d4" aria-label="Exchange rate">
+        <span className="flags2"><Flag ccy={user.baseCurrency} /><Flag ccy={other} /></span>
+        <span className="grow">
+          <b className="num">{rate ? <>1 {user.baseCurrency} = <Odometer text={rate >= 1 ? rate.toFixed(2) : rate.toFixed(4)} /> {other}</> : "Rate unavailable"}</b>
+          <small>{d.rates?.date ? `ECB reference rate · ${new Date(d.rates.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "Live rate"}</small>
+        </span>
+        {rate && prevRate ? <Delta pct={((rate - prevRate) / prevRate) * 100} /> : null}
+      </div>
       {data.needsReview > 0 && <button className="btn gray block" onClick={() => go("activity")}>{data.needsReview} to review</button>}
     </div>
+  );
+}
+
+/**
+ * Getting set up, as a progress bar (Zeigarnik: an unfinished list pulls you back to finish it).
+ * Four steps; only the next one is offered, and the card is gone once all four are done.
+ */
+function SetupProgress({ hasCard, hasBudget, hasTxn }: { hasCard: boolean; hasBudget: boolean; hasTxn: boolean }) {
+  const { go, openAccount, addExpense } = useApp();
+  const [push, setPush] = useState<boolean | null>(null);
+  useEffect(() => { pushState().then((st) => setPush(st === "on")).catch(() => setPush(false)); }, []);
+  if (push === null) return null;
+  const steps = [
+    { done: hasCard, label: "Add your card", run: () => openAccount("new") },
+    { done: hasTxn, label: "Add your first expense", run: addExpense },
+    { done: hasBudget, label: "Set a monthly budget", run: () => go("plan") },
+    { done: push, label: "Turn on notifications", run: () => go("settings") },
+  ];
+  const done = steps.filter((x) => x.done).length, next = steps.find((x) => !x.done);
+  if (!next) return null;
+  return (
+    <button className="home-setup rise d2" onClick={next.run}>
+      <span className="sp-top"><b>Finish setting up</b><small>{done} of {steps.length} done</small></span>
+      <span className="sp-bar" aria-hidden="true">{steps.map((x, i) => <i key={i} className={x.done ? "on" : ""} />)}</span>
+      <span className="sp-next">Next: {next.label}<Icon name="chevron" /></span>
+    </button>
   );
 }

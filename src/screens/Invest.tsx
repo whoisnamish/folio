@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { haptic } from "../ui/haptics.ts";
 import { motion } from "motion/react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -33,9 +34,9 @@ export function Invest() {
   const watch = useApp().user.marketSymbols ?? [];
 
   async function sync() {
-    setSyncing(true);
-    try { const r = await api("/portfolio/sync", { method: "POST" }); toast(r.total ? `Synced ${r.total} holding${r.total === 1 ? "" : "s"} from Groww` : "No holdings in your Groww account"); refresh(); }
-    catch (e: any) { toast(e.message); }
+    setSyncing(true); haptic("light");
+    try { const r = await api("/portfolio/sync", { method: "POST" }); toast(r.total ? `Synced ${r.total} holding${r.total === 1 ? "" : "s"} from Groww` : "No holdings in your Groww account"); haptic("success"); refresh(); }
+    catch (e: any) { haptic("error"); toast(e.message); }
     finally { setSyncing(false); }
   }
   const connect = () => { handOff("settings", "groww"); go("settings"); };
@@ -111,7 +112,7 @@ export function Invest() {
         </section>}
 
         <section aria-label="Holdings" className="rise">
-          <div className="sec-head"><h2>Holdings</h2>{data.hasKey ? <button onClick={() => setForce((n) => n + 1)} disabled={loading}><Icon name="refresh" width={14} height={14} style={{ verticalAlign: -2, marginRight: 4 }} />{loading ? "Updating…" : data.fetchedAt ? `Updated ${relTime(data.fetchedAt)} · refresh` : "Refresh prices"}</button> : null}</div>
+          <div className="sec-head"><h2>Holdings</h2>{data.hasKey ? <button onClick={() => { haptic("light"); setForce((n) => n + 1); }} disabled={loading}><Icon name="refresh" width={14} height={14} style={{ verticalAlign: -2, marginRight: 4 }} />{loading ? "Updating…" : data.fetchedAt ? `Updated ${relTime(data.fetchedAt)} · refresh` : "Refresh prices"}</button> : null}</div>
           <div className="list rows2">
             {data.holdings.map((h: any) => (
               <button className="r" key={h.id} onClick={() => (h.currency === "INR" && data.hasKey ? setStock(h.symbol) : setEdit(h))}>
@@ -206,7 +207,7 @@ function StockSheet({ symbol, onClose, onEdit }: { symbol: string; onClose: () =
       {q && <>
         <div className="inv-hero">
           <div className="row" style={{ gap: 12 }}><span className="stock-logo">{initials(symbol)}</span><div><b style={{ fontSize: 17 }}>{symbol}</b><div className="footnote muted">NSE · {data.stale ? "last saved price (Groww unreachable)" : `live price · ${new Date(data.fetchedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`}</div></div>
-            <button className="circle-btn" style={{ marginLeft: "auto" }} aria-label="Refresh the live price" disabled={loading} onClick={() => setTick((n) => n + 1)}><Icon name="refresh" style={loading ? { opacity: 0.4 } : undefined} /></button></div>
+            <button className="circle-btn" style={{ marginLeft: "auto" }} aria-label="Refresh the live price" disabled={loading} onClick={() => { haptic("light"); setTick((n) => n + 1); }}><Icon name="refresh" style={loading ? { opacity: 0.4 } : undefined} /></button></div>
           <div className="big-num num" style={{ marginTop: 12 }}>{plain(q.last, "INR")}</div>
           {q.dayChangePct != null && <div className={`chg ${q.dayChange >= 0 ? "up" : "down"}`}><span className="pill num">{pct(q.dayChangePct)}</span><span className={`num ${cls(q.dayChange)}`}>{signed(q.dayChange, "INR")} today</span></div>}
         </div>

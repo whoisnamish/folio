@@ -84,13 +84,18 @@ export function txnIcon(t: Txn) {
 }
 
 /** A transaction row in the reference style: icon, merchant, account · date, amount, category. */
+/** The transaction just saved, so its row can arrive with a moment of its own (peak-end). */
+const added = { id: 0, at: 0 };
+export function markAdded(id: number) { added.id = id; added.at = Date.now(); }
+const justAdded = (id: number) => added.id === id && Date.now() - added.at < 6000;
+
 export function TxRow({ t, onClick, hide = false }: { t: Txn; onClick: () => void; hide?: boolean }) {
   if (useHidden(t.id)) return null;
   const inflow = t.type === "income" || t.type === "refund";
   const where = t.type === "transfer" ? "Transfer" : t.last4 ? `Card ${t.last4}` : t.accountName ?? t.paymentMethod ?? "Cash";
-  const what = t.needsReview ? "Needs review" : t.type === "income" ? "Income" : t.type === "transfer" ? (t.transferName ? `To ${t.transferName}` : "Moved") : t.categoryName ?? "Uncategorised";
+  const what = t.needsReview ? "Needs review" : t.type === "income" ? "Income" : t.type === "transfer" ? (t.transferName ? `To ${t.transferName}` : "Moved") : (t.categoryName ?? "Uncategorised").split(" / ")[0];
   return (
-    <button type="button" className="tx" onClick={onClick}>
+    <button type="button" className={`tx${justAdded(t.id) ? " tx-arrive" : ""}`} onClick={onClick}>
       <span className="ic"><Icon name={txnIcon(t)} />{t.isNew && <i className="new" aria-label="New" />}</span>
       <span className="t"><b>{t.merchant}</b><small>{where} · {fmtShort(t.date)}</small></span>
       <span className="a">

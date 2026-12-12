@@ -1,5 +1,6 @@
 import { takeHandoff } from "../ui/prefs.ts";
 import { haptic } from "../ui/haptics.ts";
+import { markAdded } from "../ui/parts.tsx";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Account, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -68,9 +69,10 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
       toast(t ? (r.alsoUpdated ? `Saved. ${r.alsoUpdated} more from ${f.merchant} updated.` : "Saved")
         : r.transaction.categoryKey === "cash" ? "Cash withdrawal added · not counted as spending" : `Added to ${r.transaction.categoryName ?? "your activity"}`);
       haptic("success");
+      if (!t && r.transaction?.id) markAdded(r.transaction.id);
       refresh(); sheet.dismiss();
     } catch (e: any) {
-      haptic(e instanceof ApiError && e.status === 409 ? "warning" : "error");
+      haptic("error");
       if (e instanceof ApiError && e.status === 409) setDup(true);
       setError(e.message);
     } finally { setBusy(false); }
@@ -94,7 +96,6 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
     if (!t) return;
     const id = t.id;
     hideRow(id, true);
-    haptic("warning");
     sheet.dismiss();
     const timer = setTimeout(async () => {
       try { await api(`/transactions/${id}`, { method: "DELETE" }); refresh(); }
@@ -293,7 +294,7 @@ export function ImportSheet({ initialText, onClose, onManual }: { initialText?: 
     setBusy(true);
     try {
       const r = await api("/sms/import", { body: payload });
-      haptic(r.imported ? "success" : "light");
+      if (r.imported) haptic("success");
       toast(`${r.imported} added${r.duplicates ? ` · ${r.duplicates} duplicate${r.duplicates > 1 ? "s" : ""} skipped` : ""}${r.ignored ? ` · ${r.ignored} ignored` : ""}${r.recategorised ? ` · ${r.recategorised} earlier recategorised` : ""}`);
       refresh(); sheet.dismiss();
     } catch (e: any) { haptic("error"); setError(e.message); } finally { setBusy(false); }
