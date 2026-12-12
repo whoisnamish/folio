@@ -97,13 +97,15 @@ export function Purchases({ ccy, delay = 0, compact = false }: { ccy: string; de
 }
 
 /** Budget left this month, a daily limit, and how far through the month it is. */
-export function BudgetCard({ ccy, delay = 0, compact = false }: { ccy: string; delay?: number; compact?: boolean }) {
+/** `left` and `daily` (major units) personalise it; otherwise an example. */
+export function BudgetCard({ ccy, delay = 0, compact = false, left, daily }: { ccy: string; delay?: number; compact?: boolean; left?: number; daily?: number }) {
+  const to = left ?? ex(61579, ccy), from = left ? Math.round(left * 1.05) : ex(64579, ccy);
   return (
     <motion.div className="sc-card" aria-hidden="true" {...card(delay)}>
       <div className="sc-head"><span>December budget</span><small>On track</small></div>
-      <div className="sc-big"><Rolling from={ex(64579, ccy)} to={ex(61579, ccy)} ccy={ccy} delay={(delay + 0.9) * 1000} /> <span>left</span></div>
+      <div className="sc-big"><Rolling from={from} to={to} ccy={ccy} delay={(delay + 0.9) * 1000} /> <span className="unit">left</span></div>
       <div className="sc-bar"><motion.i initial={{ width: 0 }} animate={{ width: "23%" }} transition={{ ...SPRING, delay: delay + 0.35 }} /><s style={{ left: "37%" }} /></div>
-      {!compact && <small className="sc-foot">About {money(ex(3078, ccy), ccy)} a day for 20 days</small>}
+      {!compact && <small className="sc-foot">About {money(daily ?? ex(3078, ccy), ccy)} a day for 20 days</small>}
     </motion.div>
   );
 }
@@ -119,11 +121,13 @@ export function CardsCard({ ccy, delay = 0 }: { ccy: string; delay?: number; com
 }
 
 /** A savings goal filling up. */
-export function GoalCard({ ccy, delay = 0 }: { ccy: string; delay?: number; compact?: boolean }) {
+/** A year's worth of `monthly` set aside, 38% of the way there (an example of how it fills). */
+export function GoalCard({ ccy, delay = 0, monthly }: { ccy: string; delay?: number; compact?: boolean; monthly?: number }) {
+  const target = monthly ? monthly * 12 : ex(120000, ccy), saved = Math.round(target * 0.38);
   return (
     <motion.div className="sc-card" aria-hidden="true" {...card(delay)}>
       <div className="sc-head"><span>Set aside first</span><small>38%</small></div>
-      <div className="sc-big">{money(ex(45000, ccy), ccy)} <span>of {money(ex(120000, ccy), ccy)}</span></div>
+      <div className="sc-big">{money(saved, ccy)} <span className="unit">of {money(target, ccy)}</span></div>
       <div className="sc-bar"><motion.i initial={{ width: 0 }} animate={{ width: "38%" }} transition={{ ...SPRING, delay: delay + 0.35 }} /></div>
     </motion.div>
   );

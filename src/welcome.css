@@ -162,7 +162,7 @@
 .sc-grow small { font-size: 12.5px; color: rgb(255 255 255 / 0.5); }
 .sc-num { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .sc-big { font: 600 26px var(--font-display); letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
-.sc-big span { font: 500 15px var(--font-display); color: rgb(255 255 255 / 0.55); letter-spacing: 0; }
+.sc-big .unit { font: 500 15px var(--font-display); color: rgb(255 255 255 / 0.55); letter-spacing: 0; }
 .sc-bar { position: relative; height: 6px; margin: 10px 0 8px; border-radius: 3px; background: rgb(255 255 255 / 0.1); }
 .sc-bar i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: #fff; }
 .sc-bar s { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: rgb(255 255 255 / 0.5); }
@@ -251,3 +251,22 @@ select.wl-input { appearance: auto; padding: 0 10px; }
 .wl-opt:not(.static) { transition: background-color 160ms, transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
 .wl-opt:not(.static):active { transform: scale(0.985); }
 .wl-step.problem .wl-list { margin-top: 18px; }
+
+/* ---- The fix, one problem at a time: problem → what it costs → Folio's fix ---- */
+.fx-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 10px; }
+.fx-seg { display: flex; gap: 5px; margin-bottom: 18px; }
+.fx-seg i { flex: 1; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.14); transition: background-color 300ms; }
+.fx-seg i.on { background: rgb(255 255 255 / 0.85); }
+.fx-story { display: flex; flex-direction: column; gap: 18px; flex: 1; min-height: 0; }
+.fx-block { display: grid; gap: 8px; }
+.fx-eye { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--w3); }
+.fx-eye.red { color: #ff8a8a; }
+.fx-eye.green { color: #4ade80; }
+.fx-problem { display: flex; align-items: center; gap: 12px; font: 600 20px/1.25 var(--font-display); letter-spacing: -0.015em; }
+.fx-problem .wl-opt-ic { flex: none; width: 36px; height: 36px; display: grid; place-items: center; }
+.fx-cost { display: flex; align-items: flex-start; gap: 10px; font-size: 16px; line-height: 1.35; color: var(--w2); }
+.fx-cost .wl-minus { margin-top: 1px; }
+.fx-block.fix { flex: 1; min-height: 0; align-content: start; padding-top: 16px; border-top: 0.5px solid var(--wline); }
+.fx-title { margin: 0; font: 600 26px/1.15 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+.fx-widget { margin-top: 6px; }
+@media (max-height: 720px) { .fx-title { font-size: 23px; } .fx-story { gap: 14px; } .fx-block.fix { padding-top: 12px; } }
