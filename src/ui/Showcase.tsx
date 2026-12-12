@@ -158,3 +158,32 @@ export function SavingsChart({ monthly, ccy, children }: { monthly: number; ccy:
     </motion.div>
   );
 }
+
+/**
+ * How much of onboarding is done, as a thin bar across the top. It moves by scaleX only (compositor,
+ * 60fps), easing in and out between steps the way an on-screen move should.
+ */
+export function TopProgress({ value, label }: { value: number; label: string }) {
+  const v = Math.max(0, Math.min(1, value));
+  return (
+    <div className="wl-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)}>
+      <i style={{ transform: `scaleX(${v})` }} />
+    </div>
+  );
+}
+
+/** Changing screens: in with a short slide and fade (300 ms, ease-out); out faster (180 ms). */
+const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+export const STEP_MOTION = {
+  variants: {
+    in: (d: number) => ({ opacity: 0, x: 24 * d }),
+    on: { opacity: 1, x: 0, transition: { duration: 0.3, ease: EASE_OUT } },
+    out: (d: number) => ({ opacity: 0, x: -24 * d, transition: { duration: 0.18, ease: EASE_OUT } }),
+  },
+  initial: "in", animate: "on", exit: "out",
+} as const;
+/** Rows arrive one after another, 80 ms apart, after the title. */
+export const rowIn = (i: number, after = 0.12) => ({
+  initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.32, ease: EASE_OUT, delay: after + i * 0.08 },
+});

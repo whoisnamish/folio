@@ -14,17 +14,17 @@ import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Odometer } from "../ui/parts.tsx";
 import { haptic } from "../ui/haptics.ts";
-import { BalancePill, BudgetCard, CardFan, CardsCard, GoalCard, Notice, Purchases, SavingsChart, ex, money } from "../ui/Showcase.tsx";
+import { BalancePill, BudgetCard, CardFan, CardsCard, GoalCard, Notice, Purchases, STEP_MOTION, SavingsChart, TopProgress, ex, money, rowIn } from "../ui/Showcase.tsx";
 
 type Step = "welcome" | "problem" | "missing" | "fix" | "account";
 const FLOW: Step[] = ["welcome", "problem", "missing", "fix", "account"];
 
 export const PROBLEMS = [
-  { id: "spending", icon: "question", label: "I don't know where it goes", missing: "Purchases you can't account for later", fix: "Every purchase sorted automatically" },
-  { id: "bills", icon: "calendar", label: "Bills and renewals catch me out", missing: "Renewals that charge before you notice", fix: "Alerts before renewals and due dates" },
-  { id: "spread", icon: "card", label: "It's spread across cards and currencies", missing: "Balances on cards you rarely check", fix: "Every card and currency in one balance" },
-  { id: "overspend", icon: "percent", label: "I overspend before the month ends", missing: "A warning before the month runs out", fix: "A daily limit to stay on budget" },
-  { id: "saving", icon: "wallet", label: "Saving never quite happens", missing: "Money set aside before it's spent", fix: "Savings set aside before spending" },
+  { id: "spending", icon: "pie", tint: "#0a84ff", label: "I don't know where it goes", missing: "Purchases you can't trace", fix: "Every purchase sorted" },
+  { id: "bills", icon: "calendar", tint: "#ff9f0a", label: "Bills catch me out", missing: "Surprise renewals", fix: "Alerts before bills" },
+  { id: "spread", icon: "card", tint: "#5e5ce6", label: "Too many cards and currencies", missing: "Balances you never check", fix: "One balance for everything" },
+  { id: "overspend", icon: "warn", tint: "#ff453a", label: "I overspend", missing: "No warning before you overspend", fix: "A daily spending limit" },
+  { id: "saving", icon: "wallet", tint: "#30d158", label: "I can't save", missing: "Nothing set aside", fix: "Savings set aside first" },
 ] as const;
 type ProblemId = (typeof PROBLEMS)[number]["id"];
 
@@ -92,7 +92,7 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
   useEffect(() => { document.documentElement.dataset.onboarding = step === "account" ? "sky" : "dark"; return () => { delete document.documentElement.dataset.onboarding; }; }, [step]);
 
   const go = (s: Step) => { const d = FLOW.indexOf(s) - at; setDir(d >= 0 ? 1 : -1); setStep(s); };
-  const next = () => go(FLOW[Math.min(at + 1, FLOW.length - 1)]);
+  const next = () => { haptic("light"); go(FLOW[Math.min(at + 1, FLOW.length - 1)]); };
   const back = () => go(FLOW[Math.max(at - 1, 0)]);
   const toggle = (id: ProblemId) => { haptic("selection"); setProblems((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); };
   const pickCurrency = (c: string) => { setCurrency(c); setSpend(spendRange(c).start); };
@@ -102,31 +102,29 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
   return (
     <MotionConfig reducedMotion="user">
       <div className={`wl ${step === "account" ? "on-sky" : ""}`}>
+        <TopProgress value={returning && step === "account" ? 1 : (at + 1) / FLOW.length} label="Onboarding progress" />
         <header className="wl-top">
           {at > 0 && !(step === "account" && returning) ? <button className="wl-back" onClick={back} aria-label="Back"><Icon name="back" /></button> : <span />}
-          {at > 0 && at < 4 && <span className="wl-count" aria-hidden="true">{at} of 3</span>}
+          <span />
           {step !== "account" ? <button className="wl-skip" onClick={() => go("account")}>Skip</button> : <span />}
         </header>
 
         <main className="wl-stage">
           <AnimatePresence mode="popLayout" initial={false} custom={dir}>
-            <motion.section key={step} className={`wl-step ${step}`} custom={dir}
-              variants={{ in: (d: number) => ({ opacity: 0, x: 48 * d }), on: { opacity: 1, x: 0 }, out: (d: number) => ({ opacity: 0, x: -48 * d }) }}
-              initial="in" animate="on" exit="out" transition={{ type: "spring", visualDuration: 0.36, bounce: 0 }}>
+            <motion.section key={step} className={`wl-step ${step}`} custom={dir} {...STEP_MOTION}>
               {step === "welcome" && <>
                 <div className="wl-hero"><CardFan /><Notice title={`Spent ${money(ex(680, currency), currency)} at Starbucks`} body="Amex Platinum · Food & drink" delay={0.75} /><BalancePill ccy={currency} /></div>
-                <Copy title="All your money. One clear picture." sub="Every card, account and currency, kept up to date from your bank messages." />
+                <Copy title="All your money. One clear picture." />
               </>}
 
               {step === "problem" && <>
-                <Copy title="What gets in the way with money?" sub="Choose all that apply. Folio sets itself up around your answers." top />
+                <Copy title="What gets in the way?" sub="Pick any." top />
                 <div className="wl-list" role="group" aria-label="What gets in the way">
                   {PROBLEMS.map((p, i) => {
                     const on = problems.includes(p.id);
                     return (
-                      <motion.button key={p.id} className={`wl-opt ${on ? "on" : ""}`} aria-pressed={on} onClick={() => toggle(p.id)}
-                        initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.32, bounce: 0, delay: 0.1 + i * 0.05 }}>
-                        <span className="wl-opt-ic"><Icon name={p.icon} /></span>
+                      <motion.button key={p.id} className={`wl-opt ${on ? "on" : ""}`} aria-pressed={on} onClick={() => toggle(p.id)} {...rowIn(i, 0.2)}>
+                        <motion.span className="wl-opt-ic tile" style={{ backgroundColor: p.tint }} animate={{ scale: on ? [1, 1.14, 1] : 1 }} transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}><Icon name={p.icon} /></motion.span>
                         <span className="wl-opt-l">{p.label}</span>
                         <span className="wl-check" aria-hidden="true">{on && <motion.span initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={{ type: "spring", visualDuration: 0.25, bounce: 0.3 }}><Icon name="check" /></motion.span>}</span>
                       </motion.button>
@@ -149,10 +147,10 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
                   <motion.h1 className="wl-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.1 }}>
                     You could keep <span className="wl-figure"><Odometer text={money(monthly * 12, currency)} /></span> a year
                   </motion.h1>
-                  <p className="wl-note">Example: a tenth of your spending, once you can see where it goes. Today it slips through here:</p>
+                  <p className="wl-note">Example: 10% of your spending.</p>
                   <ul className="wl-missing">
                     {(chosen.length ? chosen : PROBLEMS.slice(0, 2)).slice(0, 3).map((p, i) => (
-                      <motion.li key={p.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ type: "spring", visualDuration: 0.32, bounce: 0, delay: 0.35 + i * 0.07 }}>
+                      <motion.li key={p.id} {...rowIn(i, 0.35)}>
                         <span className="wl-minus" aria-hidden="true" />{p.missing}
                       </motion.li>
                     ))}
@@ -171,7 +169,7 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
                   <motion.h1 className="wl-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.1 }}>Set up around you</motion.h1>
                   <ul className="wl-fixes">
                     {(chosen.length ? chosen : PROBLEMS.slice(0, 2)).map((p, i) => (
-                      <motion.li key={p.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.32, bounce: 0, delay: 0.3 + i * 0.07 }}>
+                      <motion.li key={p.id} {...rowIn(i, 0.3)}>
                         <span className="wl-tick" aria-hidden="true"><Icon name="check" /></span>{p.fix}
                       </motion.li>
                     ))}
@@ -186,7 +184,6 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
 
         {step !== "account" && (
           <footer className="wl-foot">
-            <Dots at={at} />
             <button className="wl-cta" disabled={step === "problem" && !problems.length} onClick={next}>{step === "fix" ? "Create my account" : "Continue"}</button>
             {step === "welcome" ? <button className="wl-link" onClick={() => go("account")}>I already have an account</button> : <span className="wl-link-space" />}
           </footer>
@@ -200,22 +197,15 @@ function BillNotice({ ccy, delay = 0 }: { ccy: string; delay?: number; compact?:
   return <Notice title="Netflix renews tomorrow" body={`${money(ex(1490, ccy), ccy)} on Sapphire Reserve`} delay={delay} when="9:41" />;
 }
 
-function Copy({ title, sub, top }: { title: string; sub: string; top?: boolean }) {
+function Copy({ title, sub, top }: { title: string; sub?: string; top?: boolean }) {
   return (
     <div className={`wl-copy ${top ? "top" : ""}`}>
       <motion.h1 className="wl-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.1 }}>{title}</motion.h1>
-      <motion.p className="wl-sub" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.18 }}>{sub}</motion.p>
+      {sub && <motion.p className="wl-sub" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.18 }}>{sub}</motion.p>}
     </div>
   );
 }
 
-function Dots({ at }: { at: number }) {
-  return (
-    <div className="wl-dots" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={at + 1} aria-label={`Step ${at + 1} of 4`}>
-      {[0, 1, 2, 3].map((i) => <motion.i key={i} animate={{ width: i === at ? 18 : 6, opacity: i === at ? 1 : 0.3 }} transition={{ type: "spring", visualDuration: 0.3, bounce: 0 }} />)}
-    </div>
-  );
-}
 
 /** Google's "G", in its own colours (Google's sign-in branding guidelines). */
 const GoogleG = () => (
@@ -267,7 +257,7 @@ function Account({ returning, currency, setCurrency, error: initialError, onDone
       <motion.div className="wl-brand" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.45, bounce: 0 }}>
         <span className="wl-appicon"><LogoMark size={72} /></span>
         <h1>{mode === "register" ? "Create your Folio" : "Welcome back"}</h1>
-        <p>{mode === "register" ? "Free, private to you, and set up from your answers." : "Sign in to pick up where you left off."}</p>
+
       </motion.div>
       <motion.div className="wl-panel" initial={{ opacity: 0, y: 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", visualDuration: 0.5, bounce: 0, delay: 0.08 }}>
         {google && (
@@ -298,7 +288,7 @@ function Account({ returning, currency, setCurrency, error: initialError, onDone
       <button className="wl-link" onClick={() => { setMode(mode === "register" ? "login" : "register"); setEmail(true); setError(""); }}>
         {mode === "register" ? <>Already have an account? <b>Sign in</b></> : <>New to Folio? <b>Create an account</b></>}
       </button>
-      <p className="wl-fine">Your records are stored under your account only. Folio never asks for card numbers or bank passwords.</p>
+      <p className="wl-fine">Private to you. No card numbers or bank passwords, ever.</p>
     </div>
   );
 }

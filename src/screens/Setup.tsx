@@ -17,7 +17,7 @@ import { formatMoney } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { toast, useLeave } from "../ui/kit.tsx";
 import { haptic } from "../ui/haptics.ts";
-import { CardFan, Notice } from "../ui/Showcase.tsx";
+import { CardFan, Notice, STEP_MOTION, TopProgress, rowIn } from "../ui/Showcase.tsx";
 
 /** Round amounts without decimals: ₹25,000, ¥50,000. */
 const whole = (minor: number, currency: string) => formatMoney(minor, currency).replace(/\.00(?!\d)/, "");
@@ -26,22 +26,22 @@ const STEPS = ["hello", "goals", "currency", "income", "budget", "cards", "impor
 type Step = (typeof STEPS)[number];
 
 const GOALS = [
-  { id: "spending", icon: "pie", label: "See where my money goes" },
-  { id: "budget", icon: "percent", label: "Stick to a monthly budget" },
-  { id: "scholarship", icon: "cap", label: "Track a scholarship or allowance" },
-  { id: "investing", icon: "trend", label: "Follow my investments" },
-  { id: "saving", icon: "wallet", label: "Save up for something" },
+  { id: "spending", icon: "pie", tint: "#0a84ff", label: "See where my money goes" },
+  { id: "budget", icon: "percent", tint: "#ff9f0a", label: "Stick to a monthly budget" },
+  { id: "scholarship", icon: "cap", tint: "#bf5af2", label: "Track a scholarship or allowance" },
+  { id: "investing", icon: "trend", tint: "#30d158", label: "Follow my investments" },
+  { id: "saving", icon: "wallet", tint: "#64d2ff", label: "Save up for something" },
 ];
 const MONEY_IN = [
-  { id: "scholarship", icon: "cap", label: "Scholarship" },
-  { id: "allowance", icon: "heart", label: "Allowance from family" },
-  { id: "part-time", icon: "cup", label: "Part-time job" },
-  { id: "salary", icon: "card", label: "Salary" },
-  { id: "none", icon: "dots", label: "Nothing regular yet" },
+  { id: "scholarship", icon: "cap", label: "Scholarship", tint: "#bf5af2" },
+  { id: "allowance", icon: "heart", tint: "#ff375f", label: "Allowance from family" },
+  { id: "part-time", icon: "cup", tint: "#ff9f0a", label: "Part-time job" },
+  { id: "salary", icon: "card", tint: "#0a84ff", label: "Salary" },
+  { id: "none", icon: "dots", tint: "#8e8e93", label: "Nothing regular yet" },
 ];
-const MAIN_CURRENCIES: [string, string, string][] = [
-  ["JPY", "¥", "Japanese yen"], ["INR", "₹", "Indian rupee"], ["USD", "$", "US dollar"],
-  ["EUR", "€", "Euro"], ["GBP", "£", "British pound"], ["SGD", "S$", "Singapore dollar"],
+const MAIN_CURRENCIES: [string, string, string, string][] = [
+  ["JPY", "¥", "Japanese yen", "#ff453a"], ["INR", "₹", "Indian rupee", "#ff9f0a"], ["USD", "$", "US dollar", "#30d158"],
+  ["EUR", "€", "Euro", "#0a84ff"], ["GBP", "£", "British pound", "#5e5ce6"], ["SGD", "S$", "Singapore dollar", "#ff375f"],
 ];
 const BUDGETS: Record<string, number[]> = { JPY: [30000, 50000, 80000, 120000], INR: [10000, 25000, 50000, 100000] };
 const BANKS = ["ICICI Bank", "Axis Bank", "HDFC Bank", "State Bank of India", "Kotak Mahindra Bank", "IDFC FIRST Bank", "Niyo", "Wise", "Revolut", "SMBC", "MUFG", "Mizuho", "Rakuten Bank", "Sony Bank", "PayPay Bank", "Japan Post Bank"];
@@ -52,14 +52,14 @@ const CARD_KINDS = [
   { id: "bank", label: "Bank" },
 ];
 
-const COPY: Record<Exclude<Step, "done">, (first: string, spend: string | null) => [string, string]> = {
-  hello: (n) => [`Let's set up Folio, ${n}`, "About a minute. Everything here can be changed later."],
-  goals: () => ["What would you like help with?", "Choose as many as you like."],
-  currency: () => ["Which currency do you spend in most?", "Budgets and totals use it. Other currencies convert at live rates."],
-  income: () => ["How does money come in?", "Each source is kept apart, so you know what has actually arrived."],
-  budget: (_n, spend) => ["Set a monthly budget", spend ? `You said you spend about ${spend} a month. A little under that is a good place to start.` : "Folio shows what's left and a daily limit as you spend."],
-  cards: () => ["Add the cards you pay with", "Only the last four digits: that's how Folio matches your bank messages."],
-  import: () => ["Bring in your bank messages?", "Paste a few bank SMS and Folio reads the amount, the place and the card."],
+const COPY: Record<Exclude<Step, "done">, (first: string, spend: string | null) => [string, string?]> = {
+  hello: (n) => [`Let's set up Folio, ${n}`, "About a minute."],
+  goals: () => ["What do you want help with?"],
+  currency: () => ["Your main currency?"],
+  income: () => ["How does money come in?"],
+  budget: (_n, spend) => ["Monthly budget", spend ? `You spend about ${spend}.` : undefined],
+  cards: () => ["Add your cards", "Last 4 digits only."],
+  import: () => ["Import bank messages?"],
 };
 
 export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: (o: { tour: boolean; importNow: boolean }) => void }) {
@@ -101,6 +101,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
       else if (s === "budget") await save({ monthlyBudget: budget === "skip" || budgetValue == null ? null : String(fromMinorFor(budgetValue, currency)), profile });
       else if (s === "import") { await save({ profile: { ...profile, setupDone: true } }); haptic("success"); }
       else if (mode === "first") await save({ profile });
+      if (s !== "import") haptic("light");
       setDir(1); setStep(nextStep);
     } catch (e: any) { haptic("error"); toast(e.message); }
     finally { setBusy(false); }
@@ -129,19 +130,19 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
   return (
     <MotionConfig reducedMotion="user">
       <div className={`wl setup-wl ${exit.leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-label="Set up Folio" onAnimationEnd={exit.onAnimationEnd}>
+        <TopProgress value={s === "done" ? 1 : (step + 1) / shown} label="Setup progress" />
         <header className="wl-top">
           {s !== "done" && !(step === 0 && mode === "first")
             ? <button className="wl-back" onClick={step === 0 ? () => finish({ tour: false, importNow: false }) : back} aria-label={step === 0 ? "Close" : "Back"}><Icon name={step === 0 ? "x" : "back"} /></button>
             : <span />}
-          {s !== "done" ? <span className="wl-count" aria-hidden="true">{step + 1} of {shown}</span> : <span />}
+          <span />
           {s !== "done" ? <button className="wl-skip" onClick={() => finish({ tour: false, importNow: false })}>Skip</button> : <span />}
         </header>
 
         <main className="wl-stage">
           <AnimatePresence mode="popLayout" initial={false} custom={dir}>
             <motion.section key={s} className={`wl-step setup-step ${s}`} custom={dir}
-              variants={{ in: (d: number) => ({ opacity: 0, x: 48 * d }), on: { opacity: 1, x: 0 }, out: (d: number) => ({ opacity: 0, x: -48 * d }) }}
-              initial="in" animate="on" exit="out" transition={{ type: "spring", visualDuration: 0.36, bounce: 0 }}>
+              {...STEP_MOTION}>
               {s === "done" ? <Done first={first} goals={goals} currency={currency} budgetMinor={budget === "set" ? budgetValue : null} cards={cards} /> : <>
                 {s === "hello" && <div className="wl-hero"><CardFan /></div>}
                 {s === "import" && (
@@ -153,15 +154,15 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
                 )}
                 <div className={`wl-copy ${s === "hello" || s === "import" ? "" : "top"}`}>
                   <motion.h1 className="wl-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.08 }}>{copy![0]}</motion.h1>
-                  <motion.p className="wl-sub" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.14 }}>{copy![1]}</motion.p>
+                  {copy![1] && <motion.p className="wl-sub" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1], delay: 0.14 }}>{copy![1]}</motion.p>}
                 </div>
 
-                {s === "goals" && <List label="What would you like help with?">{GOALS.map((g, i) => <Row key={g.id} i={i} icon={g.icon} label={g.label} on={goals.includes(g.id)} onClick={() => toggle(goals, setGoals, g.id)} />)}</List>}
+                {s === "goals" && <List label="What would you like help with?">{GOALS.map((g, i) => <Row key={g.id} i={i} icon={g.icon} tint={g.tint} label={g.label} on={goals.includes(g.id)} onClick={() => toggle(goals, setGoals, g.id)} />)}</List>}
                 {s === "currency" && (
                   <List label="Main currency">
-                    {MAIN_CURRENCIES.map(([c, sym, name], i) => <Row key={c} i={i} glyph={sym} label={name} sub={c} radio on={currency === c} onClick={pick(() => setCurrency(c))} />)}
+                    {MAIN_CURRENCIES.map(([c, sym, name, tint], i) => <Row key={c} i={i} glyph={sym} tint={tint} label={name} sub={c} radio on={currency === c} onClick={pick(() => setCurrency(c))} />)}
                     <label className="wl-opt wl-other">
-                      <span className="wl-opt-ic"><Icon name="globe" /></span>
+                      <span className="wl-opt-ic tile" style={{ backgroundColor: "#8e8e93" }}><Icon name="globe" /></span>
                       <span className="wl-opt-l">Something else</span>
                       <select value={MAIN_CURRENCIES.some(([c]) => c === currency) ? "" : currency} onChange={(e) => { if (e.target.value) { haptic("selection"); setCurrency(e.target.value); } }} aria-label="Another currency">
                         <option value="">Choose</option>{CURRENCIES.filter((c) => !MAIN_CURRENCIES.some(([m]) => m === c)).map((c) => <option key={c}>{c}</option>)}
@@ -169,12 +170,12 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
                     </label>
                   </List>
                 )}
-                {s === "income" && <List label="How money comes in">{MONEY_IN.map((m, i) => <Row key={m.id} i={i} icon={m.icon} label={m.label} on={incomes.includes(m.id)} onClick={() => toggle(incomes, setIncomes, m.id, "none")} />)}</List>}
+                {s === "income" && <List label="How money comes in">{MONEY_IN.map((m, i) => <Row key={m.id} i={i} icon={m.icon} tint={m.tint} label={m.label} on={incomes.includes(m.id)} onClick={() => toggle(incomes, setIncomes, m.id, "none")} />)}</List>}
                 {s === "budget" && <Budget currency={currency} spendMinor={spendMinor} value={budgetValue} chosen={budget} onPick={(v) => { haptic("selection"); setBudget(v == null ? "skip" : "set"); setBudgetValue(v); }} />}
                 {s === "cards" && <Cards currency={currency} cards={cards} refresh={refresh} />}
                 {s === "import" && (
                   <List label="Bank messages">
-                    <Row i={0} icon="tray" label="Paste them now" sub="Folio opens the importer next" radio on={importNow === true} onClick={pick(() => setImportNow(true))} />
+                    <Row i={0} icon="tray" tint="#0a84ff" label="Paste them now" sub="Folio opens the importer next" radio on={importNow === true} onClick={pick(() => setImportNow(true))} />
                     <Row i={1} icon="calendar" label="Maybe later" sub="Import from Home whenever you like" radio on={importNow === false} onClick={pick(() => setImportNow(false))} />
                   </List>
                 )}
@@ -191,7 +192,6 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
             </>
           ) : (
             <>
-              <div className="wl-progress" aria-hidden="true"><motion.i animate={{ width: `${((step + 1) / shown) * 100}%` }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0 }} /></div>
               <button className="wl-cta" disabled={!canContinue || busy} onClick={next}>
                 {s === "hello" ? "Let's go" : s === "cards" && cards.length === 0 ? "Skip for now" : "Continue"}
               </button>
@@ -210,11 +210,10 @@ function List({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /** One answer: an icon (or currency sign), its label, and a check (several) or radio (one). */
-function Row({ i, icon, glyph, label, sub, on, onClick, radio }: { i: number; icon?: string; glyph?: string; label: string; sub?: string; on: boolean; onClick: () => void; radio?: boolean }) {
+function Row({ i, icon, glyph, tint = "#8e8e93", label, sub, on, onClick, radio }: { i: number; icon?: string; glyph?: string; tint?: string; label: string; sub?: string; on: boolean; onClick: () => void; radio?: boolean }) {
   return (
-    <motion.button className={`wl-opt ${on ? "on" : ""} ${radio ? "radio" : ""}`} aria-pressed={on} onClick={onClick}
-      initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.32, bounce: 0, delay: 0.1 + i * 0.045 }}>
-      <span className="wl-opt-ic">{glyph ? <b>{glyph}</b> : <Icon name={icon!} />}</span>
+    <motion.button className={`wl-opt ${on ? "on" : ""} ${radio ? "radio" : ""}`} aria-pressed={on} onClick={onClick} {...rowIn(i, 0.2)}>
+      <span className="wl-opt-ic tile" style={{ backgroundColor: tint }}>{glyph ? <b>{glyph}</b> : <Icon name={icon!} />}</span>
       <span className="wl-opt-l">{label}{sub && <small>{sub}</small>}</span>
       <span className="wl-check" aria-hidden="true">{on && <motion.span initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={{ type: "spring", visualDuration: 0.25, bounce: 0.3 }}>{radio ? <i className="dot" /> : <Icon name="check" />}</motion.span>}</span>
     </motion.button>
@@ -232,9 +231,9 @@ function Budget({ currency, spendMinor, value, chosen, onPick }: { currency: str
   const label = (i: number) => (spendMinor ? ["Gentle start", "Balanced", "Saving hard"][i] : undefined);
   return (
     <List label="Monthly budget">
-      {presets.map((v, i) => <Row key={v} i={i} icon="percent" label={`${whole(v, currency)} a month`} sub={label(i)} radio on={chosen === "set" && value === v} onClick={() => { setCustom(""); onPick(v); }} />)}
+      {presets.map((v, i) => <Row key={v} i={i} icon="percent" tint={["#30d158", "#0a84ff", "#bf5af2"][i] ?? "#30d158"} label={`${whole(v, currency)} a month`} sub={label(i)} radio on={chosen === "set" && value === v} onClick={() => { setCustom(""); onPick(v); }} />)}
       <label className="wl-opt wl-other">
-        <span className="wl-opt-ic"><Icon name="pencil" /></span>
+        <span className="wl-opt-ic tile" style={{ backgroundColor: "#8e8e93" }}><Icon name="pencil" /></span>
         <span className="wl-opt-l">Another amount</span>
         <input className="wl-inline num" inputMode="decimal" placeholder="Amount" value={custom}
           onChange={(e) => { const t = e.target.value.replace(/[^\d.]/g, ""); setCustom(t); const m = toMinor(t, currency); if (m && m > 0) onPick(m); }} />
@@ -296,11 +295,11 @@ function Cards({ currency, cards, refresh }: { currency: string; cards: Account[
 const FOCUS: Record<string, string> = { spending: "Spending", budget: "Budget", scholarship: "Scholarship", investing: "Investing", saving: "Saving" };
 /** The finish: a check that draws itself, and what was set up, row by row. */
 function Done({ first, goals, currency, budgetMinor, cards }: { first: string; goals: string[]; currency: string; budgetMinor: number | null; cards: Account[] }) {
-  const rows: [string, string, string][] = [
-    ["globe", "Currency", currency],
-    ["percent", "Monthly budget", budgetMinor != null ? whole(budgetMinor, currency) : "Not yet"],
-    ["card", "Cards", cards.length ? `${cards.length} added` : "None yet"],
-    ...(goals.length ? [["spark", "Focus", goals.map((g) => FOCUS[g]).filter(Boolean).slice(0, 3).join(", ")] as [string, string, string]] : []),
+  const rows: [string, string, string, string][] = [
+    ["globe", "Currency", currency, "#0a84ff"],
+    ["percent", "Monthly budget", budgetMinor != null ? whole(budgetMinor, currency) : "Not yet", "#30d158"],
+    ["card", "Cards", cards.length ? `${cards.length} added` : "None yet", "#5e5ce6"],
+    ...(goals.length ? [["spark", "Focus",  goals.map((g) => FOCUS[g]).filter(Boolean).slice(0, 3).join(", "), "#ff9f0a"] as [string, string, string, string]] : []),
   ];
   return (
     <div className="wl-finish">
@@ -310,9 +309,9 @@ function Done({ first, goals, currency, budgetMinor, cards }: { first: string; g
       </motion.svg>
       <motion.h1 className="wl-title center" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0, delay: 0.25 }}>You're all set, {first}</motion.h1>
       <div className="wl-list summary">
-        {rows.map(([icon, k, v], i) => (
-          <motion.div key={k} className="wl-opt static" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.32, bounce: 0, delay: 0.4 + i * 0.06 }}>
-            <span className="wl-opt-ic"><Icon name={icon} /></span><span className="wl-opt-l">{k}</span><span className="wl-val">{v}</span>
+        {rows.map(([icon, k, v, tint], i) => (
+          <motion.div key={k} className="wl-opt static" {...rowIn(i, 0.45)}>
+            <span className="wl-opt-ic tile" style={{ backgroundColor: tint }}><Icon name={icon} /></span><span className="wl-opt-l">{k}</span><span className="wl-val">{v}</span>
           </motion.div>
         ))}
       </div>
