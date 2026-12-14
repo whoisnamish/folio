@@ -28,14 +28,14 @@ Now I paste the messages in and Folio does the rest: what I bought, where, with 
 
 |  |  |
 |---|---|
-| **Reads bank messages** | Amount, shop, card and date, even when the bank cuts a name short (`SEVEN-ELEVE`, `MOBILE SUIC`). |
+| **Reads bank messages** | Amount, shop, card and date, even when the bank cuts a name short (`SEVEN-ELEVE`, `MOBILE SUIC`). Adding an expense starts with the message; typing it in by hand is one tap away. |
 | **Sorts spending** | About 200 Japanese and Indian shops recognised. Fix a category once and Folio remembers it. |
 | **Keeps a budget** | What's left this month, the daily pace, and where it's heading by month-end. |
 | **Tracks income** | Scholarships and allowances count only once you mark them received. |
 | **Every card in one folder** | Real card art, balances worked back from your latest message, month by month. |
 | **Statements** | A till receipt on screen; a proper bank-style statement as a PDF, per card or for all accounts together. |
 | **Live prices** | Indian shares through your own Groww key, live exchange rates from the ECB. |
-| **Notifications** | Spending, budget alerts, card bills and scholarship days. Quiet at night. |
+| **Notifications** | Spending, budget alerts, card bills and scholarship days. Quiet at night. Settings has a test button to check they reach your phone. |
 
 <br />
 
@@ -88,9 +88,22 @@ For hot reload while you work, run `npm run dev`. Run `npm test` for the tests.
 | `DATABASE_URL` | Yes | The Supabase connection string |
 | `FOLIO_SECRET` | Yes | A long random string (`openssl rand -hex 32`) |
 | `CRON_SECRET` | No | Protects the scheduled notification jobs |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | "Continue with Google". Redirect URI: `https://<your address>/api/auth/google/callback`. Without them the button is hidden. |
+| `GROWW_OWNER_EMAIL`, `GROWW_API_KEY`, `GROWW_API_SECRET` | No | Live share prices for the owner's account (others add their own key in the app) |
+| `DATABASE_CA` | No | The Supabase certificate, to verify the database's TLS |
 
 Folio creates its own tables on first run. Add your Groww key from the app's Profile screen, or put the owner's key in `.env` (see `.env.example`).
 
-## Privacy
+## Privacy and security
 
 Your data is only visible to your account. Folio stores just the last four digits of a card, never the full number, and API keys are encrypted at rest.
+
+- Passwords are 10 to 256 characters and hashed with scrypt. They're Unicode-normalised, so the same password typed on another keyboard still works.
+- Sign-in attempts are rate-limited per address and per network; sign-ups per network.
+- Every state-changing request needs a custom header that cross-site forms can't send.
+- Amounts are integers in each currency's smallest unit, up to 10^15. Dates must be real (no 30 February), from 2000 to a year ahead.
+- Exchange rates are live ECB reference rates, cached. If the rate service is slow, Folio shows the last rates it has (marked as converted) rather than making you wait.
+
+## Tests
+
+`npm test` runs the API tests: sign-up and sign-in, bank-message parsing, budgets, income, Google sign-in, and hostile input (huge or malformed amounts, impossible dates, junk ids, Unicode passwords). [`docs/AUDIT.md`](docs/AUDIT.md) has the latest full audit: what was tested, what was fixed, and what's still weak.
