@@ -98,8 +98,8 @@ export async function monthSummary(user: User, month: string) {
     const pct = Math.round((spent / limit) * 100);
     const shown = pct > 999 ? "over 999%" : `${pct}%`;
     const whole = scope === "Monthly budget";
-    if (spent > limit) alerts.push({ level: "over", scope, text: whole ? `You've gone over your monthly budget (${shown} used).` : `${scope} is over its budget (${shown} used).` });
-    else if (pct >= th) alerts.push({ level: "warning", scope, text: whole ? `You've used ${shown} of your monthly budget.` : `${scope} has used ${shown} of its budget.` });
+    if (spent > limit) alerts.push({ level: "over", scope, text: whole ? `You've gone over your monthly budget (${shown} used)` : `${scope} is over its budget (${shown} used)` });
+    else if (pct >= th) alerts.push({ level: "warning", scope, text: whole ? `You've used ${shown} of your monthly budget` : `${scope} has used ${shown} of its budget` });
   };
   check("Monthly budget", s.total, budget);
   for (const c of categories) check(c.name, c.spent, c.budget);

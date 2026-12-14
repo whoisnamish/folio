@@ -377,13 +377,12 @@ function Devices() {
   if (!list.data) return <p className="subhead muted">Loading…</p>;
   return (
     <>
-      <div className="list">
+      <div className="list rows2">
         {rows.map((d) => (
           <div key={d.id} className="r" style={{ cursor: "default" }}>
             <span className="ri"><Icon name={/iPhone|Android|iPad/.test(d.device) ? "user" : "globe"} /></span>
-            <span className="grow" style={{ minWidth: 0, display: "grid" }}><b className="truncate">{d.device}</b>
-              <small className="muted">{d.current ? "This device" : ago(d.lastSeen)} · signed in {fmtDate(d.signedInAt.slice(0, 10), { day: "numeric", month: "short" })}</small></span>
-            {!d.current && <button className="btn gray small" onClick={() => end(d.id)}>Sign out</button>}
+            <span className="rt">{d.device}<small>{d.current ? "This device" : ago(d.lastSeen)} · signed in {fmtDate(d.signedInAt.slice(0, 10), { day: "numeric", month: "short" })}</small></span>
+            {!d.current && <button className="btn gray small" onClick={() => end(d.id)} aria-label={`Sign out ${d.device}`}>Sign out</button>}
           </div>
         ))}
       </div>
