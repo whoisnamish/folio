@@ -37,6 +37,18 @@ Regression tests for the API fixes are in `tests/api.test.ts` (44 tests, all pas
 
 Ownership checks: neither account could read or change the other's cards or transactions. CSRF protection, card numbers (only the last four digits are accepted), push subscription validation (it refuses `javascript:` and internal addresses), the 5 MB body limit, SMS import caps, and the 5-second undo on delete. Scrolling and sheets hold 60 fps even on a 4× slower CPU.
 
+## Update
+
+Since this audit:
+- password reset;
+- budgets in every currency;
+- re-confirmation before deleting an account;
+- signed-in devices;
+- interface tests;
+- an emergency fund goal.
+
+Weaknesses 1 (reset only; emails are still unverified), 3, 6, 7 and 8 below are fixed. See [REPORT.md](REPORT.md).
+
 ## Critical appraisal: what's still weak
 
 Most important first.

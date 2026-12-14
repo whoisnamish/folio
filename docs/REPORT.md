@@ -78,16 +78,18 @@ Ranked by how much each one hurts someone actually using Folio.
 - **An emergency-flight goal**, sized to a real fare home, rather than a generic savings pot.
 - **Making pasting a habit:** a gentle reminder when nothing has been added for a few days, and the paste box offered first when the app opens with something on the clipboard.
 
-## What's being done next
+## Since this report
 
-As agreed:
-- **Password reset:** a link by email that expires.
-- **Budgets count every currency** at live rates, as labelled estimates.
-- **Emergency fund goal.**
+Done:
+- **Password reset:** a one-time link by email, valid 30 minutes. Needs `RESEND_API_KEY` and `MAIL_FROM` in production.
+- **Budgets count every currency:** at your own rate or the live ECB rate, labelled as estimates.
+- **Emergency fund goal** on Plan.
 - **The smaller gaps:**
-  - interface tests in the repo;
+  - interface tests in the repo (`npm run test:ui`);
   - re-confirmation before deleting an account;
   - a list of signed-in devices, with sign-out.
+
+Still open: email verification at sign-up, and the AI assistant (built on the server, not reachable in the app).
 
 Not changing:
 - getting data in (it stays pasting texts; no Shortcuts work);
