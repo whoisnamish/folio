@@ -32,3 +32,7 @@ export const plain = (n: number, currency: string) => {
 };
 export const signed = (n: number, currency: string) => `${n < 0 ? "−" : "+"}${plain(Math.abs(n), currency)}`;
 export const pct = (n: number | null) => (n == null ? "—" : `${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(2)}%`);
+/** A share of a budget, whole percent; absurd overspends read "999%+" instead of "548743%". */
+export const usedPct = (n: number | null | undefined) => (n == null ? "—" : n > 999 ? "999%+" : `${Math.round(n)}%`);
+/** A name's first letter for an avatar: a whole character, so a name starting with an emoji or an accent isn't cut in half. */
+export const initial = (name: string) => (Array.from(name.trim().normalize("NFC"))[0] ?? "?").toUpperCase();

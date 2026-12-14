@@ -849,7 +849,7 @@ button.gl-card:active { transform: scale(0.97); }
 .f-body .k { display: flex; align-items: center; gap: 8px; font-size: 14px; color: rgba(255, 255, 255, 0.75); }
 .f-body .k button { display: grid; place-items: center; width: 30px; height: 30px; margin: -7px; border-radius: 50%; color: inherit; }
 .f-body .k svg { width: 18px; height: 18px; }
-.f-body .v { font: 600 34px/1.1 var(--font-display); letter-spacing: -0.035em; margin-top: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.f-body .v { font: 600 calc(34px * var(--fit, 1))/1.1 var(--font-display); min-width: 0; letter-spacing: -0.035em; margin-top: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .f-body .row2 { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .f-body .sub { font-size: 12.5px; color: rgba(255, 255, 255, 0.62); margin-top: 3px; }
 
@@ -1076,7 +1076,7 @@ button.gl-card:active { transform: scale(0.97); }
 @keyframes nudge { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 .toast { animation-duration: 300ms; }
 @media (prefers-reduced-motion: reduce) { .menu button, .more-grid button, .input:invalid { animation: none !important; } }
-.budget-hero .hero { font: 500 clamp(32px, 3vw, 42px)/1.1 var(--font-display); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.budget-hero .hero { font: 500 calc(clamp(32px, 3vw, 42px) * var(--fit, 1))/1.1 var(--font-display); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; margin: 2px 0; }
 /* Nothing may widen the page: angled cards and floating pieces are clipped at the screen edge
    (otherwise phone browsers zoom the whole page out to fit them). */
 html, body { overflow-x: clip; }
@@ -1371,3 +1371,16 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 .flags2 .flag:first-child { z-index: 1; box-shadow: 0 0 0 2px rgb(var(--gw-solid)); border-radius: 50%; }
 .flags2 .flag:last-child { left: 18px; box-shadow: none; }
 .fx-row > .delta, .fx-row .delta { align-self: center; }
+
+/* ---------- small phones (320–360 px) and extreme values ---------- */
+.budget-hero .grow { min-width: 0; }
+.budget-hero .hero { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ring-c b { max-width: 84%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(16px, 5.5vw, 24px); }
+@media (max-width: 360px) { .budget-hero { flex-direction: column; align-items: flex-start; gap: 14px; } }
+.stat-grid .stat { min-width: 0; }
+.stat-grid .stat b, .stat-grid .stat .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 360px) { .stat-grid .stat b, .stat-grid .stat .v { font-size: 17px; } }
+.top-bar { flex-wrap: wrap; row-gap: 10px; }
+.chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-grid > section > * { min-width: 0; max-width: 100%; }
+.f-body .row2 { min-width: 0; }

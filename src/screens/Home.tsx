@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { fmtDate, fmtMonth, formatMoney } from "../format.ts";
+import { fmtDate, fmtMonth, formatMoney, usedPct, initial } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { lazy, Suspense } from "react";
 /* The glass engine is large: it loads after the first paint (plain buttons stand in for that moment). */
@@ -328,7 +328,7 @@ function Cash() {
       <span className="brand"><LogoMark size={30} /><b>Folio</b></span>
       <div className="r">
         <NewBell onClick={() => go("activity")} version={version} />
-        <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{first[0]?.toUpperCase()}</button>
+        <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{initial(first)}</button>
       </div>
     </header>
   );
@@ -354,7 +354,8 @@ function Cash() {
           <Folder cards={cards} frontId={front?.id ?? null} onPick={setFrontId} onOpen={openCard} masked={d.hide} className="m-folder">
             <div className="k">Balance<button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button></div>
             <div className="row2">
-              <div className="v"><Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /></div>
+              {/* A long balance shrinks to fit beside the currency pill instead of pushing it off the card. */}
+              <div className="v" style={{ ["--fit" as string]: Math.min(1, 11 / Math.max(11, formatMoney(d.toDisplay(bal.minor), d.display).length)) }}><Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /></div>
               <label className="ccy-pill"><Flag ccy={d.display} />{d.display}<Icon name="chevDown" className="chev" />
                 <select value={d.display} onChange={(e) => d.setShown(e.target.value)} aria-label="Show balance in">
                   {d.ccys.map((c) => <option key={c} value={c} disabled={c !== user.baseCurrency && !d.rates?.rates[c]}>{c} · {currencyName(c)}</option>)}
@@ -377,14 +378,14 @@ function Cash() {
 
       <button className="budget-card rise d2" onClick={() => go("plan")} data-tour="budget">
         {s.budget != null ? <>
-          <b><Amt roll minor={Math.max(0, s.remaining)} ccy={s.currency} hide={d.hide} /> {s.remaining >= 0 ? "left this month" : "over budget"}</b>
+          <b><Amt roll minor={Math.abs(s.remaining)} ccy={s.currency} hide={d.hide} /> {s.remaining >= 0 ? "left this month" : "over budget"}</b>
           <small><Amt roll minor={s.spent} ccy={s.currency} hide={d.hide} /> spent{s.remaining > 0 ? <> · about <Amt roll minor={Math.floor(s.remaining / daysLeft)} ccy={s.currency} hide={d.hide} /> a day for {daysLeft} day{daysLeft === 1 ? "" : "s"}</> : ""}</small>
           {/* The bar is how much is spent; the tick is how far through the month it is. */}
           <span className="budget-track">
             <span className={`progress thin grow-in ${s.spent > s.budget ? "over" : s.pctUsed >= user.alertThreshold ? "warning" : ""}`}><i style={{ width: `${Math.min(100, s.pctUsed)}%` }} /></span>
             <i className="month-tick" style={{ left: `${monthPct}%` }} aria-hidden="true" />
           </span>
-          <small className="faint">{Math.round(s.pctUsed)}% of budget used · {monthPct}% of {fmtMonth(s.month).split(" ")[0]} gone</small>
+          <small className="faint">{usedPct(s.pctUsed)} of budget used · {monthPct}% of {fmtMonth(s.month).split(" ")[0]} gone</small>
         </> : <>
           <b>Set a monthly budget</b>
           <small><Amt roll minor={s.spent} ccy={s.currency} hide={d.hide} /> spent so far in {fmtMonth(s.month).split(" ")[0]}. A budget shows what's left and a daily limit.</small>

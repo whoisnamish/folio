@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, type Category } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES, fromMinor } from "../../shared/money.ts";
-import { fmtDate, fmtMonth, fmtMonthShort, formatMoney, slotColor, todayIso } from "../format.ts";
+import { fmtDate, fmtMonth, fmtMonthShort, formatMoney, slotColor, todayIso, usedPct } from "../format.ts";
 import { BarChart, Donut, LineChart, type Segment } from "../ui/Charts.tsx";
 import { Icon, ICON_CHOICES } from "../ui/Icon.tsx";
 import { Empty, Field, MonthNav, Notice, Provenance, Ring, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
@@ -51,11 +51,11 @@ function Budget() {
 
       <div className="card budget-hero">
         <Ring pct={s.pctUsed ?? 0} tone={state}>
-          <b className="num">{s.pctUsed == null ? "—" : `${s.pctUsed}%`}</b><span className="caption muted">{s.budget == null ? "no budget" : "used"}</span>
+          <b className="num">{usedPct(s.pctUsed)}</b><span className="caption muted">{s.budget == null ? "no budget" : "used"}</span>
         </Ring>
         <div className="grow">
           <div className="eyebrow">Spent in {fmtMonth(month)}</div>
-          <div className="hero"><CountUp id={`plan-spent-${month}`} value={s.spent} format={(v) => m(Math.round(v))} /></div>
+          <div className="hero" style={{ ["--fit" as string]: Math.min(1, 9 / Math.max(9, m(s.spent).length)) }}><CountUp id={`plan-spent-${month}`} value={s.spent} format={(v) => m(Math.round(v))} /></div>
           <div className="subhead muted">{s.budget == null ? "Set a budget to see what's left." : s.remaining < 0 ? <span className="neg">{m(-s.remaining)} over {m(s.budget)}</span> : `${m(s.remaining)} left of ${m(s.budget)}`}</div>
           <div style={{ marginTop: 8 }}><Provenance kind={s.estimatedPortion ? "estimate" : "verified"} /></div>
           {s.estimatedPortion !== 0 && <p className="caption faint" style={{ marginTop: 6 }}>{m(s.estimatedPortion)} of this was converted using exchange rates you set.</p>}
@@ -64,7 +64,7 @@ function Budget() {
 
       <div className="stat-grid four">
         <div className="stat"><span className="footnote muted">{s.remaining != null && s.remaining < 0 ? "Over by" : "Remaining"}</span><b className={s.remaining != null && s.remaining < 0 ? "neg" : ""}>{s.remaining == null ? "—" : m(Math.abs(s.remaining))}</b></div>
-        <div className="stat"><span className="footnote muted">Used</span><b>{s.pctUsed == null ? "—" : `${s.pctUsed}%`}</b></div>
+        <div className="stat"><span className="footnote muted">Used</span><b>{usedPct(s.pctUsed)}</b></div>
         <div className="stat"><span className="footnote muted">Daily average</span><b>{m(s.dailyAverage)}</b></div>
         <div className="stat"><span className="footnote muted">Month-end at this pace</span><b>{s.projected == null ? "—" : m(s.projected)}</b>{s.projected != null && <span className="caption faint">estimate</span>}</div>
       </div>
@@ -93,7 +93,7 @@ function Budget() {
                         {x.budget != null && (
                           <>
                             <span className={`progress thin ${over ? "over" : x.pct >= user.alertThreshold ? "warning" : ""}`} style={{ display: "block", margin: "5px 0 3px" }}><i style={{ width: `${Math.min(100, x.pct)}%` }} /></span>
-                            <span className="between caption faint"><span>{x.pct}% of {m(x.budget)}</span><span className={over ? "neg" : ""}>{over ? `${m(x.spent - x.budget)} over` : `${m(x.budget - x.spent)} left`}</span></span>
+                            <span className="between caption faint"><span>{usedPct(x.pct)} of {m(x.budget)}</span><span className={over ? "neg" : ""}>{over ? `${m(x.spent - x.budget)} over` : `${m(x.budget - x.spent)} left`}</span></span>
                           </>
                         )}
                       </span>
