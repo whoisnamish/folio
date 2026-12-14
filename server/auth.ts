@@ -43,6 +43,8 @@ export function parseProfile(raw: string | null | undefined): Profile {
 async function limit(key: string, max: number, windowMs: number) {
   const t = Date.now();
   await run("DELETE FROM rate_hits WHERE key = ? AND at < ?", key, t - windowMs);
+  // Keys that are never used again (one per email tried) would otherwise stay for ever.
+  if (Math.random() < 0.05) await run("DELETE FROM rate_hits WHERE at < ?", t - 864e5);
   const n = (await get<{ n: number }>("SELECT COUNT(*) n FROM rate_hits WHERE key = ?", key))!.n;
   if (n >= max) throw new HttpError(429, "Too many attempts. Try again in a few minutes.");
   await run("INSERT INTO rate_hits(key, at) VALUES (?, ?)", key, t);
@@ -98,15 +100,27 @@ export async function requireUser(req: Request, _res: Response, next: NextFuncti
   } catch (e) { next(e); }
 }
 
+/** Passwords: 10 to 256 characters. Long enough for a passphrase, short enough that hashing one stays cheap. */
+const PASS_MIN = 10, PASS_MAX = 256;
+/** The same password typed on different keyboards can arrive as different Unicode (é as one character or two). */
+const normal = (p: string) => p.normalize("NFC");
+function checkNewPassword(p: string) {
+  if ([...p].length < PASS_MIN) throw new HttpError(400, `Use a password of at least ${PASS_MIN} characters.`);
+  if (p.length > PASS_MAX) throw new HttpError(400, `Use a password of at most ${PASS_MAX} characters.`);
+  if (!p.trim()) throw new HttpError(400, "A password can't be only spaces.");
+}
+/** Plain text, no control characters (NUL, bidi overrides), trimmed. */
+const clean = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, max);
+
 export async function register(req: Request, res: Response) {
   await limit(`reg:${req.ip}`, 5, 3600e3);
-  const email = String(req.body.email ?? "").trim().toLowerCase();
-  const name = String(req.body.name ?? "").trim().slice(0, 60);
-  const password = String(req.body.password ?? "");
+  const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const name = clean(req.body.name, 60);
+  const password = typeof req.body.password === "string" ? normal(req.body.password) : "";
   const base = CURRENCIES.includes(req.body.baseCurrency) ? req.body.baseCurrency : "JPY";
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, "Enter a valid email address.");
+  if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, "Enter a valid email address.");
   if (!name) throw new HttpError(400, "Enter your name.");
-  if (password.length < 10) throw new HttpError(400, "Use a password of at least 10 characters.");
+  checkNewPassword(password);
   if (await get("SELECT 1 FROM users WHERE email = ?", email)) throw new HttpError(409, "An account with this email already exists.");
   const id = await createUser(email, name, await hashPassword(password), base);
   await startSession(res, id);
@@ -114,11 +128,17 @@ export async function register(req: Request, res: Response) {
 }
 
 export async function login(req: Request, res: Response) {
-  const email = String(req.body.email ?? "").trim().toLowerCase();
+  const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase().slice(0, 254) : "";
+  // Per address, and per network across addresses, so trying many emails is limited too.
+  await limit(`login-ip:${req.ip}`, 30, 900e3);
   await limit(`login:${req.ip}:${email}`, 10, 900e3);
+  const raw = typeof req.body.password === "string" ? req.body.password : "";
   const u = await get<User>("SELECT * FROM users WHERE email = ?", email);
-  // Verify against a dummy hash when the user is unknown so timing does not reveal it.
-  const ok = await verifyPassword(String(req.body.password ?? ""), u?.pass_hash ?? "scrypt$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+  // Verify against a dummy hash when the user is unknown so timing does not reveal it. An over-long
+  // password is never hashed (it can't be right). The normalised form is tried too, for passwords
+  // set before normalisation that a different keyboard now sends composed differently.
+  const hash = u?.pass_hash ?? "scrypt$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const ok = raw.length <= PASS_MAX && ((await verifyPassword(normal(raw), hash)) || (normal(raw) !== raw && (await verifyPassword(raw, hash))));
   if (!u || !ok) throw new HttpError(401, "Email or password is incorrect.");
   await startSession(res, u.id);
   // Housekeeping: expired sessions are cleared on sign-in rather than by a timer.
@@ -135,9 +155,10 @@ export async function logout(req: Request, res: Response) {
 
 export async function changePassword(req: Request, res: Response) {
   await limit(`pw:${req.user.id}`, 5, 900e3);
-  if (!(await verifyPassword(String(req.body.current ?? ""), req.user.pass_hash))) throw new HttpError(400, "Current password is incorrect.");
-  const next = String(req.body.next ?? "");
-  if (next.length < 10) throw new HttpError(400, "Use a password of at least 10 characters.");
+  const cur = typeof req.body.current === "string" && req.body.current.length <= PASS_MAX ? req.body.current : "";
+  if (!cur || !((await verifyPassword(normal(cur), req.user.pass_hash)) || (await verifyPassword(cur, req.user.pass_hash)))) throw new HttpError(400, "Current password is incorrect.");
+  const next = typeof req.body.next === "string" ? normal(req.body.next) : "";
+  checkNewPassword(next);
   await run("UPDATE users SET pass_hash = ? WHERE id = ?", await hashPassword(next), req.user.id);
   // Sign out every other device.
   await run("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", req.user.id, sha256(cookieOf(req) ?? ""));

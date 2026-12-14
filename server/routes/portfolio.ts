@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { all, get, run, insert, now } from "../db.js";
-import { h, bad } from "./core.js";
+import { h, bad, idOf } from "./core.js";
 import { HttpError, type User } from "../auth.js";
 import { CURRENCIES } from "../../shared/money.js";
 import { candles, credsFor, holdings as growwHoldings, isRange, MarketError, quote, type Range } from "../services/groww.js";
@@ -156,10 +156,10 @@ portfolio.post("/holdings", h(async (req, res) => {
   res.status(201).json({ ok: true });
 }));
 portfolio.patch("/holdings/:id", h(async (req, res) => {
-  const prev = await get<any>("SELECT * FROM holdings WHERE id = ? AND user_id = ?", Number(req.params.id), req.user.id);
+  const prev = await get<any>("SELECT * FROM holdings WHERE id = ? AND user_id = ?", idOf(req.params.id), req.user.id);
   if (!prev) throw new HttpError(404, "Not found.");
   const f = holdingFields(req.body, prev);
   await run("UPDATE holdings SET symbol=?, name=?, quantity=?, avg_price=?, currency=?, plan=? WHERE id=?", f.symbol, f.name, f.quantity, f.avgPrice, f.currency, f.plan, prev.id);
   res.json({ ok: true });
 }));
-portfolio.delete("/holdings/:id", h(async (req, res) => { await run("DELETE FROM holdings WHERE id = ? AND user_id = ?", Number(req.params.id), req.user.id); res.json({ ok: true }); }));
+portfolio.delete("/holdings/:id", h(async (req, res) => { await run("DELETE FROM holdings WHERE id = ? AND user_id = ?", idOf(req.params.id), req.user.id); res.json({ ok: true }); }));

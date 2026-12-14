@@ -20,15 +20,35 @@ export const h = (fn: (req: Request, res: Response) => unknown) => (req: Request
   Promise.resolve().then(() => fn(req, res)).catch(next);
 export const bad = (msg: string): never => { throw new HttpError(400, msg); };
 const ccy = (v: unknown) => (CURRENCIES.includes(String(v)) ? String(v) : bad("Unsupported currency."));
-const dateOk = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !isNaN(Date.parse(String(v))) ? String(v) : bad("Enter a valid date."));
+/** A real calendar date (no 30 February), from 2000 up to a year ahead. */
+export const dateOk = (v: unknown) => {
+  const s = String(v ?? "");
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  if (!m || !d || d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) bad("Enter a valid date.");
+  if (s < "2000-01-01") bad("Enter a date from 2000 onwards.");
+  if (s > new Date(Date.now() + 366 * 864e5).toISOString().slice(0, 10)) bad("Enter a date within the next year.");
+  return s;
+};
 const monthOf = (v: unknown) => (/^\d{4}-\d{2}$/.test(String(v ?? "")) ? String(v) : thisMonth());
 const amount = (v: unknown, currency: string) => {
-  const m = toMinor(String(v ?? ""), currency);
+  // Only a number or a string: String([1]) would otherwise read an array as "1".
+  if (typeof v !== "string" && typeof v !== "number") bad("Enter an amount greater than zero.");
+  const m = toMinor(String(v), currency);
+  if (m == null && /^\s*[\d,]{16,}(\.\d*)?\s*$/.test(String(v))) bad("That amount is too large.");
   return m != null && m > 0 ? m : bad("Enter an amount greater than zero.");
+};
+/** Text as typed, minus control characters (NUL, bidi overrides that reverse how text displays), trimmed and capped. */
+export const text = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+/** A row id from a URL or a body: digits only, so "abc" or "1 OR 1=1" is simply not found. */
+export const idOf = (v: unknown): number => {
+  const s = String(v ?? "");
+  if (!/^\d{1,15}$/.test(s)) throw new HttpError(404, "Not found.");
+  return Number(s);
 };
 /** Row must belong to the signed-in user; anything else is reported as missing. */
 async function owned<T = any>(table: string, id: unknown, userId: number): Promise<T> {
-  const row = await get<T>(`SELECT * FROM ${table} WHERE id = ? AND user_id = ?`, Number(id), userId);
+  const row = await get<T>(`SELECT * FROM ${table} WHERE id = ? AND user_id = ?`, idOf(id), userId);
   if (!row) throw new HttpError(404, "Not found.");
   return row;
 }
@@ -47,7 +67,7 @@ core.patch("/me", h(async (req, res) => {
   let budget = u.monthly_budget_minor;
   if (b.monthlyBudget !== undefined) budget = b.monthlyBudget === null || b.monthlyBudget === "" ? null : amount(b.monthlyBudget, base);
   const th = b.alertThreshold !== undefined ? Math.min(100, Math.max(50, Math.round(Number(b.alertThreshold)) || 80)) : u.alert_threshold;
-  const name = b.name !== undefined ? String(b.name).trim().slice(0, 60) || bad("Enter your name.") : u.name;
+  const name = b.name !== undefined ? text(b.name, 60) || bad("Enter your name.") : u.name;
   await run("UPDATE users SET name=?, base_currency=?, monthly_budget_minor=?, alert_threshold=? WHERE id=?", name, base, budget, th, u.id);
   if (b.notify && typeof b.notify === "object") {
     const cur = publicUser(u).notify as Record<string, boolean>;
@@ -152,11 +172,11 @@ function accountFields(b: any, prev?: any) {
   const last4 = b.last4 !== undefined ? String(b.last4 ?? "").trim() || null : prev?.last4 ?? null;
   // Only the last four digits are ever accepted or stored.
   if (last4 && !/^\d{4}$/.test(last4)) bad("Enter only the last four digits of the card.");
-  const name = b.name !== undefined ? String(b.name).trim().slice(0, 60) : prev?.name;
+  const name = b.name !== undefined ? text(b.name, 60) : prev?.name;
   if (!name) bad("Give the account a name.");
   return {
-    kind, last4, name, bank: b.bank !== undefined ? String(b.bank ?? "").trim().slice(0, 40) || null : prev?.bank ?? null,
-    cardType: b.cardType !== undefined ? String(b.cardType ?? "").trim().slice(0, 40) || null : prev?.card_type ?? null,
+    kind, last4, name, bank: b.bank !== undefined ? text(b.bank, 40) || null : prev?.bank ?? null,
+    cardType: b.cardType !== undefined ? text(b.cardType, 40) || null : prev?.card_type ?? null,
     currency: b.currency !== undefined ? ccy(b.currency) : prev?.currency ?? "JPY",
     theme: THEMES.includes(b.theme) ? b.theme : prev?.theme ?? null,
     cardLine: ["auto", "cycle", "topup", "updated"].includes(b.cardLine) ? b.cardLine : prev?.card_line ?? "auto",
@@ -183,7 +203,7 @@ async function setBalance(id: number, value: unknown, currency: string) {
   if (value === undefined) return;
   if (value === null || value === "") await run("UPDATE accounts SET balance_minor=NULL, balance_as_of=NULL, balance_source=NULL, balance_updated_at=? WHERE id=?", now(), id);
   else {
-    const m = toMinor(String(value), currency);
+    const m = typeof value === "string" || typeof value === "number" ? toMinor(String(value), currency) : null;
     if (m == null) bad("Enter a valid balance.");
     await run("UPDATE accounts SET balance_minor=?, balance_as_of=?, balance_source='manual', balance_updated_at=? WHERE id=?", m, now(), now(), id);
   }
@@ -211,7 +231,7 @@ core.get("/categories", h(async (req, res) => res.json({
 })));
 async function catFields(req: Request, prev?: any) {
   const b = req.body;
-  const name = b.name !== undefined ? String(b.name).trim().slice(0, 50) : prev?.name;
+  const name = b.name !== undefined ? text(b.name, 50) : prev?.name;
   if (!name) bad("Give the category a name.");
   const clash = await get<{ id: number }>("SELECT id FROM categories WHERE user_id = ? AND lower(name) = lower(?)", req.user.id, name);
   if (clash && clash.id !== prev?.id) bad("A category with this name already exists.");
@@ -240,7 +260,7 @@ core.delete("/categories/:id", h(async (req, res) => {
   });
   res.json({ ok: true });
 }));
-core.delete("/rules/:id", h(async (req, res) => { await run("DELETE FROM merchant_rules WHERE id = ? AND user_id = ?", Number(req.params.id), req.user.id); res.json({ ok: true }); }));
+core.delete("/rules/:id", h(async (req, res) => { await run("DELETE FROM merchant_rules WHERE id = ? AND user_id = ?", idOf(req.params.id), req.user.id); res.json({ ok: true }); }));
 
 // ---------- exchange rates (user-set; conversions using them are estimates) ----------
 core.get("/fx", h(async (req, res) => res.json({
@@ -303,8 +323,8 @@ async function txnFields(req: Request, prev?: any) {
   const currency = b.currency !== undefined ? ccy(b.currency) : prev?.currency ?? req.user.base_currency;
   const amountMinor = b.amount !== undefined ? amount(b.amount, currency) : prev?.amount_minor ?? bad("Enter an amount.");
   const date = b.date !== undefined ? dateOk(b.date) : prev?.date ?? today();
-  const time = b.time !== undefined ? (b.time ? (/^\d{2}:\d{2}(:\d{2})?$/.test(b.time) ? String(b.time).padEnd(8, ":00").slice(0, 8) : bad("Enter a valid time.")) : null) : prev?.time ?? null;
-  const merchantRaw = b.merchant !== undefined ? String(b.merchant).trim().slice(0, 80) : prev?.merchant;
+  const time = b.time !== undefined ? (b.time ? (/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(String(b.time)) ? String(b.time).padEnd(8, ":00").slice(0, 8) : bad("Enter a valid time.")) : null) : prev?.time ?? null;
+  const merchantRaw = b.merchant !== undefined ? text(b.merchant, 80) : prev?.merchant;
   if (!merchantRaw) bad("Enter a merchant or description.");
   const ident = identifyMerchant(merchantRaw);
   // A new "expense" at an ATM ("Seven Bank ATM") is a withdrawal, as it would be from a bank message.
@@ -318,7 +338,7 @@ async function txnFields(req: Request, prev?: any) {
     if (type === "income") categoryId = null;
     else { const c = await resolveCategory(uid, key, type === "transfer" ? (ident.kind === "topup" ? "topup" : "transfer") : ident.category); categoryId = c.id; subcategory = c.learned ? null : ident.subcategory ?? null; }
   }
-  if (b.subcategory !== undefined) subcategory = String(b.subcategory ?? "").trim().slice(0, 50) || null;
+  if (b.subcategory !== undefined) subcategory = text(b.subcategory, 50) || null;
   let toId = transferId;
   if (cash) {
     categoryId = (await categoryByKey(uid, "cash")).id; subcategory = null;
@@ -327,7 +347,7 @@ async function txnFields(req: Request, prev?: any) {
   const last4 = accountId ? (await get<{ last4: string | null }>("SELECT last4 FROM accounts WHERE id = ?", accountId))?.last4 : null;
   return {
     type, currency, amountMinor, date, time, merchant: b.merchant !== undefined && ident.known ? ident.name : merchantRaw, key, accountId, transferId: toId, categoryId, subcategory,
-    note: b.note !== undefined ? String(b.note ?? "").trim().slice(0, 300) || null : prev?.note ?? null,
+    note: b.note !== undefined ? text(b.note, 300) || null : prev?.note ?? null,
     fp: fingerprint({ last4, accountId, amountMinor, currency, date, merchantKey: key, type }),
   };
 }
