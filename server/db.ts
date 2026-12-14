@@ -130,13 +130,21 @@ CREATE INDEX IF NOT EXISTS merchant_rules_category ON merchant_rules(category_id
 CREATE INDEX IF NOT EXISTS txn_account ON transactions(account_id);
 CREATE INDEX IF NOT EXISTS txn_transfer_account ON transactions(transfer_account_id);
 CREATE INDEX IF NOT EXISTS txn_category ON transactions(category_id);
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT COLLATE "C" NOT NULL, created_at TEXT COLLATE "C" NOT NULL
+);
+CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_agent TEXT;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_seen TEXT COLLATE "C";
+ALTER TABLE users ADD COLUMN IF NOT EXISTS emergency_goal TEXT;
 `;
 /**
  * Detects whether the newest schema change is already in place (one query on a warm database).
  * When adding to SCHEMA, write the change idempotently and point this check at it.
  */
-const SCHEMA_CHECK = "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.holdings') AND attname = 'source' AND NOT attisdropped) AS t";
-const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue"];
+const SCHEMA_CHECK = "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.users') AND attname = 'emergency_goal' AND NOT attisdropped) AS t";
+const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue", "password_resets"];
 /**
  * Supabase exposes the public schema through its Data API. Row-level security with no policies
  * blocks that API entirely; the app connects as the table owner, which RLS does not restrict.

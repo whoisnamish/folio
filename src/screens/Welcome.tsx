@@ -60,12 +60,12 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
   const hash = location.hash.slice(1);
   const returning = (() => { try { return localStorage.getItem("folio-has-account") === "1"; } catch { return false; } })();
   const saved = useMemo(readIntro, []);
-  const [step, setStep] = useState<Step>(hash.startsWith("signup") || returning ? "account" : "welcome");
+  const [step, setStep] = useState<Step>(hash.startsWith("signup") || hash.startsWith("reset") || returning ? "account" : "welcome");
   const [dir, setDir] = useState(1);
   const [problems, setProblems] = useState<ProblemId[]>((saved?.problems as ProblemId[] | undefined) ?? []);
   const [currency, setCurrency] = useState(saved?.currency ?? guessCurrency());
   const [spend, setSpend] = useState(saved?.spend ?? spendRange(saved?.currency ?? guessCurrency()).start);
-  const [mode, setMode] = useState<"register" | "login">(returning ? "login" : "register");
+  const [mode, setMode] = useState<"register" | "login">(returning || hash.startsWith("reset") ? "login" : "register");
   const at = FLOW.indexOf(step);
   // The fix is told one problem at a time: your problem → what it costs you → Folio's fix for you.
   const [fixAt, setFixAt] = useState(0);
@@ -195,7 +195,11 @@ function Account({ returning, mode, setMode, currency, setCurrency, total, error
   const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<User | null>(null);
-  useEffect(() => { api("/auth/providers").then((r) => setGoogle(!!r.google)).catch(() => {}); }, []);
+  const [canReset, setCanReset] = useState(false);
+  // Password reset: "forgot" asks for the email; a link from the email opens here with #reset?token=…
+  const resetToken = location.hash.startsWith("#reset") ? new URLSearchParams(location.hash.split("?")[1] ?? "").get("token") : null;
+  const [forgot, setForgot] = useState<"" | "ask" | "sent">("");
+  useEffect(() => { api("/auth/providers").then((r) => { setGoogle(!!r.google); setCanReset(!!r.passwordReset); }).catch(() => {}); }, []);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
   async function submit(e: React.FormEvent) {
@@ -209,6 +213,54 @@ function Account({ returning, mode, setMode, currency, setCurrency, total, error
       setTimeout(() => onDone(r.user), 1000);
     } catch (err: any) { haptic("error"); setError(err.message); setBusy(false); }
   }
+
+  async function sendReset(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try { await api("/auth/forgot", { body: { email: f.email } }); haptic("success"); setForgot("sent"); }
+    catch (err: any) { haptic("error"); setError(err.message); }
+    finally { setBusy(false); }
+  }
+  async function chooseNew(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try {
+      const r = await api("/auth/reset", { body: { token: resetToken, password: f.password } });
+      haptic("success");
+      try { localStorage.setItem("folio-has-account", "1"); } catch { /* storage off */ }
+      history.replaceState(null, "", "#home");
+      setDone(r.user); setTimeout(() => onDone(r.user), 1000);
+    } catch (err: any) { haptic("error"); setError(err.message); setBusy(false); }
+  }
+
+  if (!done && resetToken) return (
+    <>
+      <Title lead="Choose a new" rest="password." sub="At least 10 characters. Every device signed in to Folio will be signed out." />
+      <form className="ob-form" onSubmit={chooseNew} id="ob-reset">
+        <input className="ob-input" type="password" value={f.password} onChange={set("password")} placeholder="New password (10+ characters)" aria-label="New password" autoComplete="new-password" minLength={10} maxLength={256} required autoFocus />
+      </form>
+      {error && <p className="ob-error" role="alert">{error}</p>}
+      <Foot>
+        <button className="ob-cta" form="ob-reset" disabled={busy}>{busy ? "One moment…" : "Save and sign in"}</button>
+        <button className="ob-link" onClick={() => { history.replaceState(null, "", "#signup"); location.reload(); }}>Back to <b>Sign in</b></button>
+      </Foot>
+    </>
+  );
+
+  if (!done && forgot) return (
+    <>
+      <Title lead={forgot === "sent" ? "Check your" : "Reset your"} rest={forgot === "sent" ? "email." : "password."}
+        sub={forgot === "sent" ? `If ${f.email} has a Folio account, a link to choose a new password is on its way. It works for 30 minutes.` : "Enter the email you signed up with and we'll send you a link."} />
+      {forgot === "ask" && (
+        <form className="ob-form" onSubmit={sendReset} id="ob-forgot">
+          <input className="ob-input" type="email" value={f.email} onChange={set("email")} placeholder="Email" aria-label="Email" autoComplete="email" required autoFocus />
+        </form>
+      )}
+      {error && <p className="ob-error" role="alert">{error}</p>}
+      <Foot>
+        {forgot === "ask" && <button className="ob-cta" form="ob-forgot" disabled={busy}>{busy ? "Sending…" : "Send reset link"}</button>}
+        <button className="ob-link" onClick={() => { setForgot(""); setError(""); }}>Back to <b>Sign in</b></button>
+      </Foot>
+    </>
+  );
 
   if (done) return (
     <div className="ob-hero" role="status">
@@ -246,6 +298,7 @@ function Account({ returning, mode, setMode, currency, setCurrency, total, error
             ? <button className="ob-cta" onClick={() => { location.href = `/api/auth/google?currency=${encodeURIComponent(currency)}`; }}><GoogleG />Continue with Google</button>
             : <button className="ob-cta" onClick={() => setEmail(true)}>Continue with email</button>}
         {!email && google && <button className="ob-alt" onClick={() => setEmail(true)}>Use email instead</button>}
+        {email && mode === "login" && canReset && <button className="ob-link" onClick={() => { setForgot("ask"); setError(""); }}>Forgot your password?</button>}
         <button className="ob-link" onClick={() => { setMode(mode === "register" ? "login" : "register"); setEmail(true); setError(""); }}>
           {mode === "register" ? <>Already have an account? <b>Sign in</b></> : <>New to Folio? <b>Create an account</b></>}
         </button>

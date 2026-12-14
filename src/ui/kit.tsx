@@ -185,15 +185,18 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
 }
 
 // ---------- action sheet: in-app replacement for confirm() / prompt() ----------
-export interface ConfirmOptions { title: string; message?: string; confirm: string; destructive?: boolean; requireText?: string }
+export interface ConfirmOptions { title: string; message?: string; confirm: string; destructive?: boolean; requireText?: string   /** Also ask for the account password; it's handed to onPassword when confirmed. */
+  password?: { hint: string; onPassword: (pw: string) => void };
+}
 let openConfirm: (o: ConfirmOptions) => Promise<boolean> = async () => false;
 /** Ask before a destructive, non-undoable action. Resolves true only on an explicit confirm. */
 export const confirmAction = (o: ConfirmOptions) => openConfirm(o);
 export function ConfirmHost() {
   const [req, setReq] = useState<(ConfirmOptions & { resolve: (v: boolean) => void }) | null>(null);
   const [typed, setTyped] = useState("");
+  const [pw, setPw] = useState("");
   const answer = useRef(false);
-  useEffect(() => { openConfirm = (o) => new Promise((resolve) => { answer.current = false; setTyped(""); setReq({ ...o, resolve }); }); }, []);
+  useEffect(() => { openConfirm = (o) => new Promise((resolve) => { answer.current = false; setTyped(""); setPw(""); setReq({ ...o, resolve }); }); }, []);
   if (!req) return null;
   const finish = () => { req.resolve(answer.current); setReq(null); };
   const ok = !req.requireText || typed.trim() === req.requireText;
@@ -204,9 +207,11 @@ export function ConfirmHost() {
           <div className="action-text">
             <div className="headline">{req.title}</div>
             {req.message && <p className="footnote muted">{req.message}</p>}
-            {req.requireText && <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={`Type ${req.requireText} to confirm`} aria-label={`Type ${req.requireText} to confirm`} autoFocus autoCapitalize="characters" />}
+            {req.password && <input className="input" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Your password" aria-label="Your password" autoFocus />}
+            {req.password && <p className="caption faint">{req.password.hint}</p>}
+            {req.requireText && <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={`Type ${req.requireText} to confirm`} aria-label={`Type ${req.requireText} to confirm`} autoFocus={!req.password} autoCapitalize="characters" />}
           </div>
-          <button className={`btn block ${req.destructive ? "destructive" : "primary"}`} disabled={!ok} onClick={() => { answer.current = true; close(); }}>{req.confirm}</button>
+          <button className={`btn block ${req.destructive ? "destructive" : "primary"}`} disabled={!ok} onClick={() => { answer.current = true; req.password?.onPassword(pw); close(); }}>{req.confirm}</button>
           <button className="btn block gray" onClick={() => close()} autoFocus={!req.requireText}>Cancel</button>
         </div>
       )}
