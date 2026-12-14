@@ -9,6 +9,7 @@
  * signed in; otherwise a new one is created (its password is random and unusable: Google is the way in).
  * The client secret never leaves the server.
  */
+import { mailEnabled } from "./mail.js";
 import crypto from "node:crypto";
 import type { Request, Response } from "express";
 import { get } from "./db.js";
@@ -67,10 +68,11 @@ export async function googleCallback(req: Request, res: Response) {
   if (!email || profile.email_verified !== true) return fail("google-unverified");
   const existing = await get<{ id: number }>("SELECT id FROM users WHERE email = ?", email);
   const id = existing?.id ?? await createUser(email, (profile.name || profile.given_name || email.split("@")[0]).slice(0, 60),
-    await hashPassword(randomToken()), CURRENCIES.includes(ccy) ? ccy : "JPY");
-  await startSession(res, id);
+    // No password of its own: a marker no password can match (a reset link can set one later).
+    "google$" + randomToken(), CURRENCIES.includes(ccy) ? ccy : "JPY");
+  await startSession(res, id, req);
   res.redirect(302, "/#home");
 }
 
-export function providers(_req: Request, res: Response) { res.json({ google: googleEnabled() }); }
+export function providers(_req: Request, res: Response) { res.json({ google: googleEnabled(), passwordReset: mailEnabled() }); }
 export { HttpError };

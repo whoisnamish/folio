@@ -20,7 +20,7 @@ export function Settings() {
   const { user, setUser, accounts, categories, version, refresh, openAccount, openImport, startTour, go } = useApp();
   const theme = useTheme();
   const [cat, setCat] = useState<Category | "new" | null>(null);
-  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "theme" | "fx" | "categories" | "notify" | "privacy" | "accounts" | null>(() => (takeHandoff("settings") === "groww" ? "market" : null));
+  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "theme" | "fx" | "categories" | "notify" | "privacy" | "accounts" | "devices" | null>(() => (takeHandoff("settings") === "groww" ? "market" : null));
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 
@@ -32,8 +32,11 @@ export function Settings() {
     URL.revokeObjectURL(url);
   }
   async function deleteAccount() {
-    if (!(await confirmAction({ title: "Delete your account?", message: "This permanently deletes your account and every record in it. It cannot be undone.", confirm: "Delete Account", destructive: true, requireText: "DELETE" }))) return;
-    await api("/me", { method: "DELETE" }); setUser(null);
+    let password = "";
+    if (!(await confirmAction({ title: "Delete your account?", message: "This permanently deletes your account and every record in it. It cannot be undone.", confirm: "Delete Account", destructive: true, requireText: "DELETE",
+      password: { hint: "Signed up with Google? Leave this empty if you signed in within the last 10 minutes.", onPassword: (p) => { password = p; } } }))) return;
+    try { await api("/me", { method: "DELETE", body: { password } }); setUser(null); }
+    catch (e: any) { toast(e.message ?? "Couldn't delete your account."); }
   }
   const Row = ({ icon, title, sub, value, onClick, danger }: { icon: string; title: string; sub?: string; value?: string; onClick: () => void; danger?: boolean }) => (
     <button className="r" onClick={onClick} style={danger ? { color: "var(--negative)" } : undefined}>
@@ -111,6 +114,7 @@ export function Settings() {
           <div className="group-label">Security and privacy</div>
           <div className="list rows2">
             <Row icon="lock" title="Change password" onClick={() => setSheet("password")} />
+            <Row icon="globe" title="Signed-in devices" sub="See where you're signed in" onClick={() => setSheet("devices")} />
             <Row icon="shield" title="Privacy" sub="How your data is kept" onClick={() => setSheet("privacy")} />
             <Row icon="out" title="Sign out" onClick={signOut} />
             <Row icon="trash" title="Delete account and all data" danger onClick={deleteAccount} />
@@ -134,6 +138,7 @@ export function Settings() {
       {cat && <CategorySheet category={cat} onClose={() => setCat(null)} />}
       {sheet === "profile" && <ProfileSheet onClose={() => setSheet(null)} />}
       {sheet === "password" && <PasswordSheet onClose={() => setSheet(null)} />}
+      {sheet === "devices" && <SimpleSheet title="Signed-in devices" onClose={() => setSheet(null)}><Devices /></SimpleSheet>}
       {sheet === "market" && <GrowwSheet onClose={() => setSheet(null)} />}
       {sheet === "theme" && <SimpleSheet title="Appearance" onClose={() => setSheet(null)}>
         <p className="subhead muted">Dark mode swaps the daytime sky for night clouds and a moon, and makes the glass smokier.</p>
@@ -351,6 +356,40 @@ function TestReport({ result }: { result: TestResult }) {
       ))}
       {result.ok && <p className="caption faint" style={{ margin: 0 }}>Sent but nothing appeared? {isIOS() ? "On the iPhone: Settings → Notifications → Folio → Allow Notifications, and check a Focus mode isn't holding it." : "Check this browser and your system allow notifications from Folio."}</p>}
     </div>
+  );
+}
+
+/** "3 min ago", "2 h ago", "5 Dec": when a device was last used. */
+const ago = (iso: string) => {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60e3);
+  return m < 2 ? "Active now" : m < 60 ? `${m} min ago` : m < 24 * 60 ? `${Math.round(m / 60)} h ago` : fmtDate(iso.slice(0, 10), { day: "numeric", month: "short" });
+};
+interface Device { id: string; device: string; signedInAt: string; lastSeen: string; current: boolean }
+/** Every device signed in to this account; any but this one can be signed out. */
+function Devices() {
+  const list = useLoad<{ sessions: Device[] }>(() => api("/sessions"), []);
+  const [gone, setGone] = useState<string[]>([]);
+  const rows = (list.data?.sessions ?? []).filter((d) => !gone.includes(d.id));
+  async function end(id: string) {
+    try { await api(`/sessions/${id}`, { method: "DELETE" }); haptic("success"); setGone((g) => [...g, ...(id === "others" ? rows.filter((r) => !r.current).map((r) => r.id) : [id])]); }
+    catch (e: any) { toast(e.message ?? "Couldn't sign that device out."); }
+  }
+  if (!list.data) return <p className="subhead muted">Loading…</p>;
+  return (
+    <>
+      <div className="list">
+        {rows.map((d) => (
+          <div key={d.id} className="r" style={{ cursor: "default" }}>
+            <span className="ri"><Icon name={/iPhone|Android|iPad/.test(d.device) ? "user" : "globe"} /></span>
+            <span className="grow" style={{ minWidth: 0, display: "grid" }}><b className="truncate">{d.device}</b>
+              <small className="muted">{d.current ? "This device" : ago(d.lastSeen)} · signed in {fmtDate(d.signedInAt.slice(0, 10), { day: "numeric", month: "short" })}</small></span>
+            {!d.current && <button className="btn gray small" onClick={() => end(d.id)}>Sign out</button>}
+          </div>
+        ))}
+      </div>
+      {rows.some((d) => !d.current) && <button className="btn gray block" onClick={() => end("others")}>Sign out everywhere else</button>}
+      <p className="caption faint">Sessions end on their own after 30 days. Changing or resetting your password signs out every other device.</p>
+    </>
   );
 }
 

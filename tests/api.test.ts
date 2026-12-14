@@ -446,7 +446,7 @@ test("notification wording: spending, top-ups, money in, low balance, quiet hour
 test("Continue with Google: off without keys; state checked; verified email signs in or creates the account", async () => {
   const { setGoogleFetch } = await import("../server/google.ts");
   const raw = (path: string, cookie = "") => fetch(base + path, { redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
-  assert.deepEqual(await (await raw("/auth/providers")).json(), { google: false });
+  assert.equal((await (await raw("/auth/providers")).json()).google, false);
   assert.equal((await raw("/auth/google")).headers.get("location"), "/#signup?error=google-off");
   process.env.GOOGLE_CLIENT_ID = "test-client"; process.env.GOOGLE_CLIENT_SECRET = "test-secret";
   let verified = true;
@@ -454,7 +454,7 @@ test("Continue with Google: off without keys; state checked; verified email sign
     ? new Response(JSON.stringify({ access_token: "at" }))
     : new Response(JSON.stringify({ email: "Google.Person@example.com", email_verified: verified, name: "Google Person" }))) as any);
   try {
-    assert.deepEqual(await (await raw("/auth/providers")).json(), { google: true });
+    assert.equal((await (await raw("/auth/providers")).json()).google, true);
     const start = await raw("/auth/google?currency=INR");
     const to = new URL(start.headers.get("location")!);
     assert.equal(to.host, "accounts.google.com");
@@ -520,4 +520,56 @@ test("passwords: length limits, spaces only, and the same password typed with di
   assert.equal((await withIp(client(), "10.0.0.9")("POST", "/auth/login", { email: "PW@example.com ", password: "café au lait 🔑" })).status, 200);
   assert.equal((await withIp(client(), "10.0.0.9")("POST", "/auth/login", { email: "pw@example.com", password: "a".repeat(100000) })).status, 401);
   assert.equal((await P("POST", "/me/password", { current: "café au lait 🔑", next: "b".repeat(300) })).status, 400);
+});
+
+test("password reset: one-time emailed link, same answer for unknown emails, other devices signed out", async () => {
+  const { setMailer } = await import("../server/mail.ts");
+  const sent: { to: string; text: string }[] = [];
+  setMailer(async (m) => { sent.push(m); });
+  try {
+    const R = withIp(client(), "10.0.1.1"), other = withIp(client(), "10.0.1.2");
+    assert.equal((await R("POST", "/auth/register", { email: "reset@example.com", name: "Reset", password: "old password 123" })).status, 201);
+    assert.equal((await other("POST", "/auth/login", { email: "reset@example.com", password: "old password 123" })).status, 200);
+    assert.equal((await R("GET", "/auth/providers")).body.passwordReset, true);
+    // Unknown and known emails get the same answer; only the real one gets mail.
+    const anon = withIp(client(), "10.0.1.3");
+    const unknown = await anon("POST", "/auth/forgot", { email: "nobody@example.com" });
+    const known = await anon("POST", "/auth/forgot", { email: "Reset@Example.com", }, );
+    assert.equal(unknown.status, 200); assert.equal(known.status, 200);
+    assert.deepEqual(unknown.body, known.body);
+    assert.equal(sent.length, 1); assert.equal(sent[0].to, "reset@example.com");
+    // The link points at the app's own address, never at a Host header someone sent.
+    const forged = await fetch(base + "/auth/forgot", { method: "POST", headers: { "Content-Type": "application/json", "X-Folio": "1", "X-Forwarded-For": "10.0.1.4", "X-Forwarded-Host": "evil.example", Host: "evil.example" }, body: JSON.stringify({ email: "reset@example.com" }) });
+    assert.equal(forged.status, 200);
+    assert.ok(!sent[1].text.includes("evil.example"), "reset link must not use the request's host");
+    const token = decodeURIComponent(sent[1].text.match(/#reset\?token=([^\s]+)/)![1]);
+    const first = decodeURIComponent(sent[0].text.match(/#reset\?token=([^\s]+)/)![1]);
+    // Asking again replaced the first link.
+    assert.equal((await anon("POST", "/auth/reset", { token: first, password: "new password 456" })).status, 400);
+    assert.equal((await anon("POST", "/auth/reset", { token, password: "short" })).status, 400);
+    const done = await anon("POST", "/auth/reset", { token, password: "new password 456" });
+    assert.equal(done.status, 200); assert.equal(done.body.user.email, "reset@example.com");
+    assert.equal((await anon("GET", "/me")).status, 200, "signed in on this device");
+    assert.equal((await other("GET", "/me")).status, 401, "every other device is signed out");
+    assert.equal((await anon("POST", "/auth/reset", { token, password: "another one 789" })).status, 400, "a link works once");
+    assert.equal((await withIp(client(), "10.0.1.5")("POST", "/auth/login", { email: "reset@example.com", password: "old password 123" })).status, 401);
+    assert.equal((await withIp(client(), "10.0.1.6")("POST", "/auth/login", { email: "reset@example.com", password: "new password 456" })).status, 200);
+  } finally { setMailer(null); }
+});
+
+test("signed-in devices: listed with this one marked, others can be signed out; deleting the account needs the password", async () => {
+  const D = withIp(client(), "10.0.2.1"), phone = withIp(client(), "10.0.2.2");
+  await D("POST", "/auth/register", { email: "devices@example.com", name: "D", password: "device password 1" });
+  await phone("POST", "/auth/login", { email: "devices@example.com", password: "device password 1" });
+  const list = (await D("GET", "/sessions")).body.sessions;
+  assert.equal(list.length, 2); assert.equal(list.filter((s: any) => s.current).length, 1);
+  const theirs = list.find((s: any) => !s.current);
+  assert.equal((await D("DELETE", `/sessions/${list.find((s: any) => s.current).id}`)).status, 400, "this device signs out with Sign out");
+  assert.equal((await D("DELETE", "/sessions/xyz")).status, 404);
+  assert.equal((await D("DELETE", `/sessions/${theirs.id}`)).status, 200);
+  assert.equal((await phone("GET", "/me")).status, 401);
+  // Deleting: wrong password refused; a fresh sign-in (this session is new) or the right password works.
+  assert.equal((await D("DELETE", "/me", { password: "wrong password!" })).status, 403);
+  assert.equal((await D("DELETE", "/me", { password: "device password 1" })).status, 200);
+  assert.equal((await D("GET", "/me")).status, 401);
 });

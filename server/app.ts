@@ -1,7 +1,7 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import { ConfigError, explainDbError, ready } from "./db.js";
 import { secretConfigured } from "./crypto.js";
-import { changePassword, csrf, HttpError, login, logout, register, requireUser, userByIngestToken } from "./auth.js";
+import { changePassword, csrf, endSession, forgotPassword, HttpError, listSessions, login, logout, register, requireUser, resetPassword, userByIngestToken } from "./auth.js";
 import { afterImport, core, h, ingestBody } from "./routes/core.js";
 import { googleCallback, googleStart, providers } from "./google.js";
 import { scheduledRun } from "./services/notify.js";
@@ -39,6 +39,8 @@ app.post("/api/auth/register", h(register));
 app.post("/api/auth/login", h(login));
 app.post("/api/auth/logout", h(logout));
 app.get("/api/auth/providers", providers);
+app.post("/api/auth/forgot", h(forgotPassword));
+app.post("/api/auth/reset", h(resetPassword));
 app.get("/api/auth/google", googleStart);
 app.get("/api/auth/google/callback", h(googleCallback));
 
@@ -66,6 +68,8 @@ app.get("/api/cron/notify", h(async (req, res) => {
 
 app.use("/api", requireUser);
 app.post("/api/me/password", h(changePassword));
+app.get("/api/sessions", h(listSessions));
+app.delete("/api/sessions/:id", h(endSession));
 app.use("/api", core, income, portfolio, overview);
 app.get("/api/assistant/suggestions", (_req, res) => res.json({ suggestions: SUGGESTIONS }));
 app.post("/api/assistant", h(async (req, res) => {

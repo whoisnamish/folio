@@ -1,6 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { all, get, run, insert, now, tx } from "../db.js";
-import { HttpError, parseProfile, publicUser, type Profile, type User } from "../auth.js";
+import { freshSession, HttpError, normal, parseProfile, PASS_MAX, publicUser, type Profile, type User } from "../auth.js";
 import { ACCENTS } from "../../shared/accents.js";
 import { suggestTheme } from "../../shared/cardThemes.js";
 import { MAX_WATCH, SYMBOL_RE } from "../../shared/tradingview.js";
@@ -133,6 +133,15 @@ core.post("/me/ingest-token", h(async (req, res) => {
 }));
 core.delete("/me/ingest-token", h(async (req, res) => { await run("UPDATE users SET ingest_token_hash = NULL WHERE id = ?", req.user.id); res.json({ ok: true }); }));
 core.delete("/me", h(async (req, res) => {
+  // Deleting everything can't be undone, so a session alone isn't enough: the password again, or
+  // (for accounts made with Google, which have no password of their own) a sign-in in the last ten minutes.
+  const pw = typeof req.body?.password === "string" && req.body.password.length <= PASS_MAX ? req.body.password : "";
+  const noPassword = req.user.pass_hash.startsWith("google$");
+  if (pw) {
+    if (!((await verifyPassword(normal(pw), req.user.pass_hash)) || (await verifyPassword(pw, req.user.pass_hash)))) throw new HttpError(403, "That password is incorrect.");
+  } else if (!(noPassword && freshSession(req))) {
+    throw new HttpError(403, noPassword ? "For your safety, sign in with Google again, then delete your account within 10 minutes." : "Enter your password to delete your account.");
+  }
   await run("DELETE FROM users WHERE id = ?", req.user.id); // cascades to every table
   res.setHeader("Set-Cookie", "folio_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
   res.json({ ok: true });
