@@ -30,7 +30,8 @@ Now I paste the messages in and Folio does the rest: what I bought, where, with 
 |---|---|
 | **Reads bank messages** | Amount, shop, card and date, even when the bank cuts a name short (`SEVEN-ELEVE`, `MOBILE SUIC`). Adding an expense starts with the message; typing it in by hand is one tap away. |
 | **Sorts spending** | About 200 Japanese and Indian shops recognised. Fix a category once and Folio remembers it. |
-| **Keeps a budget** | What's left this month, the daily pace, and where it's heading by month-end. |
+| **Keeps a budget** | What's left this month, the daily pace, and where it's heading by month-end. Spending in every currency counts, converted at your own rate or the live ECB rate, and marked as an estimate. |
+| **Emergency fund** | A goal for the unexpected, like a sudden flight home: what you've saved (an account you choose, or an amount you type), and how many months it would last. |
 | **Tracks income** | Scholarships and allowances count only once you mark them received. |
 | **Every card in one folder** | Real card art, balances worked back from your latest message, month by month. |
 | **Statements** | A till receipt on screen; a proper bank-style statement as a PDF, per card or for all accounts together. |
@@ -91,6 +92,8 @@ For hot reload while you work, run `npm run dev`. Run `npm test` for the tests.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | "Continue with Google". Redirect URI: `https://<your address>/api/auth/google/callback`. Without them the button is hidden. |
 | `GROWW_OWNER_EMAIL`, `GROWW_API_KEY`, `GROWW_API_SECRET` | No | Live share prices for the owner's account (others add their own key in the app) |
 | `DATABASE_CA` | No | The Supabase certificate, to verify the database's TLS |
+| `RESEND_API_KEY`, `MAIL_FROM` | For password reset | Sends reset links through [Resend](https://resend.com). `MAIL_FROM` is an address on a domain you've verified there, e.g. `Folio <hello@yourdomain.com>`. Without them "Forgot your password?" is hidden. |
+| `APP_URL` | No | The address used in emailed links. Defaults to the Vercel production address. |
 
 Folio creates its own tables on first run. Add your Groww key from the app's Profile screen, or put the owner's key in `.env` (see `.env.example`).
 
@@ -99,6 +102,9 @@ Folio creates its own tables on first run. Add your Groww key from the app's Pro
 Your data is only visible to your account. Folio stores just the last four digits of a card, never the full number, and API keys are encrypted at rest.
 
 - Passwords are 10 to 256 characters and hashed with scrypt. They're Unicode-normalised, so the same password typed on another keyboard still works.
+- Forgot your password? A one-time link by email, valid for 30 minutes. Asking for one gives the same answer whether or not the email has an account, and using it signs every other device out.
+- Settings › Signed-in devices lists where you're signed in; sign out any of them.
+- Deleting your account needs your password again (or, for a Google account, a sign-in within the last ten minutes).
 - Sign-in attempts are rate-limited per address and per network; sign-ups per network.
 - Every state-changing request needs a custom header that cross-site forms can't send.
 - Amounts are integers in each currency's smallest unit, up to 10^15. Dates must be real (no 30 February), from 2000 to a year ahead.
@@ -106,4 +112,6 @@ Your data is only visible to your account. Folio stores just the last four digit
 
 ## Tests
 
-`npm test` runs the API tests: sign-up and sign-in, bank-message parsing, budgets, income, Google sign-in, and hostile input (huge or malformed amounts, impossible dates, junk ids, Unicode passwords). [`docs/AUDIT.md`](docs/AUDIT.md) has the latest full audit: what was tested, what was fixed, and what's still weak.
+`npm test` runs the API tests: sign-up and sign-in, password reset, signed-in devices, bank-message parsing, budgets in several currencies, income, the emergency fund, Google sign-in, and hostile input (huge or malformed amounts, impossible dates, junk ids, Unicode passwords).
+
+`npm run test:ui` builds the app and runs it in a real browser against an awkward account: every tab at phone and small-phone sizes (no errors, no sideways scrolling, no `NaN`), the budget card, adding an expense, and sign-in with password reset. It needs Chromium for Playwright (`npx playwright install chromium` once). [`docs/AUDIT.md`](docs/AUDIT.md) has the latest full audit: what was tested, what was fixed, and what's still weak. [`docs/REPORT.md`](docs/REPORT.md) is a critical report on Folio compared with other money apps.
