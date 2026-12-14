@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type Category } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES } from "../../shared/money.ts";
-import { fmtDate, formatMoney, slotColor } from "../format.ts";
+import { fmtDate, formatMoney, initial, slotColor } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Field, Sheet, toast, useLoad, useSheetClose, confirmAction, Segmented } from "../ui/kit.tsx";
@@ -57,8 +57,8 @@ export function Settings() {
       {/* Real liquid glass: it bends and frosts the drifting sky behind it, so it repaints each frame (live). */}
       <GlassCard material="tinted" className="profile-side rise bg-white/75 dark:bg-black/60" role="group" aria-label="Your profile" data-tour="profile">
       <section className="profile-head">
-        <button className="avatar xl" onClick={() => setSheet("profile")} aria-label="Edit profile">{user.name[0]?.toUpperCase()}</button>
-        <h1>{user.name}</h1>
+        <button className="avatar xl" onClick={() => setSheet("profile")} aria-label="Edit profile">{initial(user.name)}</button>
+        <h1 style={{ overflowWrap: "anywhere" }}>{user.name}</h1>
         <span className="handle">{handle} · budgets in {user.baseCurrency}</span>
         <button className="btn gray small" style={{ marginTop: 6, borderRadius: 980 }} onClick={() => setSheet("profile")}>Edit profile</button>
       </section>

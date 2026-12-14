@@ -11,6 +11,7 @@ import { haptic } from "./ui/haptics.ts";
 import { Sky } from "./ui/Sky.tsx";
 import { Flag, currencyName } from "./ui/parts.tsx";
 import { handOff, usePref } from "./ui/prefs.ts";
+import { initial } from "./format.ts";
 import { Welcome, applyIntro } from "./screens/Welcome.tsx";
 import { Home } from "./screens/Home.tsx";
 import { LiquidPill, useLiquidGlass } from "./ui/Liquid.tsx";
@@ -230,7 +231,7 @@ export function App() {
             </nav>
             <div className="top-icons">
               <NewBell onClick={() => go("activity")} version={version} />
-              <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{first[0]?.toUpperCase()}</button>
+              <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{initial(first)}</button>
             </div>
           </header>
           <Suspense fallback={<div className="screen"><div className="skeleton" style={{ height: 320 }} /></div>}><Screen key={tab} /></Suspense>

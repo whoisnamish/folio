@@ -108,7 +108,7 @@ const AnimationComponent: React.FC<{
 }> = React.memo(({ segment, variants, per, segmentWrapperClassName }) => {
   const content =
     per === 'line' ? (
-      <motion.span variants={variants} className='block'>
+      <motion.span variants={variants} style={{ display: 'block' }}>
         {segment}
       </motion.span>
     ) : per === 'word' ? (
@@ -138,7 +138,8 @@ const AnimationComponent: React.FC<{
     return content;
   }
 
-  const defaultWrapperClassName = per === 'line' ? 'block' : 'inline-block';
+  // 'block' is not generated (it is a Folio class name too, see tailwind.css); 'w-full' gives a line its own row.
+  const defaultWrapperClassName = per === 'line' ? 'inline-block w-full' : 'inline-block';
 
   return (
     <span className={cn(defaultWrapperClassName, segmentWrapperClassName)}>

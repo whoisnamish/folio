@@ -52,6 +52,11 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
+  // What had focus when the sheet was asked for, read during the first render: by the time effects
+  // run, an autoFocus field inside the sheet has already taken focus, and restoring to that (gone
+  // once the sheet closes) would drop focus on <body>.
+  const opener = useRef<HTMLElement | null | undefined>(undefined);
+  if (opener.current === undefined) opener.current = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
   // While any sheet is open, <html data-sheet> lets layers hidden under the dimmed backdrop stop working.
   useEffect(() => {
     const r = document.documentElement;
@@ -119,7 +124,7 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
     // Start the spring once the sheet's first frame is painted, so mounting its contents
     // doesn't eat the opening frames (which read as a stutter at the start of the motion).
     let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { if (!drag.current && !closing.current) animateTo(0); }); });
-    const prev = document.activeElement as HTMLElement | null;
+    const prev = opener.current?.isConnected ? opener.current : null;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
@@ -271,7 +276,7 @@ export function useMedia(q: string) {
 export function Ring({ pct, size = 128, tone = "", children }: { pct: number; size?: number; tone?: string; children?: ReactNode }) {
   const r = 44, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, pct));
   return (
-    <div className={`ring ${tone}`} style={{ width: size, height: size }} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={`ring ${tone}`} style={{ width: size, height: size }} role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100} aria-valuetext={`${Math.round(pct)}%`}>
       <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r={r} className="track" /><circle cx="50" cy="50" r={r} className="bar" strokeDasharray={`${(v / 100) * c} ${c}`} transform="rotate(-90 50 50)" /></svg>
       <div className="ring-c">{children}</div>
     </div>
