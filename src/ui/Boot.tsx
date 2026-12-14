@@ -4,7 +4,7 @@ import { reducedMotion } from "./spring.ts";
 
 const EASE_IN_OUT = "cubic-bezier(0.645, 0.045, 0.355, 1)";
 const MIN_SPIN = 350; // ms: a brief spin even when the app is cached, without holding up a fast launch
-const ZOOM = 750; // ms
+const ZOOM = 520; // ms: quick enough that launch feels instant, long enough to read as a fly-through
 /** Motion blur, faked cheaply: ghost copies trailing the real one in both the spin and the zoom. */
 const TRAILS = [0, 1, 2, 3, 4];
 
@@ -26,23 +26,26 @@ export function BootSplash({ ready }: { ready: boolean }) {
     const wait = Math.max(0, MIN_SPIN - (performance.now() - started.current));
     let raf = 0, t: ReturnType<typeof setTimeout>;
     // Keep spinning until the first screen has drawn its content (its data has arrived), so the zoom
-    // plays over a settled page instead of competing with it. Give up waiting after 1.5 s.
-    const until = performance.now() + wait + 1500;
+    // plays over a settled page instead of competing with it. Give up waiting after 1 s.
+    const until = performance.now() + wait + 1000;
     // Any first screen counts once it has drawn and its loading placeholders are gone.
     const settled = () => !!document.querySelector(".screen, .ob, .setup") && !document.querySelector(".screen .skeleton");
     const poll = () => { if (settled() || performance.now() > until) go(); else t = setTimeout(poll, 50); };
     const go = () => raf = requestAnimationFrame(() => raf = requestAnimationFrame(() => {
       const st = stage.current;
       if (!st || reducedMotion() || typeof st.animate !== "function") {
+        if (bg.current?.parentElement) bg.current.parentElement.style.pointerEvents = "none";
         bg.current?.parentElement?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-out", fill: "forwards" });
         setTimeout(() => setGone(true), 200); return;
       }
+      // The app is usable from the moment the zoom starts: taps go through the splash to the page.
+      if (bg.current?.parentElement) bg.current.parentElement.style.pointerEvents = "none";
       st.querySelectorAll<HTMLElement>(".boot-spin").forEach((el) => el.getAnimations().forEach((a) => { a.playbackRate = 2.2; }));
       // Each ghost zooms a few milliseconds behind the one in front: a radial streak, like zoom blur.
       st.querySelectorAll<HTMLElement>(".boot-layer").forEach((el, i) => {
         el.animate([
           { transform: "scale(1)", opacity: i ? 0.5 / i : 1 },
-          { transform: "scale(0.88)", opacity: i ? 0.5 / i : 1, offset: 0.2 },
+          { transform: "scale(0.9)", opacity: i ? 0.5 / i : 1, offset: 0.15 },
           { transform: "scale(3)", opacity: i ? 0.55 / i : 1, offset: 0.55 },
           { transform: "scale(14)", opacity: i ? 0.4 / i : 0.9, offset: 0.8 },
           { transform: "scale(28)", opacity: 0 },

@@ -25,7 +25,7 @@ import { Notice, STEP_MOTION } from "../ui/Showcase.tsx";
 import { Chip, Obj, StickerBoard, Title, TopBar, Wallet, type Sticker } from "../ui/Bento.tsx";
 import { Odometer } from "../ui/parts.tsx";
 import { WalletCard } from "../ui/WalletCard.tsx";
-import { cap } from "./Welcome.tsx";
+import { cap } from "./intro.ts";
 import { SAMPLE_MESSAGES } from "../../shared/sms.ts";
 import { enablePush, pushState } from "../ui/push.ts";
 
