@@ -14,6 +14,7 @@ import { CURRENCIES, toMinor } from "../../shared/money.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Odometer } from "../ui/parts.tsx";
 import { haptic } from "../ui/haptics.ts";
+import { cap, readIntro, writeIntro } from "./intro.ts";
 import { BudgetCard, CardsCard, GoalCard, Notice, Purchases, STEP_MOTION, SavingsChart, ex, money } from "../ui/Showcase.tsx";
 import { Chip, Obj, StickerBoard, Title, TopBar, Wallet, type Sticker } from "../ui/Bento.tsx";
 
@@ -47,31 +48,6 @@ const spendRange = (c: string) => SPEND[c] ?? { min: 500, max: 12000, step: 100,
 /** The share of spending the example assumes becomes visible enough to keep. Stated on screen. */
 const KEEP = 0.1;
 
-interface Intro { problems: ProblemId[]; spend: number; currency: string }
-const KEY = "folio-intro";
-const readIntro = (): Intro | null => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); return v && Array.isArray(v.problems) ? v : null; } catch { return null; } };
-const writeIntro = (v: Intro) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode */ } };
-
-/**
- * After sign-up or sign-in: save what was answered before the account existed, once, to a new
- * account's profile (never over setup someone has already done). Returns the updated user.
- */
-export async function applyIntro(u: User): Promise<User> {
-  const v = readIntro();
-  if (!v) return u;
-  try { localStorage.removeItem(KEY); } catch { /* storage off */ }
-  if (u.profile?.setupDone || u.profile?.problems?.length) return u;
-  const goals = [...new Set(v.problems.map((p) => ({ spending: "spending", spread: "spending", bills: "budget", overspend: "budget", saving: "saving" } as const)[p]))];
-  const spendMinor = toMinor(String(v.spend), v.currency) ?? undefined;
-  try {
-    const r = await api("/me", { method: "PATCH", body: { profile: { problems: v.problems, goals, spendMinor, setupStep: Math.max(u.profile?.setupStep ?? 0, 3) }, ...(CURRENCIES.includes(v.currency) ? { baseCurrency: v.currency } : {}) } });
-    return r.user;
-  } catch { return u; }
-}
-
-/** "namish" → "Namish" for greetings (the name is stored as typed). */
-export const cap = (n: string) => n.charAt(0).toUpperCase() + n.slice(1);
-
 const ERRORS: Record<string, string> = {
   "google-off": "Google sign-in isn't switched on for this Folio yet. Use email for now.",
   "google-cancelled": "Google sign-in was cancelled.",
@@ -86,7 +62,7 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
   const saved = useMemo(readIntro, []);
   const [step, setStep] = useState<Step>(hash.startsWith("signup") || returning ? "account" : "welcome");
   const [dir, setDir] = useState(1);
-  const [problems, setProblems] = useState<ProblemId[]>(saved?.problems ?? []);
+  const [problems, setProblems] = useState<ProblemId[]>((saved?.problems as ProblemId[] | undefined) ?? []);
   const [currency, setCurrency] = useState(saved?.currency ?? guessCurrency());
   const [spend, setSpend] = useState(saved?.spend ?? spendRange(saved?.currency ?? guessCurrency()).start);
   const [mode, setMode] = useState<"register" | "login">(returning ? "login" : "register");

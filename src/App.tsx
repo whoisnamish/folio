@@ -12,7 +12,7 @@ import { Sky } from "./ui/Sky.tsx";
 import { Flag, currencyName } from "./ui/parts.tsx";
 import { handOff, usePref } from "./ui/prefs.ts";
 import { initial } from "./format.ts";
-import { Welcome, applyIntro } from "./screens/Welcome.tsx";
+import { applyIntro } from "./screens/intro.ts";
 import { Home } from "./screens/Home.tsx";
 import { LiquidPill, useLiquidGlass } from "./ui/Liquid.tsx";
 import { FlingBlur } from "./ui/Fling.tsx";
@@ -20,6 +20,8 @@ import { MotionConfig } from "motion/react";
 
 /* Screens and sheets other than Home load on demand (and are fetched in the background after launch).
  * Home stays in the first download, so the app appears as fast as possible. */
+/* Onboarding: only for people who aren't signed in. main.tsx starts downloading it at launch for them. */
+const Welcome = lazy(() => import("./screens/Welcome.tsx").then((m) => ({ default: m.Welcome })));
 const Tour = lazy(() => import("./screens/Tour.tsx").then((m) => ({ default: m.Tour })));
 const Setup = lazy(() => import("./screens/Setup.tsx").then((m) => ({ default: m.Setup })));
 const Activity = lazy(() => import("./screens/Activity.tsx").then((m) => ({ default: m.Activity })));
@@ -163,7 +165,7 @@ export function App() {
   }), [user, version, refresh, accounts, categories, go, tab]);
 
   if (user === undefined) return <><Sky />{veil}</>;
-  if (!user) return <><Sky night />{veil}<Welcome onDone={(u) => { applyIntro(u).then((v) => { setUser(v); go("home"); }); }} /><ToastHost /></>;
+  if (!user) return <><Sky night />{veil}<Suspense fallback={null}><Welcome onDone={(u) => { applyIntro(u).then((v) => { setUser(v); go("home"); }); }} /></Suspense><ToastHost /></>;
 
   const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings }[tab];
   const first = user.name.split(" ")[0];
