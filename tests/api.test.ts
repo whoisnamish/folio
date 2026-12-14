@@ -111,13 +111,24 @@ test("since last visit resets after review", async () => {
   assert.equal(h.sinceLastVisit.count, 0);
 });
 
-test("refunds reduce spending; other currencies need a rate", async () => {
+test("refunds reduce spending; other currencies count at the live rate, or your own", async () => {
+  const { setFxFetcher } = await import("../server/services/fxlive.ts");
   await A("POST", "/sms/import", { text: "Refund of JPY 421 has been credited to your Axis Bank Card XX3390 from FAMILYMART on 10-10-26." });
   await A("POST", "/sms/import", { text: "INR 1,000.00 spent on Axis Bank Card XX3390 at AMAZON on 11-Oct-2026." });
-  let s = (await A("GET", "/budget?month=2026-10")).body.summary;
   const base = 4779 + 500 + 421 + 421 + 210 + 100 + 800 + 650 - 421;
+  // No rate anywhere (the rate service is down, nothing cached): left out, and listed as such.
+  setFxFetcher((async () => { throw new Error("offline"); }) as any);
+  let s = (await A("GET", "/budget?month=2026-10")).body.summary;
   assert.equal(s.spent, base);
   assert.deepEqual(s.unconverted, [{ currency: "INR", minor: 100000, count: 1 }]);
+  // The live rate (1 JPY = 0.5 INR, so ₹1,000 = ¥2,000) counts it, as an estimate.
+  setFxFetcher((async () => new Response(JSON.stringify({ date: "2026-10-11", rates: { INR: 0.5 } }))) as any);
+  s = (await A("GET", "/budget?month=2026-10")).body.summary;
+  assert.equal(s.spent, base + 2000);
+  assert.equal(s.estimatedPortion, 2000);
+  assert.deepEqual(s.unconverted, []);
+  setFxFetcher(null);
+  // A rate you set wins over the live one.
   await A("PUT", "/fx/INR", { rate: 1.8 });
   s = (await A("GET", "/budget?month=2026-10")).body.summary;
   assert.equal(s.spent, base + 1800);

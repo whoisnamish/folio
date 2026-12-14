@@ -94,7 +94,7 @@ export function Settings() {
             <Row icon="trend" title="Groww" sub="Live Indian share prices" value={user.marketSource === "owner" ? "Owner key" : user.hasMarketKey ? "Connected" : "Not set"} onClick={() => setSheet("market")} />
             <Row icon="spark" title="Appearance" sub="Light, dark or match your device" value={THEME_LABEL[theme.pref]} onClick={() => setSheet("theme")} />
             <Row icon="tray" title="Bank message import" value={user.hasIngestToken ? "Token active" : ""} onClick={() => openImport()} />
-            <Row icon="swap" title="Exchange rates" sub="Your own rates for budgets" value={fx.data?.rates.length ? `${fx.data.rates.length} set` : "Live"} onClick={() => setSheet("fx")} />
+            <Row icon="swap" title="Exchange rates" sub="Live rates, or set your own" value={fx.data?.rates.length ? `${fx.data.rates.length} set` : "Live"} onClick={() => setSheet("fx")} />
           </div>
         </section>
 
