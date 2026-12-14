@@ -58,7 +58,7 @@ function Budget() {
           <div className="hero" style={{ ["--fit" as string]: Math.min(1, 9 / Math.max(9, m(s.spent).length)) }}><CountUp id={`plan-spent-${month}`} value={s.spent} format={(v) => m(Math.round(v))} /></div>
           <div className="subhead muted">{s.budget == null ? "Set a budget to see what's left." : s.remaining < 0 ? <span className="neg">{m(-s.remaining)} over {m(s.budget)}</span> : `${m(s.remaining)} left of ${m(s.budget)}`}</div>
           <div style={{ marginTop: 8 }}><Provenance kind={s.estimatedPortion ? "estimate" : "verified"} /></div>
-          {s.estimatedPortion !== 0 && <p className="caption faint" style={{ marginTop: 6 }}>{m(s.estimatedPortion)} of this was converted using exchange rates you set.</p>}
+          {s.estimatedPortion !== 0 && <p className="caption faint" style={{ marginTop: 6 }}>{m(s.estimatedPortion)} of this was spent in other currencies and converted: at your own rate where you set one, otherwise at today's ECB reference rate.</p>}
         </div>
       </div>
 
@@ -69,7 +69,7 @@ function Budget() {
         <div className="stat"><span className="footnote muted">Month-end at this pace</span><b>{s.projected == null ? "—" : m(s.projected)}</b>{s.projected != null && <span className="caption faint">estimate</span>}</div>
       </div>
 
-      {s.unconverted.length > 0 && <Notice>Not included above: {s.unconverted.map((u: any) => `${formatMoney(u.minor, u.currency)} across ${u.count} ${u.currency} transaction${u.count > 1 ? "s" : ""}`).join(", ")}. Set an exchange rate in Settings to include them as estimates.</Notice>}
+      {s.unconverted.length > 0 && <Notice>Not included above: {s.unconverted.map((u: any) => `${formatMoney(u.minor, u.currency)} across ${u.count} ${u.currency} transaction${u.count > 1 ? "s" : ""}`).join(", ")}. The exchange-rate service couldn't be reached; set a rate in Settings to include them.</Notice>}
       {s.transfers.length > 0 && <Notice>{s.transfers.map((t: any) => formatMoney(t.total, t.currency)).join(" + ")} moved to stored-value wallets or other accounts this month is not counted as spending. Journeys and purchases you record from a wallet are.</Notice>}
 
       <div className="grid-2">

@@ -8,6 +8,10 @@ import { get, run, now } from "../db.js";
 export interface LiveRates { base: string; date: string; rates: Record<string, number>; fetchedAt: string; stale: boolean }
 const TTL = 6 * 3600e3;
 
+/** Where rates come from: the real service, or a stand-in set by tests. */
+let fetcher: typeof fetch = (...a) => fetch(...a);
+/** Tests: answer rate requests with `fn` (null restores the real service). Clears remembered failures. */
+export function setFxFetcher(fn: typeof fetch | null) { fetcher = fn ?? ((...a) => fetch(...a)); failedAt.clear(); inflight.clear(); }
 /** Requests in flight, shared by everyone asking for the same rates at once. */
 const inflight = new Map<string, Promise<{ base: string; date: string; rates: Record<string, number> } | null>>();
 /** When a fetch last failed, per key: for two minutes nobody waits on the service again. */
@@ -21,7 +25,7 @@ function fetchRates(key: string, base: string, want: string[]) {
   if (!p) {
     p = (async () => {
       try {
-        const res = await fetch(`https://api.frankfurter.dev/v1/latest?${new URLSearchParams({ base, symbols: want.join(",") })}`, { signal: AbortSignal.timeout(15000) });
+        const res = await fetcher(`https://api.frankfurter.dev/v1/latest?${new URLSearchParams({ base, symbols: want.join(",") })}`, { signal: AbortSignal.timeout(15000) });
         if (!res.ok) throw new Error(String(res.status));
         const d: any = await res.json();
         const payload = { base, date: String(d.date ?? ""), rates: d.rates ?? {} };

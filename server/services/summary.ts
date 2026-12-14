@@ -1,4 +1,5 @@
 /** Budget and spending maths. Everything here is derived from stored records only. */
+import { liveRates } from "./fxlive.js";
 import { all, get } from "../db.js";
 import type { User } from "../auth.js";
 import { convertMinor } from "../../shared/money.js";
@@ -24,13 +25,21 @@ interface Row { id: number; type: string; amount_minor: number; currency: string
 
 /**
  * Spending for a date range in the base currency. Refunds reduce spending; transfers and money-in
- * are excluded. Amounts in another currency are converted only with a user-set rate (an estimate).
+ * are excluded. Amounts in another currency are converted with the person's own rate when they set
+ * one, otherwise with the live ECB reference rate; either way they count as an estimate. Only a
+ * currency with no rate at all (the rate service unreachable and nothing cached) is left out.
  */
 export async function spending(user: User, from: string, to: string) {
   const fx = await rates(user);
   const rows = await all<Row>(
     "SELECT id,type,amount_minor,currency,date,merchant,merchant_key,category_id FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund')",
     user.id, from, to);
+  const missing = [...new Set(rows.map((r) => r.currency))].filter((c) => fx[c] == null);
+  if (missing.length) {
+    // Live rates are base → X; spending needs X → base, the inverse.
+    const live = await liveRates(user.base_currency, missing);
+    for (const c of missing) if (live.rates[c]) fx[c] = 1 / live.rates[c];
+  }
   let total = 0, estimated = 0, count = 0;
   const byCategory = new Map<number | null, number>();
   const byDay = new Map<string, number>();
