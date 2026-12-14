@@ -479,3 +479,45 @@ test("Continue with Google: off without keys; state checked; verified email sign
     assert.equal(((await (await fetch(base + "/me", { headers: { Cookie: s2 } })).json()) as any).user.id, me.user.id);
   } finally { delete process.env.GOOGLE_CLIENT_ID; delete process.env.GOOGLE_CLIENT_SECRET; setGoogleFetch(null); }
 });
+
+/** A client that appears to come from its own network address, so rate limits don't carry between tests. */
+const withIp = (c: ReturnType<typeof client>, ip: string) => (m: string, p: string, b?: unknown) => c(m, p, b, { "X-Forwarded-For": ip });
+
+test("hostile input: amounts, dates, times, ids and text are rejected cleanly, never a 500", async () => {
+  const H = withIp(client(), "10.0.0.7");
+  assert.equal((await H("POST", "/auth/register", { email: "hostile@example.com", name: "Hostile‮\u0000 Name", password: "correct horse battery" })).status, 201);
+  assert.equal((await H("GET", "/me")).body.user.name, "Hostile Name", "control characters are stripped");
+  const t = (body: object) => H("POST", "/transactions", { merchant: "Shop", force: true, ...body });
+  // Amounts: too large to store exactly, arrays, zero and negatives.
+  assert.equal((await t({ amount: "99999999999999999999" })).status, 400);
+  assert.equal((await t({ amount: "9007199254740993" })).status, 400);
+  assert.equal((await t({ amount: [1] })).status, 400);
+  assert.equal((await t({ amount: "0" })).status, 400);
+  assert.equal((await t({ amount: "-5" })).status, 400);
+  assert.equal((await t({ amount: "1,000" })).body.transaction.amountMinor, 1000);
+  // Dates and times must exist.
+  assert.equal((await t({ amount: "1", date: "2026-02-30" })).status, 400);
+  assert.equal((await t({ amount: "1", date: "1900-01-01" })).status, 400);
+  assert.equal((await t({ amount: "1", date: "2099-01-01" })).status, 400);
+  assert.equal((await t({ amount: "1", time: "25:99" })).status, 400);
+  assert.equal((await t({ amount: "1", time: "23:59" })).status, 201);
+  // Ids that aren't numbers are simply not found.
+  assert.equal((await t({ amount: "1", accountId: "1 OR 1=1" })).status, 404);
+  assert.equal((await H("DELETE", "/categories/abc")).status, 404);
+  assert.equal((await H("POST", "/transactions/abc/link-income", {})).status, 404);
+  assert.equal((await H("PATCH", "/holdings/abc", { quantity: "1" })).status, 404);
+  // Balances past what can be stored.
+  assert.equal((await H("POST", "/accounts", { kind: "card", name: "C", balance: "-99999999999999999999" })).status, 400);
+});
+
+test("passwords: length limits, spaces only, and the same password typed with different Unicode", async () => {
+  const P = withIp(client(), "10.0.0.8");
+  assert.equal((await P("POST", "/auth/register", { email: "pw@example.com", name: "P", password: "          " })).status, 400);
+  assert.equal((await P("POST", "/auth/register", { email: "pw@example.com", name: "P", password: "a".repeat(257) })).status, 400);
+  assert.equal((await P("POST", "/auth/register", { email: "x".repeat(250) + "@example.com", name: "P", password: "correct horse battery" })).status, 400);
+  // "é" as one character when signing up, as "e" + accent when signing in.
+  assert.equal((await P("POST", "/auth/register", { email: "pw@example.com", name: "P", password: "café au lait 🔑" })).status, 201);
+  assert.equal((await withIp(client(), "10.0.0.9")("POST", "/auth/login", { email: "PW@example.com ", password: "café au lait 🔑" })).status, 200);
+  assert.equal((await withIp(client(), "10.0.0.9")("POST", "/auth/login", { email: "pw@example.com", password: "a".repeat(100000) })).status, 401);
+  assert.equal((await P("POST", "/me/password", { current: "café au lait 🔑", next: "b".repeat(300) })).status, 400);
+});

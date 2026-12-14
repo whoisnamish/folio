@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { get, run, insert, now, tx } from "../db.js";
-import { h, bad } from "./core.js";
+import { h, bad, idOf } from "./core.js";
 import { HttpError } from "../auth.js";
 import { CURRENCIES, toMinor } from "../../shared/money.js";
 import { incomeSummary } from "../services/summary.js";
@@ -8,9 +8,15 @@ import { incomeSummary } from "../services/summary.js";
 export const income = Router();
 const KINDS = ["scholarship", "allowance", "family", "part-time", "other"];
 const RECUR = ["none", "weekly", "monthly", "quarterly", "yearly"];
-const isDate = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? "")) && !isNaN(Date.parse(String(v)));
+/** A real calendar date (no 30 February) between 2000 and ten years ahead: income can be scheduled far out. */
+const isDate = (v: unknown) => {
+  const m = String(v ?? "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] && +m[1] >= 2000 && +m[1] <= new Date().getFullYear() + 10;
+};
 async function owned(table: string, id: unknown, userId: number) {
-  const row = await get<any>(`SELECT * FROM ${table} WHERE id = ? AND user_id = ?`, Number(id), userId);
+  const row = await get<any>(`SELECT * FROM ${table} WHERE id = ? AND user_id = ?`, idOf(id), userId);
   if (!row) throw new HttpError(404, "Not found.");
   return row;
 }

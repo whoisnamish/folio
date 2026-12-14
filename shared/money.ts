@@ -14,7 +14,13 @@ export function decimals(currency: string): number {
   return 2;
 }
 
-/** "4,779.00" in JPY → 4779; "12.5" in INR → 1250. Returns null when not a number. */
+/**
+ * The largest amount Folio stores, in minor units (10^15: ten trillion rupees, a quadrillion yen).
+ * Past 2^53 a JavaScript number can no longer hold every integer, and Postgres BIGINT ends at ~9.2e18.
+ */
+export const MAX_MINOR = 1e15;
+
+/** "4,779.00" in JPY → 4779; "12.5" in INR → 1250. Returns null when not a number or too large. */
 export function toMinor(value: string | number, currency: string): number | null {
   const s = String(value).replace(/,/g, "").trim();
   if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
@@ -24,6 +30,7 @@ export function toMinor(value: string | number, currency: string): number | null
   // Round on the first dropped digit rather than truncating.
   const roundUp = frac.length > d && Number(frac[d]) >= 5 ? 1 : 0;
   const n = Number(whole) * 10 ** d + Number(padded || 0) + roundUp;
+  if (!Number.isSafeInteger(n) || n > MAX_MINOR) return null;
   return s.startsWith("-") ? -n : n;
 }
 
