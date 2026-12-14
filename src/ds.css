@@ -1384,3 +1384,16 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-grid > section > * { min-width: 0; max-width: 100%; }
 .f-body .row2 { min-width: 0; }
+
+/* ---------- emergency fund goal (Plan) ---------- */
+.goal-card { display: flex; align-items: center; gap: 16px; }
+.goal-card .ring b { font-size: 17px; }
+.goal-ic { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; flex: none; background: rgb(var(--k) / 0.06); color: var(--accent); }
+.goal-ic svg { width: 24px; height: 24px; }
+@media (max-width: 360px) { .goal-card { flex-wrap: wrap; } }
+.goal-card .grow { flex: 1 1 150px; }
+@media (max-width: 360px) {
+  .goal-card .ring { width: 72px !important; height: 72px !important; }
+  .goal-card > .btn { flex: 1 0 100%; }
+}
+@media (max-width: 360px) { .goal-card .ring b { font-size: 14px !important; max-width: none; } }

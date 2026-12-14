@@ -14,7 +14,7 @@ import { homeInsights } from "../services/insights.js";
 import { liveRates } from "../services/fxlive.js";
 import { afterTransactions, budgetCheck, testPush, vapidKeys } from "../services/notify.js";
 import { NOTIFY_KINDS } from "../auth.js";
-import { incomeSummary, monthComparison, monthSummary, rates, recurring, thisMonth, today, userRow } from "../services/summary.js";
+import { incomeSummary, monthComparison, monthSummary, rates, recurring, shiftMonth, spending, thisMonth, today, userRow } from "../services/summary.js";
 
 export const h = (fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response, next: NextFunction) =>
   Promise.resolve().then(() => fn(req, res)).catch(next);
@@ -146,6 +146,61 @@ core.delete("/me", h(async (req, res) => {
   res.setHeader("Set-Cookie", "folio_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
   res.json({ ok: true });
 }));
+// ---------- emergency fund goal ----------
+/**
+ * One savings goal: an emergency fund (a buffer for a sudden flight home, a deposit, a lost job).
+ * Stored on the user as JSON. What's saved is either an account's balance, followed automatically,
+ * or an amount the person types. The suggested target is three months of their average spending.
+ */
+interface GoalStored { targetMinor: number; savedMinor: number; accountId: number | null; updatedAt: string }
+const readGoal = (raw: string | null | undefined): GoalStored | null => {
+  try { const g = raw ? JSON.parse(raw) : null; return g && Number.isFinite(g.targetMinor) ? g : null; } catch { return null; }
+};
+async function goalView(u: User) {
+  const base = u.base_currency;
+  // Average monthly spending over the last three full months (months with none still count, so a quiet month lowers it).
+  const first = `${shiftMonth(thisMonth(), -3)}-01`, last = new Date(Date.parse(`${thisMonth()}-01T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+  const avgMonthlyMinor = Math.round(Math.max(0, (await spending(u, first, last)).total) / 3);
+  const suggestedMinor = avgMonthlyMinor * 3;
+  const g = readGoal(u.emergency_goal);
+  if (!g) return { goal: null, avgMonthlyMinor, suggestedMinor, currency: base };
+  let saved = g.savedMinor, account: { id: number; name: string } | null = null, estimated = false;
+  if (g.accountId) {
+    const a = await get<{ id: number; name: string; balance_minor: number | null; currency: string }>("SELECT id, name, balance_minor, currency FROM accounts WHERE id = ? AND user_id = ?", g.accountId, u.id);
+    if (a) {
+      account = { id: a.id, name: a.name };
+      const bal = Math.max(0, a.balance_minor ?? 0);
+      if (a.currency === base) saved = bal;
+      else {
+        const own = (await rates(u))[a.currency];
+        const rate = own ?? (await liveRates(base, [a.currency])).rates[a.currency];
+        saved = rate ? (own ? convertMinor(bal, a.currency, base, own) : convertMinor(bal, a.currency, base, 1 / rate)) : 0;
+        estimated = true;
+      }
+    }
+  }
+  return {
+    goal: { targetMinor: g.targetMinor, savedMinor: saved, account, estimated, pct: g.targetMinor ? Math.round((saved / g.targetMinor) * 100) : 0,
+      monthsCovered: avgMonthlyMinor ? Math.round((saved / avgMonthlyMinor) * 10) / 10 : null, updatedAt: g.updatedAt },
+    avgMonthlyMinor, suggestedMinor, currency: base,
+  };
+}
+core.get("/goal", h(async (req, res) => res.json(await goalView(req.user))));
+core.put("/goal", h(async (req, res) => {
+  const b = req.body ?? {}, base = req.user.base_currency;
+  const targetMinor = amount(b.target, base);
+  const accountId = b.accountId ? (await owned<{ id: number }>("accounts", b.accountId, req.user.id)).id : null;
+  let savedMinor = 0;
+  if (!accountId && b.saved !== undefined && b.saved !== null && b.saved !== "") {
+    const m = typeof b.saved === "string" || typeof b.saved === "number" ? toMinor(String(b.saved), base) : null;
+    if (m == null || m < 0) bad("Enter how much you've saved, or 0.");
+    savedMinor = m!;
+  }
+  await run("UPDATE users SET emergency_goal = ? WHERE id = ?", JSON.stringify({ targetMinor, savedMinor, accountId, updatedAt: now() } satisfies GoalStored), req.user.id);
+  res.json(await goalView((await userRow(req.user.id))!));
+}));
+core.delete("/goal", h(async (req, res) => { await run("UPDATE users SET emergency_goal = NULL WHERE id = ?", req.user.id); res.json(await goalView((await userRow(req.user.id))!)); }));
+
 core.get("/export", h(async (req, res) => {
   const id = req.user.id;
   const t = (name: string, cols = "*") => all(`SELECT ${cols} FROM ${name} WHERE user_id = ?`, id);

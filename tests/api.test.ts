@@ -584,3 +584,27 @@ test("signed-in devices: listed with this one marked, others can be signed out; 
   assert.equal((await D("DELETE", "/me", { password: "device password 1" })).status, 200);
   assert.equal((await D("GET", "/me")).status, 401);
 });
+
+test("emergency fund goal: suggested from spending, typed or following an account, others' accounts refused", async () => {
+  const G = withIp(client(), "10.0.3.1"), other = withIp(client(), "10.0.3.2");
+  await G("POST", "/auth/register", { email: "goal@example.com", name: "G", password: "goal password 1", baseCurrency: "JPY" });
+  await other("POST", "/auth/register", { email: "goal2@example.com", name: "O", password: "goal password 2" });
+  const theirs = (await other("POST", "/accounts", { kind: "bank", name: "Theirs", currency: "JPY", balance: "500000" })).body.account.id;
+  let r = (await G("GET", "/goal")).body;
+  assert.equal(r.goal, null); assert.equal(r.currency, "JPY");
+  // Typed amount.
+  r = (await G("PUT", "/goal", { target: "300000", saved: "75000" })).body;
+  assert.equal(r.goal.targetMinor, 300000); assert.equal(r.goal.savedMinor, 75000); assert.equal(r.goal.pct, 25); assert.equal(r.goal.account, null);
+  // Following an account: its balance is what's saved, and it follows changes.
+  const mine = (await G("POST", "/accounts", { kind: "bank", name: "Savings", currency: "JPY", balance: "120000" })).body.account.id;
+  r = (await G("PUT", "/goal", { target: "300000", accountId: mine })).body;
+  assert.equal(r.goal.savedMinor, 120000); assert.equal(r.goal.account.name, "Savings");
+  await G("PATCH", `/accounts/${mine}`, { balance: "330000" });
+  r = (await G("GET", "/goal")).body;
+  assert.equal(r.goal.savedMinor, 330000); assert.equal(r.goal.pct, 110);
+  // Someone else's account, a bad target, a negative saved amount.
+  assert.equal((await G("PUT", "/goal", { target: "300000", accountId: theirs })).status, 404);
+  assert.equal((await G("PUT", "/goal", { target: "0" })).status, 400);
+  assert.equal((await G("PUT", "/goal", { target: "1000", saved: "-5" })).status, 400);
+  assert.equal((await G("DELETE", "/goal")).body.goal, null);
+});
