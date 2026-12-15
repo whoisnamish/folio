@@ -375,6 +375,7 @@ function Cash() {
       </nav>
 
       <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn={data.recent.length > 0} />
+      <QuietNudge recent={data.recent} onPaste={() => openImport()} />
 
       <button className="budget-card rise d2" onClick={() => go("plan")} data-tour="budget">
         {s.budget != null ? <>
@@ -438,6 +439,24 @@ function SetupProgress({ hasCard, hasBudget, hasTxn }: { hasCard: boolean; hasBu
       <span className="sp-top"><b>Finish setting up</b><small>{done} of {steps.length} done</small></span>
       <span className="sp-bar" aria-hidden="true">{steps.map((x, i) => <i key={i} className={x.done ? "on" : ""} />)}</span>
       <span className="sp-next">Next: {next.label}<Icon name="chevron" /></span>
+    </button>
+  );
+}
+
+/**
+ * Nothing added for four days or more: the budget is probably missing bank texts. A quiet card, not
+ * an alert, with the paste sheet one tap away. Gone once something new is added.
+ */
+function QuietNudge({ recent, onPaste }: { recent: { createdAt: string }[]; onPaste: () => void }) {
+  if (!recent.length) return null;
+  const last = recent.reduce((a, t) => (t.createdAt > a ? t.createdAt : a), "");
+  const days = Math.floor((Date.now() - Date.parse(last)) / 864e5);
+  if (!last || days < 4) return null;
+  return (
+    <button className="quiet-nudge rise d2" onClick={onPaste}>
+      <span className="qn-ic" aria-hidden="true"><Icon name="chat" /></span>
+      <span className="grow" style={{ minWidth: 0 }}><b>Any bank texts to add?</b><small>Nothing new for {days} days. Paste them in and your budget is right again.</small></span>
+      <Icon name="chevron" className="chev" />
     </button>
   );
 }

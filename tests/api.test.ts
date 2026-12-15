@@ -608,3 +608,46 @@ test("emergency fund goal: suggested from spending, typed or following an accoun
   assert.equal((await G("PUT", "/goal", { target: "1000", saved: "-5" })).status, 400);
   assert.equal((await G("DELETE", "/goal")).body.goal, null);
 });
+
+test("income in another currency shows its worth in the base currency, today and a month ago", async () => {
+  const { setFxFetcher } = await import("../server/services/fxlive.ts");
+  // Today 1 JPY = 0.5 INR (₹1 = ¥2); a month ago 1 JPY = 0.55 INR.
+  setFxFetcher((async (url: string) => new Response(JSON.stringify({ date: "2026-12-14", rates: { INR: String(url).includes("/latest") ? 0.5 : 0.55 } }))) as any);
+  try {
+    const I = withIp(client(), "10.0.4.1");
+    await I("POST", "/auth/register", { email: "allowance@example.com", name: "I", password: "allowance pw 1", baseCurrency: "JPY" });
+    await I("POST", "/income/sources", { kind: "allowance", name: "From home", amount: "50000", currency: "INR", recurrence: "monthly", firstDate: "2026-12-01", occurrences: 3 });
+    await I("POST", "/income/sources", { kind: "scholarship", name: "Stipend", amount: "145000", currency: "JPY", recurrence: "monthly", firstDate: "2026-12-01", occurrences: 3 });
+    const r = (await I("GET", "/income")).body;
+    const home = r.sources.find((s: any) => s.name === "From home"), stipend = r.sources.find((s: any) => s.name === "Stipend");
+    assert.equal(r.worth[home.id].nowMinor, 100000);
+    assert.equal(r.worth[home.id].monthAgoMinor, 90909);
+    assert.equal(r.worth[home.id].currency, "JPY");
+    assert.equal(r.worth[stipend.id], undefined, "money already in the base currency needs no conversion");
+  } finally { setFxFetcher(null); }
+});
+
+test("a reminder to paste bank texts after four quiet days, once per quiet spell", async () => {
+  const { setPushSender, dailyChecks } = await import("../server/services/notify.ts");
+  const { get, run } = await import("../server/db.ts");
+  const sent: any[] = [];
+  setPushSender(async (_sub, payload) => { sent.push(JSON.parse(payload)); });
+  try {
+    const Q = withIp(client(), "10.0.5.1");
+    await Q("POST", "/auth/register", { email: "quiet@example.com", name: "Q", password: "quiet password 1" });
+    await Q("PATCH", "/me", { notify: { quiet: false } });
+    await Q("POST", "/push/subscribe", { subscription: { endpoint: "https://push.example.com/quiet", keys: { p256dh: "BAAA", auth: "xyz" } } });
+    const t = (await Q("POST", "/transactions", { amount: "500", merchant: "Lawson", force: true })).body.transaction;
+    const u = (await get<any>("SELECT * FROM users WHERE email = ?", "quiet@example.com"))!;
+    const reminders = () => sent.filter((p) => p.title === "Any bank texts to add?");
+    // Added two days before: too soon.
+    await run("UPDATE transactions SET created_at = ? WHERE id = ?", "2026-11-18T09:00:00.000Z", t.id);
+    await dailyChecks(u, "2026-11-20");
+    assert.equal(reminders().length, 0);
+    // Five quiet days: one reminder, and not again the next day of the same spell.
+    await dailyChecks(u, "2026-11-23");
+    await dailyChecks(u, "2026-11-24");
+    assert.equal(reminders().length, 1);
+    assert.match(reminders()[0].body, /Nothing new since 18 Nov/);
+  } finally { setPushSender(null); }
+});

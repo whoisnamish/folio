@@ -1397,3 +1397,12 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
   .goal-card > .btn { flex: 1 0 100%; }
 }
 @media (max-width: 360px) { .goal-card .ring b { font-size: 14px !important; max-width: none; } }
+
+/* ---------- Home: nothing added for a few days ---------- */
+.quiet-nudge { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border-radius: 22px; text-align: left; background: var(--panel); box-shadow: var(--shadow-m), var(--lq-edge); transition: transform 140ms var(--ease-out); }
+.quiet-nudge:active { transform: scale(0.98); }
+.quiet-nudge b { display: block; font-weight: 600; }
+.quiet-nudge small { display: block; color: var(--ink-2); font-size: 13.5px; line-height: 1.35; }
+.qn-ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; background: rgb(var(--k) / 0.06); color: var(--accent); }
+.qn-ic svg { width: 19px; height: 19px; }
+.quiet-nudge .chev { width: 16px; height: 16px; color: var(--ink-3); flex: none; }

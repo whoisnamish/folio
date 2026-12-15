@@ -220,6 +220,19 @@ export function CategorySheet({ category, onClose }: { category: Category | "new
 
 // ================================================================ income
 const KIND: Record<string, [string, string, number]> = { scholarship: ["Scholarship", "cap", 7], allowance: ["Allowance", "wallet", 3], family: ["Family transfer", "heart", 5], "part-time": ["Part-time income", "bag", 1], other: ["Other income", "in", 0] };
+/** "₹50,000 is ¥88,200 today, ¥1,100 less than a month ago": money from home, in the money you live on. */
+function WorthLine({ amountMinor, from, w }: { amountMinor: number; from: string; w: { currency: string; nowMinor: number; monthAgoMinor: number | null; stale: boolean } }) {
+  const diff = w.monthAgoMinor == null ? 0 : w.nowMinor - w.monthAgoMinor;
+  const pct = w.monthAgoMinor ? Math.abs(diff / w.monthAgoMinor) * 100 : 0;
+  return (
+    <span className="footnote" style={{ display: "block", marginTop: 4 }}>
+      {formatMoney(amountMinor, from)} is <b className="num">{formatMoney(w.nowMinor, w.currency)}</b> {w.stale ? "at the last known rate" : "today"}
+      {w.monthAgoMinor != null && pct >= 0.1 && <span className={diff < 0 ? "neg" : "pos"}>, {formatMoney(Math.abs(diff), w.currency)} {diff < 0 ? "less" : "more"} than a month ago</span>}
+      {w.monthAgoMinor != null && pct < 0.1 && <span className="muted">, about the same as a month ago</span>}
+    </span>
+  );
+}
+
 const STATUS: Record<string, [string, string]> = { received: ["verified", "Received"], partial: ["estimate", "Part received"], overdue: ["over", "Overdue"], expected: ["", "Expected"] };
 
 function Income() {
@@ -274,6 +287,7 @@ function Income() {
               <div className="cell">
                 <span className="tx-icon" style={{ ["--tint" as any]: slotColor(slot) }}><Icon name={icon} /></span>
                 <span className="grow"><span className="headline">{s.name}</span><span className="footnote muted" style={{ display: "block" }}>{formatMoney(s.receivedMinor, s.currency)} received · {formatMoney(s.outstandingMinor, s.currency)} outstanding</span>
+                  {data.worth?.[s.id] && <WorthLine amountMinor={s.amountMinor} from={s.currency} w={data.worth[s.id]} />}
                   {s.receivedMinor + s.outstandingMinor > 0 && <span className="progress thin" style={{ display: "block", marginTop: 8 }} aria-label="Share received"><i style={{ width: `${(s.receivedMinor / (s.receivedMinor + s.outstandingMinor)) * 100}%`, background: slotColor(slot) }} /></span>}</span>
               </div>
               {s.payments.map((p: any) => {

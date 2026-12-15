@@ -89,6 +89,9 @@ Done:
   - re-confirmation before deleting an account;
   - a list of signed-in devices, with sign-out.
 
+- **Money from home:** income in another currency shows its worth in your base currency today and a month ago.
+- **Pasting as a habit:** after four quiet days, a card on Home and one notification ask for any bank texts.
+
 Still open: email verification at sign-up, and the AI assistant (built on the server, not reachable in the app).
 
 Not changing:

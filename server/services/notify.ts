@@ -322,6 +322,16 @@ export async function dailyChecks(user: User, day = today()): Promise<string[]> 
 
   await lowBalanceCheck(user);
 
+  // Nothing added for four days or more: bank texts are probably waiting to be pasted. Once per quiet
+  // spell (the key is the day of the last addition), under the "transactions" setting.
+  const last = (await get<{ at: string | null }>("SELECT MAX(created_at) AS at FROM transactions WHERE user_id = ?", user.id))?.at;
+  if (last) {
+    const quietDays = Math.floor((t - Date.parse(last.slice(0, 10))) / DAY);
+    if (quietDays >= 4 && (await notify(user, "transactions", `quiet:${last.slice(0, 10)}`, {
+      title: "Any bank texts to add?", body: `Nothing new since ${shortDate(last.slice(0, 10))}. Paste them in and your budget is right again.`, url: "/#activity",
+    }))) sent.push(`quiet:${last.slice(0, 10)}`);
+  }
+
   // Daily summary: yesterday, in one of three moods
   const yesterday = iso(t - DAY);
   const y = await spending(user, yesterday, yesterday);
