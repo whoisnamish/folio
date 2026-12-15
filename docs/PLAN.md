@@ -32,12 +32,12 @@ server/   Express + Postgres (Supabase in production, PGlite locally), run with 
   auth.ts         scrypt passwords, hashed session tokens, CSRF header, rate limiting
   crypto.ts       AES-256-GCM for stored API keys
   services/       ingest (dedupe, balances, learning), summary (budget maths),
-                  market (Alpha Vantage + cache), assistant (query engine + optional Claude)
+                  market (Alpha Vantage + cache)
   routes/         one router per domain; every query is scoped by user_id
 src/      React + Vite client
   styles.css      design tokens and components
   ui/             Logo, WalletCard, Sheet, charts, icons, list rows
-  screens/        Home, Activity, Budget (Plan), Income, Invest, Assistant, Settings
+  screens/        Home, Activity, Budget (Plan), Income, Invest, Settings
 tests/    Parser and API tests (node:test)
 ```
 
@@ -80,7 +80,7 @@ cross-wired through global state.
 4. Client shell, Home (cards, since last visit), Activity (search, filters, edit, import). ✔
 5. Budget charts, income and scholarships. ✔
 6. Portfolio with Alpha Vantage, news and earnings. ✔
-7. Assistant, settings, export, delete account. ✔
+7. Settings, export, delete account. ✔
 
 ## Not built (candidates for later)
 

@@ -13,7 +13,6 @@
     "motion": "node scripts/motion-check.cjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.8.0",
     "@electric-sql/pglite": "^0.5.16",
     "@fontsource/outfit": "^5.3.1",
     "@ui-sdk/core": "^0.1.0-beta.13",
