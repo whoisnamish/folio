@@ -8,6 +8,7 @@ import { Icon, ICON_CHOICES } from "../ui/Icon.tsx";
 import { Empty, Field, MonthNav, Notice, Provenance, Ring, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { MerchantMark } from "../ui/MerchantMark.tsx";
 import { CountUp } from "../ui/motion.tsx";
+import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 
 export function Plan() {
   const [view, setView] = useState<"budget" | "income">(() => (sessionStorage.getItem("folio-plan") as any) ?? "budget");
@@ -153,7 +154,7 @@ function Budget() {
           <div className="list">
             {data.recurring.map((r: any) => (
               <div className="cell" key={r.merchantKey}>
-                <span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s4)" }}><Icon name="repeat" /></span>
+                <MerchantLogo merchant={r.merchant} className="tx-icon" fallback={<span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s4)" }}><Icon name="repeat" /></span>} />
                 <span className="grow"><span className="headline">{r.merchant}</span><span className="footnote muted" style={{ display: "block" }}>{r.cadence === "monthly" ? "Monthly" : "Weekly"} · seen {r.occurrences} times · next around {fmtDate(r.nextExpected)}</span></span>
                 <span className="tx-amount">{formatMoney(r.amountMinor, r.currency)}</span>
               </div>

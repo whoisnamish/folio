@@ -1,3 +1,5 @@
+import { MerchantLogo } from "./MerchantLogo.tsx";
+
 /**
  * A recognisable mark for a merchant: brand colours and a short wordmark for the shops Folio knows,
  * otherwise a monogram in a colour derived from the name (the same merchant always gets the same one).
@@ -27,6 +29,10 @@ const PALETTE = ["#3d7fd6", "#e8743b", "#2fae7a", "#7a66d9", "#e05570", "#0f8a8a
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 export function MerchantMark({ name, size = 42 }: { name: string; size?: number }) {
+  return <MerchantLogo merchant={name} className="mmark-logo" fallback={<DrawnMark name={name} size={size} />} />;
+}
+
+function DrawnMark({ name, size }: { name: string; size: number }) {
   const brand = BRANDS.find(([re]) => re.test(name))?.[1];
   const words = name.replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/).filter(Boolean);
   const mono = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2)).toUpperCase();

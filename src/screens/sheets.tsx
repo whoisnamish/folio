@@ -13,6 +13,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { WalletCard } from "../ui/WalletCard.tsx";
 import { reducedMotion } from "../ui/spring.ts";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
+import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 
 const TYPES = [{ value: "expense", label: "Expense" }, { value: "refund", label: "Refund" }, { value: "income", label: "Money in" }, { value: "transfer", label: "Transfer" }, { value: "withdrawal", label: "Cash" }] as const;
 /** Cash taken out of an ATM: stored as a transfer into the Cash wallet, so it is never counted as spending. */
@@ -118,7 +119,7 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
         </div>
 
         <section className="td-hero">
-          <span className="td-ic" style={{ ["--tint" as any]: tint }}><Icon name={txnIcon(t)} /></span>
+          <MerchantLogo merchant={t.type === "transfer" ? null : t.merchant} className="td-ic" fallback={<span className="td-ic" style={{ ["--tint" as any]: tint }}><Icon name={txnIcon(t)} /></span>} />
           <div className="td-name">{t.merchant}</div>
           <div className={`td-amt num ${inflow ? "pos" : ""}`}>{txnAmount(t)}</div>
           <div className="row" style={{ gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
