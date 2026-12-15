@@ -6,6 +6,7 @@ import { decimals, fromMinor } from "../../shared/money.ts";
 import { api } from "../api.ts";
 import { Icon } from "./Icon.tsx";
 import { useHidden, useLoad } from "./kit.tsx";
+import { MerchantLogo } from "./MerchantLogo.tsx";
 
 export const MASK = "••••••";
 
@@ -96,7 +97,7 @@ export function TxRow({ t, onClick, hide = false }: { t: Txn; onClick: () => voi
   const what = t.needsReview ? "Needs review" : t.type === "income" ? "Income" : t.type === "transfer" ? (t.transferName ? `To ${t.transferName}` : "Moved") : (t.categoryName ?? "Uncategorised").split(" / ")[0];
   return (
     <button type="button" className={`tx${justAdded(t.id) ? " tx-arrive" : ""}`} onClick={onClick}>
-      <span className="ic"><Icon name={txnIcon(t)} />{t.isNew && <i className="new" aria-label="New" />}</span>
+      <MerchantLogo merchant={t.type === "transfer" ? null : t.merchant} className="ic" fallback={<span className="ic"><Icon name={txnIcon(t)} />{t.isNew && <i className="new" aria-label="New" />}</span>}>{t.isNew && <i className="new" aria-label="New" />}</MerchantLogo>
       <span className="t"><b>{t.merchant}</b><small>{where} · {fmtShort(t.date)}</small></span>
       <span className="a">
         <b className={inflow ? "in" : ""}><Amt minor={t.amountMinor} ccy={t.currency} hide={hide} sign={inflow ? "+" : t.type === "transfer" ? undefined : "−"} /></b>
