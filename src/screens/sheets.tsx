@@ -119,7 +119,7 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
         </div>
 
         <section className="td-hero">
-          <MerchantLogo merchant={t.type === "transfer" ? null : t.merchant} className="td-ic" fallback={<span className="td-ic" style={{ ["--tint" as any]: tint }}><Icon name={txnIcon(t)} /></span>} />
+          <MerchantLogo merchant={t.merchant} className="td-ic" fallback={<span className="td-ic" style={{ ["--tint" as any]: tint }}><Icon name={txnIcon(t)} /></span>} />
           <div className="td-name">{t.merchant}</div>
           <div className={`td-amt num ${inflow ? "pos" : ""}`}>{txnAmount(t)}</div>
           <div className="row" style={{ gap: 6, justifyContent: "center", flexWrap: "wrap" }}>

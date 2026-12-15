@@ -32,7 +32,7 @@ export function TxnRow({ t, onClick, showDate = true }: { t: Txn; onClick: () =>
   const when = [showDate && fmtShort(t.date), t.time && `${t.time.slice(0, 5)}${t.tz ? ` ${t.tz}` : ""}`].filter(Boolean).join(" · ");
   return (
     <button className="cell txn" onClick={onClick}>
-      <MerchantLogo merchant={t.type === "transfer" ? null : t.merchant} className="tx-icon" fallback={<span className="tx-icon" style={{ ["--tint" as any]: tint }}><Icon name={txnIcon(t)} />{t.isNew && <i className="dot-new" aria-label="New" />}</span>}>{t.isNew && <i className="dot-new" aria-label="New" />}</MerchantLogo>
+      <MerchantLogo merchant={t.merchant} className="tx-icon" fallback={<span className="tx-icon" style={{ ["--tint" as any]: tint }}><Icon name={txnIcon(t)} />{t.isNew && <i className="dot-new" aria-label="New" />}</span>}>{t.isNew && <i className="dot-new" aria-label="New" />}</MerchantLogo>
       <span className="grow">
         <span className="headline truncate" style={{ display: "block" }}>{t.merchant}</span>
         <span className="footnote muted truncate" style={{ display: "block" }}>{txnCategory(t)}</span>
