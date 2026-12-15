@@ -48,7 +48,8 @@ function Budget() {
     <>
       <div className="between"><MonthNav month={month} onChange={setMonth} max={now} /><button className="btn small tinted" onClick={() => setEditBudget(true)}>{s.budget == null ? "Set budget" : "Edit budget"}</button></div>
 
-      {s.alerts.map((a: any, i: number) => <Notice key={i} kind={a.level}>{a.text}.</Notice>)}
+      {/* The monthly budget's state is the hero card's own story; only category alerts are added here. */}
+      {s.alerts.filter((a: any) => a.scope !== "Monthly budget").map((a: any, i: number) => <Notice key={i} kind={a.level}>{a.text}.</Notice>)}
 
       <div className="card budget-hero">
         <Ring pct={s.pctUsed ?? 0} tone={state}>
@@ -63,9 +64,7 @@ function Budget() {
         </div>
       </div>
 
-      <div className="stat-grid four">
-        <div className="stat"><span className="footnote muted">{s.remaining != null && s.remaining < 0 ? "Over by" : "Remaining"}</span><b className={s.remaining != null && s.remaining < 0 ? "neg" : ""}>{s.remaining == null ? "—" : m(Math.abs(s.remaining))}</b></div>
-        <div className="stat"><span className="footnote muted">Used</span><b>{usedPct(s.pctUsed)}</b></div>
+      <div className="stat-grid">
         <div className="stat"><span className="footnote muted">Daily average</span><b>{m(s.dailyAverage)}</b></div>
         <div className="stat"><span className="footnote muted">Month-end at this pace</span><b>{s.projected == null ? "—" : m(s.projected)}</b>{s.projected != null && <span className="caption faint">estimate</span>}</div>
       </div>

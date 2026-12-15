@@ -94,29 +94,19 @@ export function Cards() {
         <nav className="card-ctrls rise d2" aria-label="Card actions">
           <button className="g-action" onClick={() => openCard(a)}><span className="g-btn"><Icon name="sliders" /></span>Details</button>
           <button className="g-action" onClick={() => { handOff("account", String(a.id)); go("activity"); }}><span className="g-btn"><Icon name="list" /></span>History</button>
-          <button className="g-action" onClick={newTxn}><span className="g-btn"><Icon name="plus" /></span>Add</button>
+          <button className="g-action" onClick={newTxn}><span className="g-btn"><Icon name="plus" /></span>Expense</button>
           <button className="g-action" aria-pressed={hide} onClick={() => setHide(!hide)}><span className="g-btn"><Icon name={hide ? "eyeOff" : "eye"} /></span>{hide ? "Show" : "Hide"}</button>
         </nav>
 
         <div className="list rows2 rise d3">
           <button className="r" onClick={() => openAccount(a)}>
-            <span className="ri"><Icon name="calendar" /></span>
-            <span className="rt">Statement & due day<small>{a.statementDay ? `Closes on the ${ord(a.statementDay)}${a.dueDay ? ` · due on the ${ord(a.dueDay)}` : ""}` : "Not set"}</small></span>
-            <Icon name="chevron" className="chev" />
-          </button>
-          <button className="r" onClick={() => openAccount(a)}>
             <span className="ri"><Icon name="card" /></span>
-            <span className="rt">Card details<small>{a.bank ?? a.name}{a.last4 ? ` · ending ${a.last4}` : ""} · edit name, colour and balance</small></span>
+            <span className="rt">Card details<small>{[a.statementDay ? `Closes on the ${ord(a.statementDay)}${a.dueDay ? ` · due on the ${ord(a.dueDay)}` : ""}` : "Statement day not set", a.last4 ? `ending ${a.last4}` : null].filter(Boolean).join(" · ")}</small></span>
             <Icon name="chevron" className="chev" />
           </button>
           {a.lastTopup && <div className="r"><span className="ri"><Icon name="in" /></span><span className="rt">Last top-up<small>{fmtDate(a.lastTopup, { day: "numeric", month: "long" })}</small></span></div>}
         </div>
 
-        <button className="upgrade rise d4" onClick={() => openAccount("new")}>
-          <span className="ic"><Icon name="plus" /></span>
-          <span className="grow"><b>Add another card or wallet</b><small>Folio tracks balances from your bank messages</small></span>
-          <Icon name="chevron" width={18} height={18} />
-        </button>
       </>)}
     </div>
   );

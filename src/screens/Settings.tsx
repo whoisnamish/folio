@@ -54,7 +54,7 @@ export function Settings() {
 
   return (
     <div className="screen stack" style={{ gap: 18 }}>
-      <header className="top-bar"><h1 className="page-title">Profile</h1><button className="circle-btn glass" aria-label="Sign out" onClick={signOut}><Icon name="out" /></button></header>
+      <header className="top-bar"><h1 className="page-title">Profile</h1></header>
 
       <div className="profile-layout">
       {/* Real liquid glass: it bends and frosts the drifting sky behind it, so it repaints each frame (live). */}
@@ -63,14 +63,8 @@ export function Settings() {
         <button className="avatar xl" onClick={() => setSheet("profile")} aria-label="Edit profile">{initial(user.name)}</button>
         <h1 style={{ overflowWrap: "anywhere" }}>{user.name}</h1>
         <span className="handle">{handle} · budgets in {user.baseCurrency}</span>
-        <button className="btn gray small" style={{ marginTop: 6, borderRadius: 980 }} onClick={() => setSheet("profile")}>Edit profile</button>
       </section>
 
-      <div className="profile-stats">
-        <div><b>{accounts.length}</b><small>Accounts</small></div>
-        <div><b>{categories.length}</b><small>Categories</small></div>
-        <div><b>{user.baseCurrency}</b><small>Currency</small></div>
-      </div>
       <div className="tile-duo">
         <button className="gl-card" onClick={invite}><span className="ti"><Icon name="gift" /></span><span><b>Invite</b><small>Share Folio</small></span></button>
         <button className="gl-card" onClick={startTour}><span className="ti"><Icon name="question" /></span><span><b>Get help</b><small>Replay the guide</small></span></button>
@@ -103,7 +97,6 @@ export function Settings() {
           <div className="list rows2">
             <Row icon="pie" title="Categories and budgets" value={`${categories.length}`} onClick={() => setSheet("categories")} />
             <Row icon="repeat" title="Learned merchants" value={`${rules.data?.rules.length ?? 0}`} onClick={() => setSheet("categories")} />
-            <Row icon="question" title="Replay the guide" sub="A quick tour of Folio" onClick={startTour} />
             <Row icon="refresh" title="Show setup next time" value={user.onboarded ? "Off" : "On"} onClick={async () => {
               try { const r = await api("/me", { method: "PATCH", body: { onboarded: !user.onboarded } }); setUser(r.user); toast(r.user.onboarded ? "Setup won't show next time" : "Setup will show next time you open Folio"); } catch (e: any) { toast(e.message); }
             }} />

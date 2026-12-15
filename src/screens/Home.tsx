@@ -328,7 +328,6 @@ function Cash() {
       <span className="brand"><LogoMark size={30} /><b>Folio</b></span>
       <div className="r">
         <NewBell onClick={() => go("activity")} version={version} />
-        <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{initial(first)}</button>
       </div>
     </header>
   );
