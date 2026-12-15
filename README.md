@@ -32,11 +32,11 @@ Now I paste the messages in and Folio does the rest: what I bought, where, with 
 | **Sorts spending** | About 200 Japanese and Indian shops recognised. Fix a category once and Folio remembers it. |
 | **Keeps a budget** | What's left this month, the daily pace, and where it's heading by month-end. Spending in every currency counts, converted at your own rate or the live ECB rate, and marked as an estimate. |
 | **Emergency fund** | A goal for the unexpected, like a sudden flight home: what you've saved (an account you choose, or an amount you type), and how many months it would last. |
-| **Tracks income** | Scholarships and allowances count only once you mark them received. |
+| **Tracks income** | Scholarships and allowances count only once you mark them received. Money from home in another currency shows what it's worth where you live today, and how that changed in a month. |
 | **Every card in one folder** | Real card art, balances worked back from your latest message, month by month. |
 | **Statements** | A till receipt on screen; a proper bank-style statement as a PDF, per card or for all accounts together. |
 | **Live prices** | Indian shares through your own Groww key, live exchange rates from the ECB. |
-| **Notifications** | Spending, budget alerts, card bills and scholarship days. Quiet at night. Settings has a test button to check they reach your phone. |
+| **Notifications** | Spending, budget alerts, card bills and scholarship days, and a nudge when nothing's been added for a few days. Quiet at night. Settings has a test button to check they reach your phone. |
 
 <br />
 

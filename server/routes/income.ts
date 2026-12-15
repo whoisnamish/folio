@@ -2,7 +2,8 @@ import { Router } from "express";
 import { get, run, insert, now, tx } from "../db.js";
 import { h, bad, idOf } from "./core.js";
 import { HttpError } from "../auth.js";
-import { CURRENCIES, toMinor } from "../../shared/money.js";
+import { CURRENCIES, convertMinor, toMinor } from "../../shared/money.js";
+import { liveRates, ratesOn } from "../services/fxlive.js";
 import { incomeSummary } from "../services/summary.js";
 
 export const income = Router();
@@ -33,7 +34,33 @@ function addInterval(date: string, recurrence: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-income.get("/income", h(async (req, res) => res.json(await incomeSummary(req.user))));
+/**
+ * Money that arrives in another currency (an allowance from home in rupees, for someone living on
+ * yen): what each such source's usual amount is worth in the base currency at today's ECB rate,
+ * and what it was worth a month ago, so a weaker rupee shows up before the month runs short.
+ */
+async function worthAtHome(u: { base_currency: string }, sources: { id: number; currency: string; amountMinor: number | null }[]) {
+  const base = u.base_currency;
+  const foreign = sources.filter((s) => s.currency !== base && s.amountMinor);
+  if (!foreign.length) return {};
+  const ccys = [...new Set(foreign.map((s) => s.currency))];
+  const monthAgo = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const [live, then] = await Promise.all([liveRates(base, ccys), ratesOn(base, ccys, monthAgo)]);
+  const out: Record<number, { currency: string; nowMinor: number; monthAgoMinor: number | null; rateDate: string; stale: boolean }> = {};
+  for (const s of foreign) {
+    const r = live.rates[s.currency], r0 = then[s.currency];
+    if (!r) continue;
+    out[s.id] = {
+      currency: base, nowMinor: convertMinor(s.amountMinor!, s.currency, base, 1 / r),
+      monthAgoMinor: r0 ? convertMinor(s.amountMinor!, s.currency, base, 1 / r0) : null, rateDate: live.date, stale: live.stale,
+    };
+  }
+  return out;
+}
+income.get("/income", h(async (req, res) => {
+  const s = await incomeSummary(req.user);
+  res.json({ ...s, worth: await worthAtHome(req.user, s.sources) });
+}));
 
 income.post("/income/sources", h(async (req, res) => {
   const b = req.body;

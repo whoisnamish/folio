@@ -67,13 +67,23 @@ export async function liveRates(base: string, symbols: string[]): Promise<LiveRa
 export async function previousRates(base: string, symbols: string[], latestDate: string): Promise<Record<string, number>> {
   if (!latestDate) return {};
   const d = new Date(`${latestDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1);
-  const day = d.toISOString().slice(0, 10);
+  return ratesOn(base, symbols, d.toISOString().slice(0, 10));
+}
+
+/**
+ * ECB reference rates (base → X) on a past day; the ECB publishes on working days, and Frankfurter
+ * answers a weekend or holiday with the last working day before it. Past rates never change, so
+ * they're cached for good. Waits at most three seconds; {} when unavailable.
+ */
+export async function ratesOn(base: string, symbols: string[], day: string): Promise<Record<string, number>> {
+  base = base.toUpperCase();
   const want = [...new Set(symbols.map((s) => s.toUpperCase()).filter((s) => /^[A-Z]{3}$/.test(s) && s !== base))].sort();
+  if (!want.length || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return {};
   const key = `fx:${base}:${want.join(",")}:${day}`;
   const row = await get<{ payload: string }>("SELECT payload FROM market_cache WHERE key = ?", key);
   if (row) return JSON.parse(row.payload);
   try {
-    const res = await fetch(`https://api.frankfurter.dev/v1/${day}?${new URLSearchParams({ base, symbols: want.join(",") })}`, { signal: AbortSignal.timeout(3000) });
+    const res = await fetcher(`https://api.frankfurter.dev/v1/${day}?${new URLSearchParams({ base, symbols: want.join(",") })}`, { signal: AbortSignal.timeout(3000) });
     if (!res.ok) return {};
     const r = (await res.json() as any).rates ?? {};
     await run("INSERT INTO market_cache(key,payload,fetched_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload, fetched_at=excluded.fetched_at", key, JSON.stringify(r), now());
