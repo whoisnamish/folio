@@ -12,7 +12,7 @@ const LOGOS: [RegExp, string, Logo["kind"]][] = [
   [/7.?eleven|seven.?eleven|ｾﾌﾞﾝ|セブン/i, "seven-eleven.svg", "plate"],
   [/family\s?mart|ファミリーマート|ﾌｧﾐﾘｰﾏｰﾄ/i, "familymart.png", "tile"],
   [/max\s?valu|マックスバリュ|\baeon\b|イオン/i, "aeon.png", "tile"],
-  [/v.?drug|ブイドラッグ/i, "v-drug.png", "tile"],
+  [/v.?drug|valor|ブイドラッグ|バロー|ﾊﾞﾛｰ/i, "v-drug.png", "tile"],
   [/suica|スイカ/i, "suica.png", "tile"],
   [/amazon|ｱﾏｿﾞﾝ|アマゾン/i, "amazon.png", "tile"],
   [/don\s?quij?x?ote|donki|ドン・?キホーテ|ﾄﾞﾝｷ/i, "don-quijote.png", "plate"],
