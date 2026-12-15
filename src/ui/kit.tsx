@@ -154,13 +154,55 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
     d.tracker.add(v);
     paint(v);
   };
+  // Pull down anywhere in the sheet, as on iOS: while its content is scrolled to the top, a downward
+  // pull moves the whole sheet (1:1, rubber-banded upward), and a flick or a pull past halfway
+  // closes it. Scrolled down, the same gesture just scrolls. Sideways swipes (chips, carousels) and
+  // text fields are left alone. Touch only: on desktop the sheet is a centred dialog.
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el || desktop) return;
+    let y0 = 0, x0 = 0, atTop = false, pulling = false, decided = false;
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || (e.target as HTMLElement).closest("input, textarea, select, [data-no-pull]")) { decided = true; return; }
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; atTop = el.scrollTop <= 0; pulling = false; decided = false;
+    };
+    const moveT = (e: TouchEvent) => {
+      const t = e.touches[0], dy = t.clientY - y0, dx = t.clientX - x0;
+      if (!decided) {
+        if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+        decided = true;
+        // Only a mostly vertical pull downward, starting with the content at its top.
+        if (!(atTop && el.scrollTop <= 0 && dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.2) || reducedMotion()) return;
+        pulling = true;
+        anim.current?.stop();
+        closing.current = false;
+        drag.current = { start: y0 - y.current, tracker: new VelocityTracker() };
+        drag.current.tracker.add(y.current);
+      }
+      if (!pulling || !drag.current) return;
+      e.preventDefault(); // the sheet moves, not the content
+      const raw = t.clientY - drag.current.start;
+      const v = raw < 0 ? rubberband(raw, height()) : raw;
+      drag.current.tracker.add(v);
+      paint(v);
+    };
+    const end = () => { if (pulling) up(); pulling = false; decided = false; };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", moveT, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    return () => { el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", moveT); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
+  });
+
   const up = () => {
     const d = drag.current;
     if (!d) return;
     drag.current = null;
     const velocity = d.tracker.get();
     // A real flick decides by its direction; a slow drag by where its momentum would carry it.
-    const dismiss = Math.abs(velocity) > 350 ? velocity > 0 : y.current + project(velocity) > height() * 0.5;
+    // On a tall sheet half its height is a long way to pull: a third, or 220 px, whichever is less, is enough.
+    const dismiss = Math.abs(velocity) > 350 ? velocity > 0 : y.current + project(velocity) > Math.min(height() / 3, 220);
     if (dismiss) close(velocity);
     else animateTo(0, velocity);
   };
@@ -177,7 +219,7 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
             <span style={{ minWidth: 64, textAlign: "right" }}>{action}</span>
           </div>
         ) : <div className="sheet-grab" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />}
-        <div className="sheet-body">{typeof children === "function" ? children(() => close()) : children}</div>
+        <div className="sheet-body" ref={body}>{typeof children === "function" ? children(() => close()) : children}</div>
       </div>
     </div>,
     document.body,
