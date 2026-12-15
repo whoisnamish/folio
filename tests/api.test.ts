@@ -155,19 +155,6 @@ test("scholarship: expected money is not received money", async () => {
   assert.equal(inc.totals[0].scholarshipReceived, 117000);
   assert.equal(inc.totals[0].scholarshipOutstanding, 234000);
   assert.equal(inc.totals[0].otherReceived, 0);
-  const a = (await A("POST", "/assistant", { question: "How much scholarship money have I received?" })).body.answer;
-  assert.equal(a.provenance, "verified");
-  assert.match(a.text, /¥117,000 received and ¥234,000 still expected/);
-});
-
-test("assistant answers from records", async () => {
-  const ask = async (q: string) => (await A("POST", "/assistant", { question: q })).body.answer;
-  assert.match((await ask("How much did I spend in October?")).text, /You spent ¥9,260 in October 2026/);
-  assert.equal((await ask("How much did I spend in October?")).provenance, "estimate");
-  assert.match((await ask("Which merchants do I spend the most with?")).text, /Nitori/);
-  assert.match((await ask("Am I within budget for October?")).text, /within budget/);
-  assert.match((await ask("How are my investments performing?")).text, /not added any holdings/);
-  assert.equal((await ask("Tell me a joke")).provenance, "none");
 });
 
 test("users cannot see or change each other's data; CSRF header required", async () => {

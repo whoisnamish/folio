@@ -84,7 +84,7 @@ export function publicUser(u: User) {
   return {
     id: u.id, email: u.email, name: u.name, baseCurrency: u.base_currency, monthlyBudgetMinor: u.monthly_budget_minor,
     alertThreshold: u.alert_threshold, lastReviewedAt: u.last_reviewed_at,
-    hasMarketKey: !!credsFor(u), marketSource: credsFor(u)?.kind ?? null, hasAssistantKey: !!u.anthropic_key_enc, hasIngestToken: !!u.ingest_token_hash, onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
+    hasMarketKey: !!credsFor(u), marketSource: credsFor(u)?.kind ?? null, hasIngestToken: !!u.ingest_token_hash, onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
     accent: u.accent ?? "teal", profile: parseProfile(u.profile), notify: notifyPrefs(u.notify),
     marketSymbols: ((): string[] => { try { const v = JSON.parse(u.market_symbols ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })(),
   };

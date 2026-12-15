@@ -8,7 +8,6 @@ import { scheduledRun } from "./services/notify.js";
 import { income } from "./routes/income.js";
 import { portfolio } from "./routes/portfolio.js";
 import { overview } from "./routes/overview.js";
-import { answer, SUGGESTIONS } from "./services/assistant.js";
 import { importMessages } from "./services/ingest.js";
 
 export const app = express();
@@ -71,13 +70,6 @@ app.post("/api/me/password", h(changePassword));
 app.get("/api/sessions", h(listSessions));
 app.delete("/api/sessions/:id", h(endSession));
 app.use("/api", core, income, portfolio, overview);
-app.get("/api/assistant/suggestions", (_req, res) => res.json({ suggestions: SUGGESTIONS }));
-app.post("/api/assistant", h(async (req, res) => {
-  const question = String(req.body.question ?? "").trim().slice(0, 500);
-  if (!question) throw new HttpError(400, "Ask a question.");
-  const history = Array.isArray(req.body.history) ? req.body.history.filter((m: any) => ["user", "assistant"].includes(m?.role) && typeof m.text === "string").map((m: any) => ({ role: m.role, text: m.text.slice(0, 2000) })) : [];
-  res.json({ answer: await answer(req.user, question, history, req.body.ai === true) });
-}));
 app.use("/api", (_req, _res, next) => next(new HttpError(404, "Not found.")));
 
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

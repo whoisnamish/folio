@@ -52,7 +52,7 @@ Ranked by how much each one hurts someone actually using Folio.
    - **Testing:** only the API has automated tests. The "¥0 over budget" bug sat on Home's main card because nothing checks the screens.
    - **Account deletion:** it needs no re-confirmation on the server, so a stolen session could wipe everything.
    - **Sessions:** there's no list of signed-in devices, and the only way to sign others out is to change your password.
-   - **Assistant:** the AI assistant exists on the server, but nothing in the app opens it, and it needs your own Anthropic key.
+   - **Assistant:** the AI assistant existed on the server, but nothing in the app opened it. *(Removed.)*
 6. **Distance.** The server and database are in Sydney while you're in Japan, about 110 ms on every request. *(Not being changed for now.)*
 7. **Real issuers' card art** in onboarding and card designs, a trademark risk if Folio is ever published. *(Not a concern for now.)*
 
@@ -92,7 +92,9 @@ Done:
 - **Money from home:** income in another currency shows its worth in your base currency today and a month ago.
 - **Pasting as a habit:** after four quiet days, a card on Home and one notification ask for any bank texts.
 
-Still open: email verification at sign-up, and the AI assistant (built on the server, not reachable in the app).
+- **AI assistant removed:** it was never reachable in the app.
+
+Still open: email verification at sign-up.
 
 Not changing:
 - getting data in (it stays pasting texts; no Shortcuts work);

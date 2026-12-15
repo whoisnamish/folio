@@ -776,26 +776,6 @@ button.gl-card:active { transform: scale(0.97); }
 .switch:checked::after { transform: translateX(20px); }
 .badge.verified { background: var(--green-100); color: var(--green-700); } .badge.estimate { background: #fff3dc; color: var(--warning); }
 
-/* assistant */
-.chat { display: flex; flex-direction: column; gap: 10px; padding-bottom: 150px; }
-.bubble { max-width: 86%; padding: 12px 15px; border-radius: 20px; font-size: 15.5px; line-height: 1.45; }
-.bubble.me { align-self: flex-end; background: var(--green-900); color: #fff; border-bottom-right-radius: 6px; }
-.bubble.bot { align-self: flex-start; background: var(--glass-strong); box-shadow: var(--shadow-s), inset 0 0 0 1px var(--glass-line); border-bottom-left-radius: 6px; }
-.bubble .text { white-space: pre-wrap; }
-.facts { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13.5px; }
-.typing span { display: inline-flex; gap: 4px; } .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); animation: dot 1s var(--ease-in-out) infinite alternate; } .typing i:nth-child(2) { animation-delay: 0.15s; } .typing i:nth-child(3) { animation-delay: 0.3s; }
-@keyframes dot { to { opacity: 0.25; transform: translateY(-3px); } }
-.ask-dock { position: fixed; z-index: 30; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 92px); padding: 0 var(--gutter); display: flex; flex-direction: column; gap: 8px; max-width: 640px; margin: 0 auto; }
-@media (min-width: 900px) { .ask-dock { left: calc(var(--side-w) + 38px); right: 28px; bottom: 24px; max-width: 820px; margin: 0; } }
-.ask-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
-.ask-chips::-webkit-scrollbar { display: none; }
-.ask-chips .chip { flex: none; }
-.composer { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; border-radius: 999px; background: rgb(var(--gw) / 0.82); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: var(--shadow-m), inset 0 0 0 1px var(--glass-line); }
-.composer input, .composer textarea { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 16px; resize: none; }
-.send { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--green-900); color: #fff; flex: none; transition: transform 140ms var(--ease-out), opacity 160ms; }
-.send:disabled { opacity: 0.35; } .send svg { width: 19px; height: 19px; }
-.send:active:not(:disabled) { transform: scale(0.97); }
-
 /* ---- refinement pass 2 ---- */
 .badge svg { width: 12px; height: 12px; }
 .badge.ai { background: #eef0ff; color: #4b4fb8; }
