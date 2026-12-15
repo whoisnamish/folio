@@ -301,7 +301,6 @@ function MoreSheet({ onClose, onGo, onAdd, onImport }: { onClose: () => void; on
     { label: "Statements", icon: "doc", run: () => onGo("statements") },
     { label: "Add expense", icon: "plus", run: onAdd },
     { label: "Import", icon: "tray", run: onImport },
-    { label: "Wallets", icon: "card", run: () => onGo("cards") },
   ];
   return (
     <Sheet closeRef={sheet.ref} title="More" onClose={onClose} cancelLabel="Close">
