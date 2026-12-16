@@ -166,7 +166,7 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
               if (opening) { const box = (e.currentTarget.parentElement as HTMLElement | null)?.querySelector(".td-bubble"); setTimeout(() => box?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "nearest" }), 300); }
             }}>
               <span className="td-lead"><Icon name="chat" /></span>
-              <span className="td-main"><b>From a bank message</b><small>{showSms ? "Tap to hide it" : "Tap to read the original"}</small></span>
+              <span className="td-main"><b>{t.source === "wallet" ? "From Apple Wallet" : "From a bank message"}</b><small>{showSms ? "Tap to hide it" : "Tap to read the original"}</small></span>
               <Icon name="chevron" className={`chev ${showSms ? "open" : ""}`} />
             </button>
           ) : (
