@@ -13,7 +13,7 @@ const PROD = process.env.NODE_ENV === "production";
 export interface User {
   id: number; email: string; name: string; base_currency: string; monthly_budget_minor: number | null;
   alert_threshold: number; last_reviewed_at: string; av_key_enc: string | null; groww_key_enc?: string | null; groww_secret_enc?: string | null; anthropic_key_enc: string | null;
-  ingest_token_hash: string | null; created_at: string; pass_hash: string; onboarded_at: string | null; tour_step: number;
+  ingest_token_hash: string | null; ingest_last?: string | null; created_at: string; pass_hash: string; onboarded_at: string | null; tour_step: number;
   accent: string | null; profile: string | null; market_symbols: string | null; notify: string | null; emergency_goal?: string | null;
 }
 declare global { namespace Express { interface Request { user: User; sessionCreatedAt?: string } } }

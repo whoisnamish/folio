@@ -1,5 +1,5 @@
 import express, { type Request, type Response, type NextFunction } from "express";
-import { ConfigError, explainDbError, ready } from "./db.js";
+import { ConfigError, explainDbError, ready, run } from "./db.js";
 import { secretConfigured } from "./crypto.js";
 import { changePassword, csrf, endSession, forgotPassword, HttpError, listSessions, login, logout, register, requireUser, resetPassword, userByIngestToken } from "./auth.js";
 import { afterImport, core, h, ingestBody, walletTransaction } from "./routes/core.js";
@@ -47,12 +47,19 @@ app.get("/api/auth/google/callback", h(googleCallback));
  * Personal ingest endpoint for automations that can see incoming SMS on the user's own device
  * (iOS Shortcuts "When I get a message", Android SMS forwarders). Authenticated by a bearer token.
  */
+/** The latest automation attempt, kept on the user so the Automation screen can show it. */
+async function noteAttempt(userId: number, a: Record<string, unknown>) {
+  await run("UPDATE users SET ingest_last = ? WHERE id = ?", JSON.stringify({ ...a, at: new Date().toISOString() }), userId).catch(() => {});
+}
 /** The key can also be the link's last part, so a Shortcut needs only a link: no header to set up. */
 const ingestUser = (req: Request) => userByIngestToken(req.params.key ? `Bearer ${req.params.key}` : req.get("authorization"));
 app.post(["/api/ingest/sms", "/api/ingest/sms/:key"], h(async (req, res) => {
   const user = await ingestUser(req);
   if (!user) throw new HttpError(401, "Invalid ingest token.");
-  const r = await importMessages(user.id, ingestBody(req.body), "ingest");
+  let r;
+  try { r = await importMessages(user.id, ingestBody(req.body), "ingest"); }
+  catch (e: any) { await noteAttempt(user.id, { kind: "sms", ok: false, error: String(e?.message ?? e).slice(0, 200) }); throw e; }
+  await noteAttempt(user.id, { kind: "sms", ok: true, result: r.imported ? "added" : r.duplicates ? "duplicate" : "not a transaction" });
   await afterImport(user, r, true);
   res.json({ imported: r.imported, duplicates: r.duplicates, ignored: r.ignored, balances: r.balances });
 }));
@@ -64,8 +71,17 @@ app.post(["/api/ingest/sms", "/api/ingest/sms/:key"], h(async (req, res) => {
 app.post(["/api/ingest/wallet", "/api/ingest/wallet/:key"], h(async (req, res) => {
   const user = await ingestUser(req);
   if (!user) throw new HttpError(401, "Invalid ingest token.");
-  const r = await walletTransaction(user, req.body);
-  res.status("duplicateOfId" in r ? 200 : 201).json("duplicateOfId" in r ? { duplicate: true } : { added: true, merchant: r.transaction.merchant, amountMinor: r.transaction.amountMinor, currency: r.transaction.currency });
+  // What arrived, without the values themselves, so the Automation screen can say what went wrong.
+  const b = req.body ?? {};
+  const got = Object.fromEntries(["amount", "merchant", "card", "text"].map((k) => [k, typeof b[k] === "string" ? (b[k].trim() ? "filled" : "empty") : b[k] == null ? "missing" : typeof b[k]]));
+  try {
+    const r = await walletTransaction(user, b);
+    await noteAttempt(user.id, { kind: "wallet", ok: true, got, result: "duplicateOfId" in r ? "duplicate" : "added" });
+    res.status("duplicateOfId" in r ? 200 : 201).json("duplicateOfId" in r ? { duplicate: true } : { added: true, merchant: r.transaction.merchant, amountMinor: r.transaction.amountMinor, currency: r.transaction.currency });
+  } catch (e: any) {
+    await noteAttempt(user.id, { kind: "wallet", ok: false, got, error: String(e?.message ?? e).slice(0, 200) });
+    throw e;
+  }
 }));
 
 /**

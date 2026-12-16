@@ -137,7 +137,8 @@ core.get("/automation", h(async (req, res) => {
     "SELECT source, COUNT(*) n, MAX(created_at) last FROM transactions WHERE user_id = ? AND source IN ('ingest','wallet') GROUP BY source", req.user.id);
   const of = (s: string) => { const r = rows.find((x) => x.source === s); return { count: r?.n ?? 0, last: r?.last ?? null }; };
   const review = await get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ? AND needs_review = 1", req.user.id);
-  res.json({ hasToken: !!req.user.ingest_token_hash, sms: of("ingest"), wallet: of("wallet"), needsReview: review?.n ?? 0 });
+  let last = null; try { last = req.user.ingest_last ? JSON.parse(req.user.ingest_last) : null; } catch { /* ignore */ }
+  res.json({ hasToken: !!req.user.ingest_token_hash, sms: of("ingest"), wallet: of("wallet"), needsReview: review?.n ?? 0, last });
 }));
 core.delete("/me/ingest-token", h(async (req, res) => { await run("UPDATE users SET ingest_token_hash = NULL WHERE id = ?", req.user.id); res.json({ ok: true }); }));
 core.delete("/me", h(async (req, res) => {
@@ -559,6 +560,9 @@ export async function walletTransaction(user: User, b: any) {
   else num = num.replace(/,/g, "");
   const merchant = text(b?.merchant, 80) || "Apple Pay";
   const body: any = { type: "expense", amount: num, currency, merchant, accountId: acct?.id ?? null };
+  // Topping up Suica or PASMO from Wallet moves money onto that card; it isn't spending.
+  const ident = identifyMerchant(merchant);
+  if (ident.kind === "topup" && ident.wallet) { body.type = "transfer"; body.transferAccountId = (await ensureWallet(user.id, ident.wallet, currency)).id; }
   if (b?.date) { body.date = b.date; if (b?.time) body.time = String(b.time).slice(0, 8); }
   else {
     // The moment of the tap in the phone's own time zone (from its notification sign-up), else the home currency's.

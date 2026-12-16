@@ -703,6 +703,10 @@ test("Apple Wallet automation: amount as the phone shows it, matched to the card
   assert.ok(list.some((t: any) => t.currency === "USD" && t.amountMinor === 1230 && t.accountId == null));
   assert.ok(list.some((t: any) => t.currency === "EUR" && t.amountMinor === 1230));
   assert.equal(list.length, 3);
+  // A Suica top-up paid from Wallet is money moved onto Suica, not spending.
+  assert.equal((await send({ amount: "¥10", merchant: "Suica", card: "Axis Bank IOCL Credit Card", date: "2026-12-16" })).status, 201);
+  const topup = (await W("GET", "/transactions?limit=10")).body.transactions.find((t: any) => t.amountMinor === 10);
+  assert.equal(topup.type, "transfer"); assert.match(topup.transferName ?? "", /Suica/);
   assert.equal((await send({ amount: "¥100", merchant: "x" }, "Bearer nope")).status, 401);
   // The key as the link's last part: a shortcut needs only the link.
   const viaLink = await fetch(`${base}/ingest/wallet/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: "¥450", merchant: "Doutor", date: "2026-12-11" }) });
