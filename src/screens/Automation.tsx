@@ -153,7 +153,7 @@ function Setup({ kind, token, setToken, hasToken, onBack }: { kind: "sms" | "wal
       {link && !preset && <p className="au-note">Your link is private: anyone with it can add transactions to your Folio. It's shown only now, so paste it into the shortcut.</p>}
       <p className="au-foot">{kind === "sms"
         ? "Use either bank texts or Apple Wallet for a card, not both, or each purchase is counted twice."
-        : "Use either Apple Wallet or bank texts for this card, not both, or each purchase is counted twice."}</p>
+        : "No Transaction in the list? Apple offers it only for some cards and countries, so use Bank SMS instead. And use either Apple Wallet or bank texts for a card, not both, or each purchase is counted twice."}</p>
     </div>
   );
 }
