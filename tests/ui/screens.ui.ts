@@ -26,7 +26,7 @@ async function call(cookie: { v: string }, method: string, path: string, body?: 
 }
 
 before(async () => {
-  server = spawn("npx", ["tsx", "server/index.ts"], { env: { ...process.env, NODE_ENV: "production", FOLIO_DB: ":memory:", PORT: String(PORT), FOLIO_SECRET: "ui-test", FOLIO_MAIL: "log" }, stdio: "ignore" });
+  server = spawn("npx", ["tsx", "server/index.ts"], { env: { ...process.env, NODE_ENV: "production", FOLIO_DB: ":memory:", PORT: String(PORT), FOLIO_SECRET: "ui-test", FOLIO_MAIL: "log" }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${API}/health`)).ok) break; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 500)); }
   // The awkward account.
   const ck = { v: "" };
@@ -47,7 +47,8 @@ before(async () => {
   }
   browser = await chromium.launch();
 });
-after(async () => { await browser?.close(); server?.kill(); });
+// npx starts the server as a child of its own, so stop the whole group, not just npx.
+after(async () => { await browser?.close(); try { if (server?.pid) process.kill(-server.pid, "SIGTERM"); } catch { server?.kill(); } });
 
 async function signedIn(width: number, height: number): Promise<{ page: Page; errors: string[] }> {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: "dark" });
