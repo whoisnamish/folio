@@ -1526,3 +1526,11 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 .au-steps p { font-size: 15px; color: var(--ink-2); margin-top: 3px; line-height: 1.4; }
 .au-steps p b { display: inline; font: inherit; font-weight: 600; color: var(--ink); letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) { .au-tile, .au-copy { transition: none; } }
+
+/* Long names (a card called "Amazon Prime Mastercard Gold") shorten with an ellipsis instead of
+   widening the sheet; and a sheet never scrolls sideways, whatever is inside it. */
+.au > *, .xp-pills > *, .au-pick > *, .au-keys > * { min-width: 0; }
+.xp-pill { min-width: 0; }
+.xp-label { min-width: 0; }
+.au-pick .xp-pill { flex: 0 1 auto; }
+.sheet-body { overflow-x: clip; }

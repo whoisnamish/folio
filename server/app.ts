@@ -47,8 +47,10 @@ app.get("/api/auth/google/callback", h(googleCallback));
  * Personal ingest endpoint for automations that can see incoming SMS on the user's own device
  * (iOS Shortcuts "When I get a message", Android SMS forwarders). Authenticated by a bearer token.
  */
-app.post("/api/ingest/sms", h(async (req, res) => {
-  const user = await userByIngestToken(req.get("authorization"));
+/** The key can also be the link's last part, so a Shortcut needs only a link: no header to set up. */
+const ingestUser = (req: Request) => userByIngestToken(req.params.key ? `Bearer ${req.params.key}` : req.get("authorization"));
+app.post(["/api/ingest/sms", "/api/ingest/sms/:key"], h(async (req, res) => {
+  const user = await ingestUser(req);
   if (!user) throw new HttpError(401, "Invalid ingest token.");
   const r = await importMessages(user.id, ingestBody(req.body), "ingest");
   await afterImport(user, r, true);
@@ -59,8 +61,8 @@ app.post("/api/ingest/sms", h(async (req, res) => {
  * Apple Wallet: a Shortcuts automation on "When I tap <card>" sends the amount, merchant and card.
  * Same bearer token as the SMS link.
  */
-app.post("/api/ingest/wallet", h(async (req, res) => {
-  const user = await userByIngestToken(req.get("authorization"));
+app.post(["/api/ingest/wallet", "/api/ingest/wallet/:key"], h(async (req, res) => {
+  const user = await ingestUser(req);
   if (!user) throw new HttpError(401, "Invalid ingest token.");
   const r = await walletTransaction(user, req.body);
   res.status("duplicateOfId" in r ? 200 : 201).json("duplicateOfId" in r ? { duplicate: true } : { added: true, merchant: r.transaction.merchant, amountMinor: r.transaction.amountMinor, currency: r.transaction.currency });
