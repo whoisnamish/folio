@@ -519,15 +519,15 @@ async function txnFields(req: Request, prev?: any) {
 const oneTxn = async (id: number, user: User) => txnOut(await get(`${TXN_SELECT} WHERE t.id = ?`, id), user, new Set());
 
 /** Adds one transaction for `user`; `source` says where it came from (typed in, Apple Wallet). */
-export async function addTransaction(user: User, body: any, source: "manual" | "wallet") {
+export async function addTransaction(user: User, body: any, source: "manual" | "wallet", raw: string | null = null) {
   const f = await txnFields({ user, body } as unknown as Request);
   const dup = await findDuplicate(user.id, f.fp, f.time);
   if (dup && !body.force) return { duplicateOfId: dup.id };
   const t = now();
   const id = await insert(
-    `INSERT INTO transactions(user_id,account_id,transfer_account_id,type,amount_minor,currency,date,time,merchant,merchant_key,category_id,subcategory,note,source,fingerprint,created_at,updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    user.id, f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, source, f.fp, t, t);
+    `INSERT INTO transactions(user_id,account_id,transfer_account_id,type,amount_minor,currency,date,time,merchant,merchant_key,category_id,subcategory,note,source,fingerprint,raw_sms,created_at,updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    user.id, f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, source, f.fp, raw, t, t);
   const out = await oneTxn(id, user);
   // Tell every device on the account (and run the budget check) that something was added.
   await afterTransactions((await userRow(user.id))!, [{ merchant: out.merchant, merchantKey: f.key, amountMinor: f.amountMinor, currency: f.currency, type: f.type, date: f.date,
@@ -550,22 +550,32 @@ const AMOUNT_RE = /(\+)?\s?(?:(?:JP¥|US\$|¥|\$|€|₹|Rs\.?|JPY|INR|USD|EUR)\
  * A Wallet notification as text ("Axis Bank / Suica / ¥10"): the card's name, then the merchant,
  * then the amount. Money coming in ("+¥10 Credit, your new balance is ¥565") isn't a purchase.
  */
-export function readWalletNotice(t: string) {
+export function readWalletNotice(t: string, cards: string[] = []) {
   const lines = t.split(/\r?\n|\s{2,}/).map((l) => l.trim()).filter(Boolean).slice(0, 8);
   const all = lines.join(" ");
   const m = all.match(AMOUNT_RE);
   if (!m) return null;
   if (m[1] || /new balance|balance is|残高|チャージされ|refund|返金/i.test(all)) return { incoming: true as const };
   const amount = m[0].replace(/^\+/, "").trim();
-  const rest = lines.map((l) => l.replace(AMOUNT_RE, "").trim()).filter(Boolean);
-  // With a card line and a merchant line, the card comes first; a lone line is the merchant.
-  return { amount, card: rest.length > 1 ? rest[0] : "", merchant: rest.length > 1 ? rest[1] : rest[0] ?? "" };
+  const rest = lines.map((l) => l.replace(AMOUNT_RE, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  // With a card line and a merchant line, the card comes first.
+  if (rest.length > 1) return { amount, card: rest[0], merchant: rest[1] };
+  // All on one line ("Axis Bank Suica"): take off the card's name, or a bank's, from the front.
+  const one = rest[0] ?? "";
+  const lc = one.toLowerCase();
+  const known = [...cards].sort((a, b) => b.length - a.length).find((c) => c && lc.startsWith(c.toLowerCase() + " "));
+  const lead = known ?? one.match(/^(.*?\b(?:Bank|Card|カード|銀行))\s+\S/i)?.[1];
+  if (lead) return { amount, card: lead, merchant: one.slice(lead.length).trim() };
+  return { amount, card: "", merchant: one };
 }
 
 export async function walletTransaction(user: User, b: any) {
   // From the "is tapped" trigger: amount, merchant and card. From a Wallet notification: only text.
-  if (!String(b?.amount ?? "").trim() && typeof b?.text === "string" && b.text.trim()) {
-    const n = readWalletNotice(b.text.slice(0, 500));
+  const rawText = typeof b?.text === "string" && b.text.trim() ? b.text.trim().slice(0, 500) : null;
+  if (!String(b?.amount ?? "").trim() && rawText) {
+    const owned = await all<{ name: string; bank: string | null }>("SELECT name, bank FROM accounts WHERE user_id = ? AND archived = 0", user.id);
+    const names = owned.flatMap((a) => [a.name, a.bank ?? "", a.name.split(" ").slice(0, 2).join(" ")]);
+    const n = readWalletNotice(rawText, names);
     if (n && "incoming" in n) return { ignored: "money in, not a purchase" as const };
     if (n) b = { ...b, amount: n.amount, merchant: String(b.merchant ?? "").trim() || n.merchant, card: String(b.card ?? "").trim() || n.card };
   }
@@ -595,7 +605,7 @@ export async function walletTransaction(user: User, b: any) {
       body.date = `${parts.year}-${parts.month}-${parts.day}`; body.time = `${parts.hour}:${parts.minute}`;
     } catch { /* unknown zone: the server's date */ }
   }
-  return addTransaction(user, body, "wallet");
+  return addTransaction(user, body, "wallet", rawText);
 }
 
 core.patch("/transactions/:id", h(async (req, res) => {

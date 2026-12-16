@@ -713,6 +713,11 @@ test("Apple Wallet automation: amount as the phone shows it, matched to the card
   assert.equal(n.status, 201);
   const lawson2 = (await W("GET", "/transactions?limit=20")).body.transactions.find((t: any) => t.amountMinor === 1280);
   assert.equal(lawson2.currency, "JPY"); assert.equal(lawson2.accountId, axis); assert.equal(lawson2.type, "expense"); assert.match(lawson2.merchant, /Lawson/i);
+  // The same notification all on one line: the card's name comes off the front. A top-up is a transfer.
+  n = await send({ amount: "", text: "Axis Bank Suica ¥100", date: "2026-12-16" });
+  assert.equal(n.status, 201);
+  const one = (await W("GET", "/transactions?limit=30")).body.transactions.find((t: any) => t.amountMinor === 100);
+  assert.equal(one.type, "transfer"); assert.match(one.transferName ?? "", /Suica/); assert.equal(one.accountId, axis); assert.equal(one.rawSms, "Axis Bank Suica ¥100");
   n = await send({ amount: "", text: "Suica\n+¥10 Credit\nYour new balance is ¥565.", date: "2026-12-16" });
   assert.deepEqual([n.status, (await n.json()).ignored], [200, "money in, not a purchase"]);
   assert.equal((await send({ amount: "¥100", merchant: "x" }, "Bearer nope")).status, 401);
