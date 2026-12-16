@@ -21,7 +21,7 @@ export async function rates(user: User): Promise<Record<string, number>> {
   return out;
 }
 
-interface Row { id: number; type: string; amount_minor: number; currency: string; date: string; merchant: string; merchant_key: string; category_id: number | null }
+export interface SpendRow { id: number; type: string; amount_minor: number; currency: string; date: string; merchant: string; merchant_key: string; category_id: number | null; account_id: number | null }
 
 /**
  * Spending for a date range in the base currency. Refunds reduce spending; transfers and money-in
@@ -29,11 +29,12 @@ interface Row { id: number; type: string; amount_minor: number; currency: string
  * one, otherwise with the live ECB reference rate; either way they count as an estimate. Only a
  * currency with no rate at all (the rate service unreachable and nothing cached) is left out.
  */
-export async function spending(user: User, from: string, to: string) {
+export async function spending(user: User, from: string, to: string, keep?: (r: SpendRow) => boolean) {
   const fx = await rates(user);
-  const rows = await all<Row>(
-    "SELECT id,type,amount_minor,currency,date,merchant,merchant_key,category_id FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund')",
+  const all_ = await all<SpendRow>(
+    "SELECT id,type,amount_minor,currency,date,merchant,merchant_key,category_id,account_id FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund')",
     user.id, from, to);
+  const rows = keep ? all_.filter(keep) : all_;
   const missing = [...new Set(rows.map((r) => r.currency))].filter((c) => fx[c] == null);
   if (missing.length) {
     // Live rates are base → X; spending needs X → base, the inverse.

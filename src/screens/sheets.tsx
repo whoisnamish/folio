@@ -14,6 +14,8 @@ import { WalletCard } from "../ui/WalletCard.tsx";
 import { reducedMotion } from "../ui/spring.ts";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
 import { MerchantLogo } from "../ui/MerchantLogo.tsx";
+import { CategoryChips, Pill, PillSelect } from "../ui/Pills.tsx";
+import { Automation } from "./Automation.tsx";
 
 const TYPES = [{ value: "expense", label: "Expense" }, { value: "refund", label: "Refund" }, { value: "income", label: "Money in" }, { value: "transfer", label: "Transfer" }, { value: "withdrawal", label: "Cash" }] as const;
 /** Cash taken out of an ATM: stored as a transfer into the Cash wallet, so it is never counted as spending. */
@@ -170,7 +172,7 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
           ) : (
             <div className="td-row">
               <span className="td-lead"><Icon name="user" /></span>
-              <span className="td-main"><b>{t.source === "manual" ? "Added by you" : "From a bank message"}</b></span>
+              <span className="td-main"><b>{t.source === "manual" ? "Added by you" : t.source === "wallet" ? "From Apple Wallet" : "From a bank message"}</b></span>
             </div>
           )}
           {t.rawSms && <div className={`td-sms ${showSms ? "open" : ""}`} aria-hidden={!showSms}><div><p className="td-bubble">{t.rawSms}</p></div></div>}
@@ -230,50 +232,72 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
   }
 
   // ---------- edit / finish new ----------
+  // One centred column of pills, as in the plan sheet: what kind, how much, where, when, which
+  // wallet and currency, then the category as chips. Every pill opens the platform's own picker.
+  const today = todayIso();
+  const dayLabel = f.date === today ? "Today" : f.date === addDay(today, -1) ? "Yesterday" : fmtDate(f.date, { day: "numeric", month: "short" });
+  const acctOptions = [{ value: "", label: cash ? "Withdrawn from…" : f.type === "transfer" ? "From…" : f.type === "income" || f.type === "refund" ? "Into…" : "Paid with…" },
+    ...accounts.map((a) => ({ value: String(a.id), label: `${a.name}${a.last4 ? ` ••${a.last4}` : ""}` }))];
   return (
-    <Sheet closeRef={sheet.ref} title={t ? "Edit transaction" : "Details"} onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} disabled={busy} onClick={() => save()}>{t ? "Save" : "Add"}</button>}>
-      <button className="detail-hero" onClick={() => !t && setMode("amount")} disabled={!!t} aria-label="Change amount">
-        <div className="amount-xl">{shown}</div>
-        <div className="footnote muted">{cash ? "Cash withdrawal" : TYPES.find((x) => x.value === f.type)?.label}{!t ? " · tap to change amount" : ""}</div>
-      </button>
-      <Segmented label="Type" value={f.type} onChange={(type) => setF({ ...f, type, categoryId: "" })} options={TYPES as any} />
-      <div className="list rows">
-        {t && <label className="cell"><span>Amount</span><span className="row" style={{ gap: 6 }}><input className="num" inputMode="decimal" value={f.amount} onChange={set("amount")} aria-label="Amount" /><select value={f.currency} onChange={set("currency")} aria-label="Currency">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></span></label>}
-        <label className="cell"><span>{f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"}</span><input value={f.merchant} onChange={set("merchant")} placeholder={cash ? "Cash withdrawal" : f.type === "transfer" ? "Mobile Suica top-up" : "Starbucks"} autoFocus={!t} /></label>
-        <label className="cell"><span>Date</span><input type="date" value={f.date} onChange={set("date")} /></label>
-        <label className="cell"><span>Time{t?.tz ? ` (${t.tz})` : ""}</span><input type="time" value={f.time} onChange={set("time")} /></label>
+    <Sheet closeRef={sheet.ref} title={t ? "Edit transaction" : "Details"} onClose={onClose} variant="plain">
+      <div className="cs-top xp-top">
+        <button className="circle" aria-label={t ? "Close" : "Back to amount"} onClick={() => (t ? sheet.dismiss() : setMode("amount"))}><Icon name={t ? "x" : "back"} /></button>
+        <PillSelect label="Type" chevron="updown" value={f.type} onChange={(type) => setF({ ...f, type, categoryId: "", merchant: type === "withdrawal" && !f.merchant ? "Cash withdrawal" : f.merchant })}
+          options={TYPES.map((x) => ({ value: x.value as string, label: x.value === "expense" ? "Spent" : x.label }))} />
+        <button className={`circle xp-done ${amountOk && !busy ? "on" : ""}`} aria-label={t ? "Save changes" : "Add transaction"} disabled={busy || !amountOk} onClick={() => save()}><Icon name="check" /></button>
+      </div>
+
+      <div className="xp-hero">
+        {t ? (
+          <label className="xp-amount num">
+            <span aria-hidden="true">{formatMoney(0, f.currency).replace(/[\d.,\s]+/, "")}</span>
+            <input inputMode="decimal" value={f.amount} aria-label="Amount" onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d.]/g, "") })} style={{ width: `${Math.max(1, f.amount.length) + 0.3}ch` }} />
+          </label>
+        ) : (
+          <button className="xp-amount num" onClick={() => setMode("amount")} aria-label="Change amount">{shown}</button>
+        )}
+        <input className="xp-name" value={f.merchant} onChange={set("merchant")} autoFocus={!t} aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"}
+          placeholder={cash ? "Cash withdrawal" : f.type === "transfer" ? "Like Mobile Suica top-up" : f.type === "income" ? "Who paid you" : "Where, like Lawson"} />
+      </div>
+
+      <div className="xp-pills">
+        <Pill icon="calendar" label={`${dayLabel}${f.time ? ` · ${f.time}` : ""}`} className="xp-dates">
+          <input type="date" className="xp-date" value={f.date} aria-label="Date" onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} />
+          <input type="time" className="xp-date" value={f.time} aria-label={`Time${t?.tz ? ` (${t.tz})` : ""}`} onChange={set("time")} />
+        </Pill>
+        <PillSelect icon={cash || f.type === "transfer" ? "swap" : "card"} label="Account" value={f.accountId} onChange={(accountId) => setF({ ...f, accountId })} options={acctOptions} />
+        {f.type === "transfer" && (
+          <PillSelect icon="wallet" label="To" value={f.transferAccountId} onChange={(transferAccountId) => setF({ ...f, transferAccountId })}
+            options={[{ value: "", label: "To…" }, ...accounts.filter((a) => String(a.id) !== f.accountId).map((a) => ({ value: String(a.id), label: a.name }))]} />
+        )}
+        <PillSelect icon="globe" label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
       </div>
       {t?.dateInferred && <Notice>The bank message had no date, so the day it was imported was used. Check it.</Notice>}
-      <div className="list rows">
-        {f.type !== "income" && !cash && (
-          <label className="cell"><span>Category</span>
-            <select value={f.categoryId} onChange={set("categoryId")}><option value="">{t ? "No category" : "Automatic"}</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-          </label>
-        )}
-        <label className="cell"><span>{cash ? "Withdrawn from" : f.type === "transfer" ? "From" : f.type === "income" || f.type === "refund" ? "Into" : "Paid with"}</span>
-          <select value={f.accountId} onChange={set("accountId")}><option value="">Not specified</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` ••${a.last4}` : ""}</option>)}</select>
-        </label>
-        {f.type === "transfer" && (
-          <label className="cell"><span>To</span>
-            <select value={f.transferAccountId} onChange={set("transferAccountId")}><option value="">Not specified</option>{accounts.filter((a) => String(a.id) !== f.accountId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-          </label>
-        )}
-        <label className="cell"><span>Note</span><input value={f.note} onChange={set("note")} placeholder="Optional" /></label>
-      </div>
-      {cash && <p className="caption faint" style={{ padding: "0 4px", marginTop: -8 }}>Cash withdrawals move money from your card into your Cash wallet and are not counted as spending. What you buy with the cash can be added as separate expenses.</p>}
-      {f.type === "transfer" && <p className="caption faint" style={{ padding: "0 4px", marginTop: -8 }}>Transfers and top-ups move money and are not counted as spending. Record what you spend from the wallet as separate expenses.</p>}
+
+      {f.type !== "income" && !cash && (
+        <>
+          {!t && !f.categoryId && <p className="xp-hint">Folio picks the category from the merchant. Tap one to choose yourself.</p>}
+          <CategoryChips label="Category" categories={cats} selected={f.categoryId ? [Number(f.categoryId)] : []} onChange={(ids) => setF({ ...f, categoryId: ids[0] ? String(ids[0]) : "" })} />
+        </>
+      )}
+      <input className="xp-note" value={f.note} onChange={set("note")} placeholder="Add a note" aria-label="Note" maxLength={500} />
+
+      {cash && <p className="xp-hint">Cash withdrawals move money from your card into your Cash wallet and aren't counted as spending. Add what you buy with the cash as separate expenses.</p>}
+      {f.type === "transfer" && <p className="xp-hint">Transfers and top-ups move money and aren't counted as spending. Add what you spend from the wallet as separate expenses.</p>}
       {categoryChanged && (
-        <label className="row footnote" style={{ gap: 10, padding: "0 4px" }}>
+        <label className="row footnote" style={{ gap: 10, padding: "12px 4px 0", justifyContent: "center" }}>
           <input type="checkbox" checked={learn} onChange={(e) => setLearn(e.target.checked)} style={{ width: 20, height: 20, accentColor: "var(--accent)" }} />
           <span>Always file <b>{f.merchant}</b> here, including past transactions</span>
         </label>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
-      {dup && <button className="btn gray block" onClick={() => save(true)}>Add anyway</button>}
-      <button className="btn primary block" disabled={busy} onClick={() => save()}>{t ? "Save changes" : "Add transaction"}</button>
+      {error && <p className="error" role="alert" style={{ textAlign: "center" }}>{error}</p>}
+      {dup && <div className="xp-center"><button className="btn gray" onClick={() => save(true)}>Add anyway</button></div>}
+      <div style={{ height: 24 }} />
     </Sheet>
   );
 }
+
+const addDay = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
 // ---------------------------------------------------------------- SMS import
 const STATUS: Record<string, [string, string]> = { new: ["verified", "New"], duplicate: ["", "Duplicate"], ignored: ["", "Ignored"], balance: ["estimate", "Balance only"] };
@@ -288,7 +312,6 @@ export function ImportSheet({ initialText, onClose, onManual }: { initialText?: 
   const [items, setItems] = useState<any[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [token, setToken] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const payload = mode === "file" ? (file ? { file } : null) : text.trim() ? { text } : null;
 
@@ -312,9 +335,6 @@ export function ImportSheet({ initialText, onClose, onManual }: { initialText?: 
       refresh(); sheet.dismiss();
     } catch (e: any) { haptic("error"); setError(e.message); } finally { setBusy(false); }
   }
-  async function makeToken() { const r = await api("/me/ingest-token", { method: "POST" }); setToken(r.token); setUser({ ...user, hasIngestToken: true }); }
-  async function revoke() { await api("/me/ingest-token", { method: "DELETE" }); setToken(""); setUser({ ...user, hasIngestToken: false }); toast("Token revoked"); }
-  const endpoint = `${location.origin}/api/ingest/sms`;
 
   return (
     <Sheet closeRef={sheet.ref} title={onManual ? "Add expense" : "Import bank messages"} onClose={onClose}>
@@ -337,28 +357,7 @@ export function ImportSheet({ initialText, onClose, onManual }: { initialText?: 
           <p className="caption faint">Plain text (one message per line), a JSON list, or an XML export from an Android SMS backup app.</p>
         </>
       )}
-      {mode === "auto" && (
-        <div className="stack">
-          <Notice>A website cannot read your text messages — browsers on iPhone and Android do not allow it. These are the ways to get messages into Folio without pasting each one.</Notice>
-          <div className="list">
-            <div className="cell" style={{ alignItems: "flex-start" }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s1)" }}><Icon name="up" /></span><div><div className="headline">Share from Messages (Android)</div><div className="footnote muted">Install Folio to your home screen from Chrome, then select a message, tap Share and choose Folio. It opens here ready to import.</div></div></div>
-            <div className="cell" style={{ alignItems: "flex-start" }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s7)" }}><Icon name="bolt" /></span><div><div className="headline">Shortcuts automation (iPhone)</div><div className="footnote muted">In Shortcuts, create an automation “When I get a message” filtered to your bank's sender, with the action “Get contents of URL”: POST to the address below, header <b>Authorization: Bearer your-token</b>, JSON body <b>text</b> = Shortcut Input.</div></div></div>
-            <div className="cell" style={{ alignItems: "flex-start" }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s3)" }}><Icon name="repeat" /></span><div><div className="headline">SMS forwarder app (Android)</div><div className="footnote muted">Apps that forward SMS to a webhook can post to the same address. They hold the SMS permission on your phone; Folio only receives what they send.</div></div></div>
-          </div>
-          <div className="card stack">
-            <span className="footnote muted">Your personal address</span>
-            <code className="footnote" style={{ overflowWrap: "anywhere" }}>POST {endpoint}</code>
-            {token
-              ? <><code className="footnote" style={{ overflowWrap: "anywhere", padding: 10, borderRadius: 10, background: "var(--fill)" }}>{token}</code><span className="caption faint">Copy this token now. It is shown once and only a fingerprint of it is stored.</span></>
-              : <span className="footnote">{user.hasIngestToken ? "A token is active. Create a new one if you have lost it; the old one stops working." : "No token yet."}</span>}
-            <div className="row">
-              <button className="btn tinted small" onClick={makeToken}>{user.hasIngestToken ? "Replace token" : "Create token"}</button>
-              {user.hasIngestToken && <button className="btn danger small" onClick={revoke}>Revoke</button>}
-            </div>
-          </div>
-          <p className="caption faint">A native Android app could request the READ_SMS permission directly; iOS offers no such permission to any app.</p>
-        </div>
-      )}
+      {mode === "auto" && <Automation onDone={() => sheet.dismiss()} />}
       {error && <p className="error" role="alert">{error}</p>}
       {mode !== "auto" && items && (
         <>

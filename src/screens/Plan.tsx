@@ -9,6 +9,7 @@ import { Empty, Field, MonthNav, Notice, Provenance, Ring, Segmented, Sheet, Ske
 import { MerchantMark } from "../ui/MerchantMark.tsx";
 import { CountUp } from "../ui/motion.tsx";
 import { MerchantLogo } from "../ui/MerchantLogo.tsx";
+import { PlansSection } from "./PlanSheet.tsx";
 
 export function Plan() {
   const [view, setView] = useState<"budget" | "income">(() => (sessionStorage.getItem("folio-plan") as any) ?? "budget");
@@ -68,6 +69,8 @@ function Budget() {
         <div className="stat"><span className="footnote muted">Daily average</span><b>{m(s.dailyAverage)}</b></div>
         <div className="stat"><span className="footnote muted">Month-end at this pace</span><b>{s.projected == null ? "—" : m(s.projected)}</b>{s.projected != null && <span className="caption faint">estimate</span>}</div>
       </div>
+
+      <PlansSection />
 
       <EmergencyGoal />
 
