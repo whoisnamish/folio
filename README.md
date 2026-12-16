@@ -117,3 +117,13 @@ Your data is only visible to your account. Folio stores just the last four digit
 `npm test` runs the API tests: sign-up and sign-in, password reset, signed-in devices, bank-message parsing, budgets in several currencies, income, the emergency fund, plans, Apple Wallet taps, Google sign-in, and hostile input (huge or malformed amounts, impossible dates, junk ids, Unicode passwords).
 
 `npm run test:ui` builds the app and runs it in a real browser against an awkward account: every tab at phone and small-phone sizes (no errors, no sideways scrolling, no `NaN`), the budget card, adding an expense, and sign-in with password reset. It needs Chromium for Playwright (`npx playwright install chromium` once). [`docs/AUDIT.md`](docs/AUDIT.md) has the latest full audit: what was tested, what was fixed, and what's still weak. [`docs/REPORT.md`](docs/REPORT.md) is a critical report on Folio compared with other money apps.
+
+### Ready-made iPhone shortcuts
+
+`scripts/make_shortcuts.py` builds Folio's two Shortcuts already filled in ("Folio Bank SMS" and "Folio Apple Wallet"), each asking only for the user's Folio link while it's added. iPhones open only signed shortcuts, so sign them once on a Mac signed in to iCloud:
+
+```bash
+bash scripts/sign-shortcuts.sh
+```
+
+Commit and push the two signed files in `public/shortcuts/`. Automation then shows an **Add shortcut** button that copies the user's link and opens the shortcut.

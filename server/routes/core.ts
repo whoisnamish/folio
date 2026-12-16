@@ -545,7 +545,8 @@ const SYMBOLS: [RegExp, string][] = [[/¥|円|JP¥|\bJPY\b/i, "JPY"], [/₹|\bRs
  * "1.234,50 €"), the merchant and the card's name. Matched to a card by its last four digits or name.
  */
 export async function walletTransaction(user: User, b: any) {
-  const raw = String(b?.amount ?? "").slice(0, 40);
+  // The amount as the phone shows it; the ready-made shortcut also sends the whole tap as text, used when Amount is empty.
+  const raw = String(b?.amount || b?.text || "").slice(0, 40);
   const card = text(b?.card, 80);
   const accounts = await all<{ id: number; name: string; last4: string | null; currency: string }>("SELECT id, name, last4, currency FROM accounts WHERE user_id = ? AND archived = 0", user.id);
   const digits = card.match(/(\d{4})\D*$/)?.[1];
