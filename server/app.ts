@@ -76,6 +76,7 @@ app.post(["/api/ingest/wallet", "/api/ingest/wallet/:key"], h(async (req, res) =
   const got = Object.fromEntries(["amount", "merchant", "card", "text"].map((k) => [k, typeof b[k] === "string" ? (b[k].trim() ? "filled" : "empty") : b[k] == null ? "missing" : typeof b[k]]));
   try {
     const r = await walletTransaction(user, b);
+    if ("ignored" in r) { await noteAttempt(user.id, { kind: "wallet", ok: true, got, result: "not a transaction" }); return res.json({ ignored: r.ignored }); }
     await noteAttempt(user.id, { kind: "wallet", ok: true, got, result: "duplicateOfId" in r ? "duplicate" : "added" });
     res.status("duplicateOfId" in r ? 200 : 201).json("duplicateOfId" in r ? { duplicate: true } : { added: true, merchant: r.transaction.merchant, amountMinor: r.transaction.amountMinor, currency: r.transaction.currency });
   } catch (e: any) {

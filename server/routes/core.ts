@@ -545,9 +545,31 @@ const SYMBOLS: [RegExp, string][] = [[/¥|円|JP¥|\bJPY\b/i, "JPY"], [/₹|\bRs
  * What an Apple Wallet tap hands Shortcuts: the amount as the phone shows it ("¥1,200", "$12.30",
  * "1.234,50 €"), the merchant and the card's name. Matched to a card by its last four digits or name.
  */
+const AMOUNT_RE = /(\+)?\s?(?:(?:JP¥|US\$|¥|\$|€|₹|Rs\.?|JPY|INR|USD|EUR)\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s?(?:円|JPY|INR|USD|EUR|€))/i;
+/**
+ * A Wallet notification as text ("Axis Bank / Suica / ¥10"): the card's name, then the merchant,
+ * then the amount. Money coming in ("+¥10 Credit, your new balance is ¥565") isn't a purchase.
+ */
+export function readWalletNotice(t: string) {
+  const lines = t.split(/\r?\n|\s{2,}/).map((l) => l.trim()).filter(Boolean).slice(0, 8);
+  const all = lines.join(" ");
+  const m = all.match(AMOUNT_RE);
+  if (!m) return null;
+  if (m[1] || /new balance|balance is|残高|チャージされ|refund|返金/i.test(all)) return { incoming: true as const };
+  const amount = m[0].replace(/^\+/, "").trim();
+  const rest = lines.map((l) => l.replace(AMOUNT_RE, "").trim()).filter(Boolean);
+  // With a card line and a merchant line, the card comes first; a lone line is the merchant.
+  return { amount, card: rest.length > 1 ? rest[0] : "", merchant: rest.length > 1 ? rest[1] : rest[0] ?? "" };
+}
+
 export async function walletTransaction(user: User, b: any) {
-  // The amount as the phone shows it; the ready-made shortcut also sends the whole tap as text, used when Amount is empty.
-  const raw = String(b?.amount || b?.text || "").slice(0, 40);
+  // From the "is tapped" trigger: amount, merchant and card. From a Wallet notification: only text.
+  if (!String(b?.amount ?? "").trim() && typeof b?.text === "string" && b.text.trim()) {
+    const n = readWalletNotice(b.text.slice(0, 500));
+    if (n && "incoming" in n) return { ignored: "money in, not a purchase" as const };
+    if (n) b = { ...b, amount: n.amount, merchant: String(b.merchant ?? "").trim() || n.merchant, card: String(b.card ?? "").trim() || n.card };
+  }
+  const raw = String(b?.amount || "").slice(0, 40);
   const card = text(b?.card, 80);
   const accounts = await all<{ id: number; name: string; last4: string | null; currency: string }>("SELECT id, name, last4, currency FROM accounts WHERE user_id = ? AND archived = 0", user.id);
   const digits = card.match(/(\d{4})\D*$/)?.[1];

@@ -707,6 +707,14 @@ test("Apple Wallet automation: amount as the phone shows it, matched to the card
   assert.equal((await send({ amount: "¥10", merchant: "Suica", card: "Axis Bank IOCL Credit Card", date: "2026-12-16" })).status, 201);
   const topup = (await W("GET", "/transactions?limit=10")).body.transactions.find((t: any) => t.amountMinor === 10);
   assert.equal(topup.type, "transfer"); assert.match(topup.transferName ?? "", /Suica/);
+  // A Wallet notification sent as text: card, merchant, amount. Its money-in twin is ignored.
+  const axis = (await W("POST", "/accounts", { kind: "card", name: "Axis Bank IOCL Credit Card", currency: "INR", last4: "5555" })).body.account.id;
+  let n = await send({ amount: "", merchant: "", card: "", text: "Axis Bank\nLAWSON SHINJUKU\n¥1,280", date: "2026-12-16" });
+  assert.equal(n.status, 201);
+  const lawson2 = (await W("GET", "/transactions?limit=20")).body.transactions.find((t: any) => t.amountMinor === 1280);
+  assert.equal(lawson2.currency, "JPY"); assert.equal(lawson2.accountId, axis); assert.equal(lawson2.type, "expense"); assert.match(lawson2.merchant, /Lawson/i);
+  n = await send({ amount: "", text: "Suica\n+¥10 Credit\nYour new balance is ¥565.", date: "2026-12-16" });
+  assert.deepEqual([n.status, (await n.json()).ignored], [200, "money in, not a purchase"]);
   assert.equal((await send({ amount: "¥100", merchant: "x" }, "Bearer nope")).status, 401);
   // The key as the link's last part: a shortcut needs only the link.
   const viaLink = await fetch(`${base}/ingest/wallet/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: "¥450", merchant: "Doutor", date: "2026-12-11" }) });
