@@ -704,5 +704,11 @@ test("Apple Wallet automation: amount as the phone shows it, matched to the card
   assert.ok(list.some((t: any) => t.currency === "EUR" && t.amountMinor === 1230));
   assert.equal(list.length, 3);
   assert.equal((await send({ amount: "¥100", merchant: "x" }, "Bearer nope")).status, 401);
+  // The key as the link's last part: a shortcut needs only the link.
+  const viaLink = await fetch(`${base}/ingest/wallet/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: "¥450", merchant: "Doutor", date: "2026-12-11" }) });
+  assert.equal(viaLink.status, 201);
+  assert.equal((await fetch(`${base}/ingest/wallet/folio_wrong`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 401);
+  const sms = await fetch(`${base}/ingest/sms/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "JPY 300 Axis Bank Card no. XX3390 12-10-26 09:00:00 IST STARBUCKS" }) });
+  assert.equal(sms.status, 200);
   assert.equal((await send({ amount: "nothing", merchant: "x" })).status, 400);
 });

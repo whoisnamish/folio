@@ -63,29 +63,55 @@ export function Automation({ onDone }: { onDone?: () => void }) {
   );
 }
 
+/**
+ * Ready-made shortcuts, shared from Shortcuts as iCloud links (Share › Copy iCloud Link). Each asks
+ * one import question, "Your Folio link", which is on the clipboard when the button opens it.
+ * Until they're set, the steps say how to build the same two actions by hand.
+ */
+const PRESET: Record<"sms" | "wallet", string> = {
+  sms: (import.meta as any).env?.VITE_SHORTCUT_SMS ?? "",
+  wallet: (import.meta as any).env?.VITE_SHORTCUT_WALLET ?? "",
+};
+const NAME = { sms: "Folio · Bank SMS", wallet: "Folio · Apple Wallet" };
+
 function Setup({ kind, token, setToken, hasToken, onBack }: { kind: "sms" | "wallet"; token: string; setToken: (t: string) => void; hasToken: boolean; onBack: () => void }) {
   const { user, setUser, accounts } = useApp();
   const [bank, setBank] = useState(BANKS[0].value);
   const cards = accounts.filter((a) => a.kind === "card");
   const [card, setCard] = useState(cards[0] ? String(cards[0].id) : "");
-  const url = `${location.origin}/api/ingest/${kind === "sms" ? "sms" : "wallet"}`;
   const chosen = cards.find((c) => String(c.id) === card);
+  const bankName = BANKS.find((b) => b.value === bank)?.label ?? bank;
+  // The key is the link's last part, so the shortcut needs nothing but this one link.
+  const link = token ? `${location.origin}/api/ingest/${kind}/${token}` : "";
+  const preset = PRESET[kind];
 
-  async function makeKey() {
-    if (hasToken && !(await confirmAction({ title: "Make a new key?", message: "Automations using the old key stop working until you paste the new one into them.", confirm: "New Key" }))) return;
-    try { const r = await api("/me/ingest-token", { method: "POST" }); setToken(r.token); setUser({ ...user, hasIngestToken: true }); haptic("success"); }
-    catch (e: any) { toast(e.message); }
+  async function makeKey(): Promise<string | null> {
+    if (hasToken && !(await confirmAction({ title: "Make a new link?", message: "Shortcuts using your old link stop working until you give them the new one.", confirm: "New Link" }))) return null;
+    try { const r = await api("/me/ingest-token", { method: "POST" }); setToken(r.token); setUser({ ...user, hasIngestToken: true }); haptic("success"); return r.token; }
+    catch (e: any) { toast(e.message); return null; }
   }
-  const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); haptic("light"); toast(`${what} copied`); } catch { toast("Couldn't copy. Press and hold to copy instead."); } };
+  const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); haptic("light"); toast(`${what} copied`); return true; } catch { toast("Couldn't copy. Press and hold to copy instead."); return false; } };
+  /** Copy the link, then open the ready-made shortcut: Shortcuts asks for the link once, while adding it. */
+  async function addShortcut() {
+    const t = token || (await makeKey());
+    if (!t) return;
+    await copy(`${location.origin}/api/ingest/${kind}/${t}`, "Your link");
+    location.href = preset;
+  }
 
-  const steps = kind === "sms" ? [
-    { t: "Start a message automation", d: <>Shortcuts › Automation › <b>+</b> › <b>Message</b>. Set <b>Message Contains</b> to <b className="num">{bank}</b>, then choose <b>Run Immediately</b>.</> },
-    { t: "Send it to Folio", d: <>Add the action <b>Get Contents of URL</b>. Paste the link, set Method to <b>POST</b>, add the header <b>Authorization</b> with your key, and set Request Body to <b>JSON</b> with a field <b>text</b> = <b>Shortcut Input</b>.</> },
-    { t: "Done, nothing else to fill in", d: <>Every {BANKS.find((b) => b.value === bank)?.label} text is added as it arrives, quietly, without pop-ups.</> },
+  const trigger = kind === "sms"
+    ? <>Shortcuts › Automation › <b>+</b> › <b>Message</b>. Message Contains <b>{bank}</b>, then <b>Run Immediately</b>.</>
+    : <>Shortcuts › Automation › <b>+</b> › <b>Transaction</b>. Pick {chosen ? <b>{chosen.name}</b> : "your card"}, then <b>Run Immediately</b>.</>;
+  const steps = preset ? [
+    { t: "Add the ready-made shortcut", d: <>Tap <b>Add shortcut</b> below and paste your link when Shortcuts asks for it. It's already copied.</> },
+    { t: "Turn the automation on", d: <>{trigger} Add the action <b>Run Shortcut</b> › <b>{NAME[kind]}</b>.</> },
+    { t: "Done, nothing else to fill in", d: kind === "sms" ? <>Every {bankName} text is logged as it arrives, quietly, without pop-ups.</> : <>Every Apple Pay tap on {chosen?.name ?? "the card"} is logged as you pay.</> },
   ] : [
-    { t: "Start a Wallet automation", d: <>Shortcuts › Automation › <b>+</b> › <b>Transaction</b>. Pick {chosen ? <b>{chosen.name}{chosen.last4 ? ` ••${chosen.last4}` : ""}</b> : "your card"}, then <b>Run Immediately</b>.</> },
-    { t: "Send it to Folio", d: <>Add <b>Get Contents of URL</b>. Paste the link, Method <b>POST</b>, header <b>Authorization</b> with your key, Request Body <b>JSON</b> with <b>amount</b> = Amount, <b>merchant</b> = Merchant and <b>card</b> = Card.</> },
-    { t: "Done, nothing else to fill in", d: <>Each tap is added as a {chosen?.name ?? "card"} expense with the date and time you paid.</> },
+    { t: "Start the automation", d: trigger },
+    { t: "Send it to Folio", d: kind === "sms"
+      ? <>Add <b>Get Contents of URL</b> and paste your link. Under Show More: Method <b>POST</b>, Request Body <b>JSON</b>, one Text field named <b>text</b> set to <b>Shortcut Input</b>.</>
+      : <>Add <b>Get Contents of URL</b> and paste your link. Under Show More: Method <b>POST</b>, Request Body <b>JSON</b>, Text fields <b>amount</b>, <b>merchant</b> and <b>card</b> set to the Shortcut Input's Amount, Merchant and Card.</> },
+    { t: "Done, nothing else to fill in", d: kind === "sms" ? <>Every {bankName} text is logged as it arrives, quietly, without pop-ups.</> : <>Every Apple Pay tap is logged as you pay, dated in your time zone.</> },
   ];
 
   return (
@@ -95,28 +121,26 @@ function Setup({ kind, token, setToken, hasToken, onBack }: { kind: "sms" | "wal
         <h2>{kind === "sms" ? "Bank SMS" : "Apple Wallet"}</h2>
       </div>
       <p className="au-lead">{kind === "sms" ? "Log every bank text as it arrives." : "Log every Apple Pay tap as you pay."}</p>
-      <a className="btn primary block au-open" href="shortcuts://">Open Shortcuts</a>
 
       {kind === "sms"
         ? <div className="au-pick"><span>Bank</span><PillSelect label="Bank" chevron="updown" value={bank} onChange={setBank} options={BANKS} /></div>
         : cards.length > 0 && <div className="au-pick"><span>Card</span><PillSelect label="Card" chevron="updown" value={card} onChange={setCard} options={cards.map((c) => ({ value: String(c.id), label: `${c.name}${c.last4 ? ` ••${c.last4}` : ""}` }))} /></div>}
 
-      <div className="au-keys">
-        <button className="au-copy" onClick={() => copy(url, "Link")}><span><small>Link</small><code>{url.replace(/^https?:\/\//, "")}</code></span><Icon name="copy" /></button>
-        {token ? (
-          <button className="au-copy" onClick={() => copy(`Bearer ${token}`, "Key")}><span><small>Authorization</small><code>Bearer {token.slice(0, 12)}…</code></span><Icon name="copy" /></button>
-        ) : (
-          <button className="au-copy au-make" onClick={makeKey}><span><small>Authorization</small><b>{hasToken ? "Make a new key" : "Make your key"}</b></span><Icon name="plus" /></button>
-        )}
-        {token && <p className="au-note">Copy the key now and paste it into the automation. Folio shows it only this once.</p>}
-      </div>
-
       <ol className="au-steps">
         {steps.map((s, i) => <li key={i}><span className="au-n">{i + 1}</span><div><b>{s.t}</b><p>{s.d}</p></div></li>)}
       </ol>
+
+      {preset ? (
+        <button className="btn primary block au-open" onClick={addShortcut}>Add shortcut</button>
+      ) : link ? (
+        <button className="au-copy" onClick={() => copy(link, "Your link")}><span><small>Your link · tap to copy</small><code>{link.replace(/^https?:\/\//, "")}</code></span><Icon name="copy" /></button>
+      ) : (
+        <button className="btn primary block au-open" onClick={async () => { const t = await makeKey(); if (t) copy(`${location.origin}/api/ingest/${kind}/${t}`, "Your link"); }}>{hasToken ? "Make a new link" : "Make your link"}</button>
+      )}
+      {link && !preset && <p className="au-note">Your link is private: anyone with it can add transactions to your Folio. It's shown only now, so paste it into the shortcut.</p>}
       <p className="au-foot">{kind === "sms"
         ? "Use either bank texts or Apple Wallet for a card, not both, or each purchase is counted twice."
-        : "Use either Apple Wallet or bank texts for this card, not both, or each purchase is counted twice. Amounts in another currency are logged in that currency."}</p>
+        : "Use either Apple Wallet or bank texts for this card, not both, or each purchase is counted twice."}</p>
     </div>
   );
 }
