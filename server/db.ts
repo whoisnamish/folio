@@ -145,12 +145,13 @@ CREATE TABLE IF NOT EXISTS plans (
   account_ids TEXT, category_ids TEXT, excluded_ids TEXT, created_at TEXT COLLATE "C" NOT NULL
 );
 CREATE INDEX IF NOT EXISTS plans_user ON plans(user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ingest_last TEXT;
 `;
 /**
  * Detects whether the newest schema change is already in place (one query on a warm database).
  * When adding to SCHEMA, write the change idempotently and point this check at it.
  */
-const SCHEMA_CHECK = "SELECT to_regclass('public.plans') IS NOT NULL AS t";
+const SCHEMA_CHECK = "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.users') AND attname = 'ingest_last' AND NOT attisdropped) AS t";
 const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue", "password_resets", "plans"];
 /**
  * Supabase exposes the public schema through its Data API. Row-level security with no policies

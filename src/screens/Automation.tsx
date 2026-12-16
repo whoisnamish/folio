@@ -21,7 +21,21 @@ const BANKS = [
   { value: "SMBC", label: "SMBC (三井住友)" }, { value: "MUFG", label: "MUFG" }, { value: "Mizuho", label: "Mizuho" },
 ];
 
-interface Status { hasToken: boolean; sms: { count: number; last: string | null }; wallet: { count: number; last: string | null }; needsReview: number }
+interface Attempt { kind: "sms" | "wallet"; ok: boolean; at: string; result?: string; error?: string; got?: Record<string, string> }
+interface Status { hasToken: boolean; sms: { count: number; last: string | null }; wallet: { count: number; last: string | null }; needsReview: number; last: Attempt | null }
+
+/** The latest time a shortcut reached Folio, and what happened, so a failed tap isn't a mystery. */
+function LastAttempt({ a }: { a: Attempt }) {
+  const when = new Date(a.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const empty = a.got ? Object.entries(a.got).filter(([, v]) => v !== "filled").map(([k]) => k) : [];
+  return (
+    <div className={`au-last ${a.ok ? "" : "bad"}`} role="status">
+      <b>Last {a.kind === "sms" ? "bank text" : "Wallet tap"} · {when}</b>
+      <small>{a.ok ? (a.result === "added" ? "Added to Folio." : a.result === "duplicate" ? "Already in Folio, skipped." : "Arrived, but it wasn't a purchase.")
+        : `Not added: ${a.error}${empty.length ? ` The shortcut sent no ${empty.join(", ")}.` : ""}`}</small>
+    </div>
+  );
+}
 
 export function AutomationSheet({ onClose }: { onClose: () => void }) {
   const sheet = useSheetClose(onClose);
@@ -42,6 +56,7 @@ export function Automation({ onDone }: { onDone?: () => void }) {
         <span><b>{data?.needsReview ? `${data.needsReview} waiting` : "Nothing waiting"}</b><small>Transactions that need a check</small></span>
         <button className="btn small" disabled={!data?.needsReview} onClick={() => { handOff("type", "review"); onDone?.(); go("activity"); }}>Review</button>
       </div>
+      {data?.last && <LastAttempt a={data.last} />}
       <div className="au-tiles">
         <button className="au-tile" onClick={() => setOpen("sms")}>
           <span className="au-ic" style={{ ["--tint" as any]: "var(--s1)" }}><Icon name="chat" /></span>
