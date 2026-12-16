@@ -107,7 +107,7 @@ test("adding an expense with the keypad, and the error when the merchant is miss
   await page.getByRole("button", { name: /^(Save|Add)/ }).last().click();
   await page.waitForTimeout(800);
   assert.match((await page.locator("[role=alert], .error").allInnerTexts()).join(" "), /merchant/i);
-  await page.locator("label.cell input").first().fill("UI test café");
+  await page.locator("input.xp-name").fill("UI test café");
   await page.getByRole("button", { name: /^(Save|Add)/ }).last().click();
   await page.waitForTimeout(1500);
   const list = await (await fetch(`${API}/transactions?limit=5`, { headers: { Cookie: (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ") } })).json() as any;

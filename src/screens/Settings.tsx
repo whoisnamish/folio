@@ -7,6 +7,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Field, Sheet, toast, useLoad, useSheetClose, confirmAction, Segmented } from "../ui/kit.tsx";
 import { CategorySheet } from "./Plan.tsx";
+import { AutomationSheet } from "./Automation.tsx";
 import { Reveal } from "../ui/Reveal.tsx";
 import { takeHandoff, useTheme, type ThemePref } from "../ui/prefs.ts";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
@@ -20,7 +21,7 @@ export function Settings() {
   const { user, setUser, accounts, categories, version, refresh, openAccount, openImport, startTour, go } = useApp();
   const theme = useTheme();
   const [cat, setCat] = useState<Category | "new" | null>(null);
-  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "theme" | "fx" | "categories" | "notify" | "privacy" | "accounts" | "devices" | null>(() => (takeHandoff("settings") === "groww" ? "market" : null));
+  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "theme" | "fx" | "categories" | "notify" | "privacy" | "accounts" | "devices" | "automation" | null>(() => (takeHandoff("settings") === "groww" ? "market" : null));
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 
@@ -87,7 +88,8 @@ export function Settings() {
           <div className="list rows2">
             <Row icon="trend" title="Groww" sub="Live Indian share prices" value={user.marketSource === "owner" ? "Owner key" : user.hasMarketKey ? "Connected" : "Not set"} onClick={() => setSheet("market")} />
             <Row icon="spark" title="Appearance" sub="Light, dark or match your device" value={THEME_LABEL[theme.pref]} onClick={() => setSheet("theme")} />
-            <Row icon="tray" title="Bank message import" value={user.hasIngestToken ? "Token active" : ""} onClick={() => openImport()} />
+            <Row icon="bolt" title="Automation" sub="Log bank texts and Apple Pay taps by themselves" value={user.hasIngestToken ? "On" : ""} onClick={() => setSheet("automation")} />
+            <Row icon="tray" title="Paste bank messages" onClick={() => openImport()} />
             <Row icon="swap" title="Exchange rates" sub="Live rates, or set your own" value={fx.data?.rates.length ? `${fx.data.rates.length} set` : "Live"} onClick={() => setSheet("fx")} />
           </div>
         </section>
@@ -131,6 +133,7 @@ export function Settings() {
       {cat && <CategorySheet category={cat} onClose={() => setCat(null)} />}
       {sheet === "profile" && <ProfileSheet onClose={() => setSheet(null)} />}
       {sheet === "password" && <PasswordSheet onClose={() => setSheet(null)} />}
+      {sheet === "automation" && <AutomationSheet onClose={() => setSheet(null)} />}
       {sheet === "devices" && <SimpleSheet title="Signed-in devices" onClose={() => setSheet(null)}><Devices /></SimpleSheet>}
       {sheet === "market" && <GrowwSheet onClose={() => setSheet(null)} />}
       {sheet === "theme" && <SimpleSheet title="Appearance" onClose={() => setSheet(null)}>

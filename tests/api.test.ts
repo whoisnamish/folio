@@ -638,3 +638,71 @@ test("a reminder to paste bank texts after four quiet days, once per quiet spell
     assert.match(reminders()[0].body, /Nothing new since 18 Nov/);
   } finally { setPushSender(null); }
 });
+
+test("plans: a budget for a date range, limited to wallets and categories, repeating ones roll over", async () => {
+  const P = withIp(client(), "10.0.6.1"), other = withIp(client(), "10.0.6.2");
+  await P("POST", "/auth/register", { email: "plans@example.com", name: "P", password: "plans password 1", baseCurrency: "JPY" });
+  await other("POST", "/auth/register", { email: "plans2@example.com", name: "O", password: "plans password 2" });
+  const theirs = (await other("POST", "/accounts", { kind: "bank", name: "Theirs", currency: "JPY" })).body.account.id;
+  const card = (await P("POST", "/accounts", { kind: "card", name: "Card", currency: "JPY" })).body.account.id;
+  const cash = (await P("POST", "/accounts", { kind: "cash", name: "Cash", currency: "JPY" })).body.account.id;
+  const cats = (await P("GET", "/categories")).body.categories.filter((c: any) => c.kind === "expense");
+  const food = cats.find((c: any) => c.key === "food") ?? cats[0], travel = cats.find((c: any) => c.id !== food.id);
+  const add = (amount: string, date: string, accountId: number, categoryId: number) => P("POST", "/transactions", { amount, merchant: "Shop " + amount, date, accountId, categoryId, force: true });
+  const today = new Date().toISOString().slice(0, 10);
+  await add("3000", today, card, food.id);
+  await add("5000", today, cash, food.id);
+  await add("7000", today, card, travel.id);
+  await add("9999", "2020-01-05", card, food.id);
+  const start = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10), end = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10);
+  // Everything in range.
+  let r = await P("POST", "/plans", { name: "Osaka trip", amount: "30000", startDate: start, endDate: end });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.plan.spentMinor, 15000); assert.equal(r.body.plan.remainingMinor, 15000); assert.equal(r.body.plan.status, "active");
+  assert.equal(r.body.plan.daysLeft, 11); assert.equal(r.body.plan.perDayMinor, Math.floor(15000 / 11));
+  // Only the card, leaving travel out.
+  r = await P("PATCH", `/plans/${r.body.plan.id}`, { name: "Osaka trip", amount: "30000", startDate: start, endDate: end, accountIds: [card], excludedIds: [travel.id] });
+  assert.equal(r.body.plan.spentMinor, 3000);
+  // Only travel.
+  r = await P("PATCH", `/plans/${r.body.plan.id}`, { name: "Osaka trip", amount: "30000", startDate: start, endDate: end, categoryIds: [travel.id] });
+  assert.equal(r.body.plan.spentMinor, 7000);
+  // A weekly plan that started weeks ago is on its current week.
+  const weekly = (await P("POST", "/plans", { name: "Weekly", amount: "10000", repeat: "weekly", startDate: new Date(Date.now() - 22 * 864e5).toISOString().slice(0, 10), endDate: new Date(Date.now() - 16 * 864e5).toISOString().slice(0, 10) })).body.plan;
+  assert.ok(weekly.periodStart <= today && weekly.periodEnd >= today, JSON.stringify(weekly));
+  assert.equal(weekly.spentMinor, 15000);
+  // Bad input and someone else's wallet.
+  assert.equal((await P("POST", "/plans", { name: "x", amount: "1000", startDate: end, endDate: start })).status, 400);
+  assert.equal((await P("POST", "/plans", { name: "", amount: "1000", startDate: start, endDate: end })).status, 400);
+  assert.equal((await P("POST", "/plans", { name: "x", amount: "1000", repeat: "weekly", startDate: start, endDate: end })).status, 400);
+  assert.equal((await P("POST", "/plans", { name: "x", amount: "1000", startDate: start, endDate: end, accountIds: [theirs] })).status, 404);
+  assert.equal((await P("POST", "/plans", { name: "x", amount: "1000", startDate: start, endDate: end, categoryIds: [food.id], excludedIds: [food.id] })).status, 400);
+  assert.equal((await other("GET", "/plans")).body.plans.length, 0, "plans are private");
+  assert.equal((await other("DELETE", `/plans/${weekly.id}`)).status, 404);
+  assert.equal((await P("DELETE", `/plans/${weekly.id}`)).body.ok, true);
+  assert.equal((await P("GET", "/plans")).body.plans.length, 1);
+});
+
+test("Apple Wallet automation: amount as the phone shows it, matched to the card, duplicates skipped", async () => {
+  const W = withIp(client(), "10.0.7.1");
+  await W("POST", "/auth/register", { email: "wallet@example.com", name: "W", password: "wallet password 1", baseCurrency: "JPY" });
+  const card = (await W("POST", "/accounts", { kind: "card", name: "SMBC Card", currency: "JPY", last4: "1234" })).body.account.id;
+  const { token } = (await W("POST", "/me/ingest-token")).body;
+  const send = (body: any, auth = `Bearer ${token}`) => fetch(base + "/ingest/wallet", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth }, body: JSON.stringify(body) });
+  let r = await send({ amount: "¥1,200", merchant: "LAWSON", card: "Visa •••• 1234", date: "2026-12-10", time: "08:15" });
+  assert.equal(r.status, 201);
+  r = await send({ amount: "$12.30", merchant: "Apple", card: "Some other card", date: "2026-12-10" });
+  assert.equal(r.status, 201);
+  r = await send({ amount: "12,30 €", merchant: "Cafe", card: "", date: "2026-12-10" });
+  assert.equal(r.status, 201);
+  // The same tap sent twice is skipped.
+  r = await send({ amount: "¥1,200", merchant: "LAWSON", card: "Visa •••• 1234", date: "2026-12-10", time: "08:15" });
+  assert.deepEqual([r.status, (await r.json()).duplicate], [200, true]);
+  const list = (await W("GET", "/transactions?limit=10")).body.transactions;
+  const lawson = list.find((t: any) => t.amountMinor === 1200);
+  assert.equal(lawson.accountId, card); assert.equal(lawson.currency, "JPY"); assert.equal(lawson.source, "wallet"); assert.equal(lawson.type, "expense");
+  assert.ok(list.some((t: any) => t.currency === "USD" && t.amountMinor === 1230 && t.accountId == null));
+  assert.ok(list.some((t: any) => t.currency === "EUR" && t.amountMinor === 1230));
+  assert.equal(list.length, 3);
+  assert.equal((await send({ amount: "¥100", merchant: "x" }, "Bearer nope")).status, 401);
+  assert.equal((await send({ amount: "nothing", merchant: "x" })).status, 400);
+});

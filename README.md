@@ -31,6 +31,8 @@ Now I paste the messages in and Folio does the rest: what I bought, where, with 
 | **Reads bank messages** | Amount, shop, card and date, even when the bank cuts a name short (`SEVEN-ELEVE`, `MOBILE SUIC`). Adding an expense starts with the message; typing it in by hand is one tap away. |
 | **Sorts spending** | About 200 Japanese and Indian shops recognised. Fix a category once and Folio remembers it. |
 | **Keeps a budget** | What's left this month, the daily pace, and where it's heading by month-end. Spending in every currency counts, converted at your own rate or the live ECB rate, and marked as an estimate. |
+| **Plans** | An amount for a stretch of days, like a trip or the rest of the month: counts every wallet and category unless you pick some, can leave categories out, can repeat weekly or monthly, and shows what's left per day. |
+| **Automation** | On iPhone, a Shortcuts automation logs bank texts as they arrive (a message containing your bank's name) and Apple Pay taps (the Wallet transaction trigger), both with a private key that Folio shows once. |
 | **Emergency fund** | A goal for the unexpected, like a sudden flight home: what you've saved (an account you choose, or an amount you type), and how many months it would last. |
 | **Tracks income** | Scholarships and allowances count only once you mark them received. Money from home in another currency shows what it's worth where you live today, and how that changed in a month. |
 | **Every card in one folder** | Real card art, balances worked back from your latest message, month by month. |
@@ -112,6 +114,6 @@ Your data is only visible to your account. Folio stores just the last four digit
 
 ## Tests
 
-`npm test` runs the API tests: sign-up and sign-in, password reset, signed-in devices, bank-message parsing, budgets in several currencies, income, the emergency fund, Google sign-in, and hostile input (huge or malformed amounts, impossible dates, junk ids, Unicode passwords).
+`npm test` runs the API tests: sign-up and sign-in, password reset, signed-in devices, bank-message parsing, budgets in several currencies, income, the emergency fund, plans, Apple Wallet taps, Google sign-in, and hostile input (huge or malformed amounts, impossible dates, junk ids, Unicode passwords).
 
 `npm run test:ui` builds the app and runs it in a real browser against an awkward account: every tab at phone and small-phone sizes (no errors, no sideways scrolling, no `NaN`), the budget card, adding an expense, and sign-in with password reset. It needs Chromium for Playwright (`npx playwright install chromium` once). [`docs/AUDIT.md`](docs/AUDIT.md) has the latest full audit: what was tested, what was fixed, and what's still weak. [`docs/REPORT.md`](docs/REPORT.md) is a critical report on Folio compared with other money apps.

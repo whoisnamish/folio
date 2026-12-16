@@ -2,7 +2,7 @@ import express, { type Request, type Response, type NextFunction } from "express
 import { ConfigError, explainDbError, ready } from "./db.js";
 import { secretConfigured } from "./crypto.js";
 import { changePassword, csrf, endSession, forgotPassword, HttpError, listSessions, login, logout, register, requireUser, resetPassword, userByIngestToken } from "./auth.js";
-import { afterImport, core, h, ingestBody } from "./routes/core.js";
+import { afterImport, core, h, ingestBody, walletTransaction } from "./routes/core.js";
 import { googleCallback, googleStart, providers } from "./google.js";
 import { scheduledRun } from "./services/notify.js";
 import { income } from "./routes/income.js";
@@ -53,6 +53,17 @@ app.post("/api/ingest/sms", h(async (req, res) => {
   const r = await importMessages(user.id, ingestBody(req.body), "ingest");
   await afterImport(user, r, true);
   res.json({ imported: r.imported, duplicates: r.duplicates, ignored: r.ignored, balances: r.balances });
+}));
+
+/**
+ * Apple Wallet: a Shortcuts automation on "When I tap <card>" sends the amount, merchant and card.
+ * Same bearer token as the SMS link.
+ */
+app.post("/api/ingest/wallet", h(async (req, res) => {
+  const user = await userByIngestToken(req.get("authorization"));
+  if (!user) throw new HttpError(401, "Invalid ingest token.");
+  const r = await walletTransaction(user, req.body);
+  res.status("duplicateOfId" in r ? 200 : 201).json("duplicateOfId" in r ? { duplicate: true } : { added: true, merchant: r.transaction.merchant, amountMinor: r.transaction.amountMinor, currency: r.transaction.currency });
 }));
 
 /**

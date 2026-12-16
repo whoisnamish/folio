@@ -4,6 +4,7 @@ const P: Record<string, string> = {
   chevUp: "M6 14.5l6-6 6 6",
   sidebar: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 5v14",
   clock: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7.5V12l3 2",
+  copy: "M9 9h10v11H9zM5 15V4h10",
   chat: "M4 12a8 8 0 1 1 3.4 6.5L3.5 20l1.2-3.6A8 8 0 0 1 4 12z",
   arrowUR: "M7 17L17 7M9 7h8v8",
   bank: "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18",

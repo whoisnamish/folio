@@ -131,6 +131,14 @@ core.post("/me/ingest-token", h(async (req, res) => {
   await run("UPDATE users SET ingest_token_hash = ? WHERE id = ?", sha256(token), req.user.id);
   res.json({ token }); // shown once; only its hash is stored
 }));
+/** How the two automations are doing: how many transactions each has added, and the latest. */
+core.get("/automation", h(async (req, res) => {
+  const rows = await all<{ source: string; n: number; last: string | null }>(
+    "SELECT source, COUNT(*) n, MAX(created_at) last FROM transactions WHERE user_id = ? AND source IN ('ingest','wallet') GROUP BY source", req.user.id);
+  const of = (s: string) => { const r = rows.find((x) => x.source === s); return { count: r?.n ?? 0, last: r?.last ?? null }; };
+  const review = await get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ? AND needs_review = 1", req.user.id);
+  res.json({ hasToken: !!req.user.ingest_token_hash, sms: of("ingest"), wallet: of("wallet"), needsReview: review?.n ?? 0 });
+}));
 core.delete("/me/ingest-token", h(async (req, res) => { await run("UPDATE users SET ingest_token_hash = NULL WHERE id = ?", req.user.id); res.json({ ok: true }); }));
 core.delete("/me", h(async (req, res) => {
   // Deleting everything can't be undone, so a session alone isn't enough: the password again, or
@@ -201,13 +209,105 @@ core.put("/goal", h(async (req, res) => {
 }));
 core.delete("/goal", h(async (req, res) => { await run("UPDATE users SET emergency_goal = NULL WHERE id = ?", req.user.id); res.json(await goalView((await userRow(req.user.id))!)); }));
 
+// ---------- plans: a budget for a date range (a trip, a month, a week) ----------
+/**
+ * A plan is an amount for a stretch of days, optionally limited to some wallets and categories or
+ * leaving some out. "weekly" and "monthly" plans start again after each period, keeping the length.
+ * Spending is the same as the monthly budget's: expenses less refunds, other currencies converted.
+ */
+const REPEATS = ["once", "weekly", "monthly"] as const;
+const ids = (raw: string | null): number[] => { try { const v = raw ? JSON.parse(raw) : []; return Array.isArray(v) ? v.filter(Number.isInteger) : []; } catch { return []; } };
+const dayMs = (d: string) => Date.parse(`${d}T00:00:00Z`);
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+function addPeriod(d: string, repeat: string, n: number) {
+  if (repeat === "weekly") return isoDay(dayMs(d) + n * 7 * 864e5);
+  const [y, m, day] = d.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return isoDay(Date.UTC(y, m - 1 + n, Math.min(day, last)));
+}
+/** The period that holds today; before the first one starts, the first; for a one-off, its own dates. */
+function currentPeriod(p: any, now = today()) {
+  if (p.repeat === "once" || now < p.start_date) return { from: p.start_date as string, to: p.end_date as string };
+  const len = Math.round((dayMs(p.end_date) - dayMs(p.start_date)) / 864e5);
+  let k = 0;
+  while (k < 1000 && addPeriod(p.start_date, p.repeat, k + 1) <= now) k++;
+  const from = addPeriod(p.start_date, p.repeat, k);
+  return { from, to: isoDay(dayMs(from) + len * 864e5) };
+}
+async function planOut(u: User, p: any) {
+  const accounts = ids(p.account_ids), cats = ids(p.category_ids), left = ids(p.excluded_ids);
+  const { from, to } = currentPeriod(p);
+  const s = await spending(u, from, to, (r) =>
+    (!accounts.length || (r.account_id != null && accounts.includes(r.account_id))) &&
+    (!cats.length || (r.category_id != null && cats.includes(r.category_id))) &&
+    !(r.category_id != null && left.includes(r.category_id)));
+  const now = today();
+  const status = now < from ? "upcoming" : now > to ? "ended" : "active";
+  const totalDays = Math.round((dayMs(to) - dayMs(from)) / 864e5) + 1;
+  const daysLeft = status === "upcoming" ? totalDays : status === "ended" ? 0 : Math.round((dayMs(to) - dayMs(now)) / 864e5) + 1;
+  const remaining = p.amount_minor - s.total;
+  return {
+    id: p.id, name: p.name, amountMinor: p.amount_minor, currency: u.base_currency, repeat: p.repeat,
+    startDate: p.start_date, endDate: p.end_date, periodStart: from, periodEnd: to,
+    accountIds: accounts, categoryIds: cats, excludedIds: left,
+    spentMinor: s.total, remainingMinor: remaining, pct: p.amount_minor ? Math.round((s.total / p.amount_minor) * 100) : 0,
+    estimated: s.estimated !== 0, status, totalDays, daysLeft,
+    perDayMinor: daysLeft > 0 ? Math.max(0, Math.floor(remaining / daysLeft)) : null,
+  };
+}
+async function planFields(req: Request) {
+  const b = req.body ?? {}, uid = req.user.id;
+  const name = text(b.name, 60) || bad("Give the plan a name.");
+  const amountMinor = amount(b.amount, req.user.base_currency);
+  const repeat = REPEATS.includes(b.repeat) ? b.repeat : "once";
+  const start = dateOk(b.startDate), end = dateOk(b.endDate);
+  if (end < start) bad("The plan has to end on or after the day it starts.");
+  if (dayMs(end) - dayMs(start) > 366 * 864e5) bad("A plan can cover a year at most.");
+  if (repeat === "weekly" && dayMs(end) - dayMs(start) >= 7 * 864e5) bad("A weekly plan can't be longer than a week.");
+  if (repeat === "monthly" && end > addPeriod(start, "monthly", 1)) bad("A monthly plan can't be longer than a month.");
+  const mine = async (table: string, v: unknown) => {
+    const list = [...new Set((Array.isArray(v) ? v : []).map((x) => idOf(x)))].slice(0, 50);
+    if (!list.length) return null;
+    const have = new Set((await all<{ id: number }>(`SELECT id FROM ${table} WHERE user_id = ?`, uid)).map((r) => r.id));
+    if (list.some((x) => !have.has(x))) throw new HttpError(404, "Not found.");
+    return JSON.stringify(list);
+  };
+  const categoryIds = await mine("categories", b.categoryIds), excludedIds = await mine("categories", b.excludedIds);
+  if (categoryIds && excludedIds && ids(categoryIds).some((x) => ids(excludedIds).includes(x))) bad("A category can't be both counted and left out.");
+  return { name, amountMinor, repeat, start, end, accountIds: await mine("accounts", b.accountIds), categoryIds, excludedIds };
+}
+core.get("/plans", h(async (req, res) => {
+  const rows = await all("SELECT * FROM plans WHERE user_id = ? ORDER BY start_date, id", req.user.id);
+  res.json({ plans: await Promise.all(rows.map((p) => planOut(req.user, p))) });
+}));
+core.post("/plans", h(async (req, res) => {
+  const f = await planFields(req);
+  const n = await get<{ n: number }>("SELECT COUNT(*) n FROM plans WHERE user_id = ?", req.user.id);
+  if ((n?.n ?? 0) >= 30) bad("You can keep up to 30 plans. Delete one you're done with first.");
+  const id = await insert("INSERT INTO plans(user_id,name,amount_minor,repeat,start_date,end_date,account_ids,category_ids,excluded_ids,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    req.user.id, f.name, f.amountMinor, f.repeat, f.start, f.end, f.accountIds, f.categoryIds, f.excludedIds, now());
+  res.status(201).json({ plan: await planOut(req.user, await get("SELECT * FROM plans WHERE id = ?", id)) });
+}));
+core.patch("/plans/:id", h(async (req, res) => {
+  const p = await owned("plans", req.params.id, req.user.id);
+  const f = await planFields(req);
+  await run("UPDATE plans SET name=?, amount_minor=?, repeat=?, start_date=?, end_date=?, account_ids=?, category_ids=?, excluded_ids=? WHERE id=?",
+    f.name, f.amountMinor, f.repeat, f.start, f.end, f.accountIds, f.categoryIds, f.excludedIds, p.id);
+  res.json({ plan: await planOut(req.user, await get("SELECT * FROM plans WHERE id = ?", p.id)) });
+}));
+core.delete("/plans/:id", h(async (req, res) => {
+  const p = await owned("plans", req.params.id, req.user.id);
+  await run("DELETE FROM plans WHERE id = ?", p.id);
+  res.json({ ok: true });
+}));
+
 core.get("/export", h(async (req, res) => {
   const id = req.user.id;
   const t = (name: string, cols = "*") => all(`SELECT ${cols} FROM ${name} WHERE user_id = ?`, id);
   res.setHeader("Content-Disposition", `attachment; filename="folio-export-${today()}.json"`);
   res.json({
     exportedAt: now(), user: publicUser(req.user), accounts: await t("accounts"), categories: await t("categories"), merchantRules: await t("merchant_rules"),
-    transactions: await t("transactions"), fxRates: await t("fx_rates"), incomeSources: await t("income_sources"), incomePayments: await t("income_payments"), holdings: await t("holdings"),
+    transactions: await t("transactions"), fxRates: await t("fx_rates"), incomeSources: await t("income_sources"), incomePayments: await t("income_payments"), holdings: await t("holdings"), plans: await t("plans"),
   });
 }));
 core.post("/review", h(async (req, res) => {
@@ -417,21 +517,59 @@ async function txnFields(req: Request, prev?: any) {
 }
 const oneTxn = async (id: number, user: User) => txnOut(await get(`${TXN_SELECT} WHERE t.id = ?`, id), user, new Set());
 
-core.post("/transactions", h(async (req, res) => {
-  const f = await txnFields(req);
-  const dup = await findDuplicate(req.user.id, f.fp, f.time);
-  if (dup && !req.body.force) return res.status(409).json({ error: "This looks like a transaction you already have.", duplicateOfId: dup.id });
+/** Adds one transaction for `user`; `source` says where it came from (typed in, Apple Wallet). */
+export async function addTransaction(user: User, body: any, source: "manual" | "wallet") {
+  const f = await txnFields({ user, body } as unknown as Request);
+  const dup = await findDuplicate(user.id, f.fp, f.time);
+  if (dup && !body.force) return { duplicateOfId: dup.id };
   const t = now();
   const id = await insert(
     `INSERT INTO transactions(user_id,account_id,transfer_account_id,type,amount_minor,currency,date,time,merchant,merchant_key,category_id,subcategory,note,source,fingerprint,created_at,updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'manual',?,?,?)`,
-    req.user.id, f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, f.fp, t, t);
-  const out = await oneTxn(id, req.user);
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    user.id, f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, source, f.fp, t, t);
+  const out = await oneTxn(id, user);
   // Tell every device on the account (and run the budget check) that something was added.
-  await afterTransactions((await userRow(req.user.id))!, [{ merchant: out.merchant, merchantKey: f.key, amountMinor: f.amountMinor, currency: f.currency, type: f.type, date: f.date,
-    bank: null, last4: out.last4 ?? null, category: out.categoryName ?? null, wallet: null }], false).catch(() => {});
-  res.status(201).json({ transaction: out });
+  await afterTransactions((await userRow(user.id))!, [{ merchant: out.merchant, merchantKey: f.key, amountMinor: f.amountMinor, currency: f.currency, type: f.type, date: f.date,
+    bank: null, last4: out.last4 ?? null, category: out.categoryName ?? null, wallet: null }], source === "wallet").catch(() => {});
+  return { transaction: out };
+}
+core.post("/transactions", h(async (req, res) => {
+  const r = await addTransaction(req.user, req.body, "manual");
+  if ("duplicateOfId" in r) return res.status(409).json({ error: "This looks like a transaction you already have.", duplicateOfId: r.duplicateOfId });
+  res.status(201).json(r);
 }));
+
+const SYMBOLS: [RegExp, string][] = [[/¥|円|JP¥|\bJPY\b/i, "JPY"], [/₹|\bRs\.?|\bINR\b/i, "INR"], [/€|\bEUR\b/i, "EUR"], [/US\$|\bUSD\b/i, "USD"], [/\$/, "USD"]];
+/**
+ * What an Apple Wallet tap hands Shortcuts: the amount as the phone shows it ("¥1,200", "$12.30",
+ * "1.234,50 €"), the merchant and the card's name. Matched to a card by its last four digits or name.
+ */
+export async function walletTransaction(user: User, b: any) {
+  const raw = String(b?.amount ?? "").slice(0, 40);
+  const card = text(b?.card, 80);
+  const accounts = await all<{ id: number; name: string; last4: string | null; currency: string }>("SELECT id, name, last4, currency FROM accounts WHERE user_id = ? AND archived = 0", user.id);
+  const digits = card.match(/(\d{4})\D*$/)?.[1];
+  const lc = card.toLowerCase();
+  const acct = (digits && accounts.find((a) => a.last4 === digits)) || (lc && accounts.find((a) => lc.includes(a.name.toLowerCase()) || a.name.toLowerCase().includes(lc))) || null;
+  const currency = CURRENCIES.includes(String(b?.currency)) ? String(b.currency) : SYMBOLS.find(([re]) => re.test(raw))?.[1] ?? acct?.currency ?? user.base_currency;
+  let num = raw.replace(/[^\d.,]/g, "");
+  // "1.234,50" or "12,30": a comma followed by one or two digits at the end is the decimal point.
+  if (/,\d{1,2}$/.test(num)) num = num.replace(/\./g, "").replace(",", ".");
+  else num = num.replace(/,/g, "");
+  const merchant = text(b?.merchant, 80) || "Apple Pay";
+  const body: any = { type: "expense", amount: num, currency, merchant, accountId: acct?.id ?? null };
+  if (b?.date) { body.date = b.date; if (b?.time) body.time = String(b.time).slice(0, 8); }
+  else {
+    // The moment of the tap in the phone's own time zone (from its notification sign-up), else the home currency's.
+    const sub = await get<{ tz: string | null }>("SELECT tz FROM push_subs WHERE user_id = ? AND tz IS NOT NULL ORDER BY created_at DESC LIMIT 1", user.id).catch(() => undefined);
+    const zone = sub?.tz || ({ JPY: "Asia/Tokyo", INR: "Asia/Kolkata", USD: "America/New_York", EUR: "Europe/Berlin" } as Record<string, string>)[user.base_currency] || "UTC";
+    try {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+      body.date = `${parts.year}-${parts.month}-${parts.day}`; body.time = `${parts.hour}:${parts.minute}`;
+    } catch { /* unknown zone: the server's date */ }
+  }
+  return addTransaction(user, body, "wallet");
+}
 
 core.patch("/transactions/:id", h(async (req, res) => {
   const prev = await owned("transactions", req.params.id, req.user.id);
