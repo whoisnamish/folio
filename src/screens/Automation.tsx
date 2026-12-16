@@ -68,11 +68,24 @@ export function Automation({ onDone }: { onDone?: () => void }) {
  * one import question, "Your Folio link", which is on the clipboard when the button opens it.
  * Until they're set, the steps say how to build the same two actions by hand.
  */
-const PRESET: Record<"sms" | "wallet", string> = {
+const ICLOUD: Record<"sms" | "wallet", string> = {
   sms: (import.meta as any).env?.VITE_SHORTCUT_SMS ?? "",
   wallet: (import.meta as any).env?.VITE_SHORTCUT_WALLET ?? "",
 };
-const NAME = { sms: "Folio · Bank SMS", wallet: "Folio · Apple Wallet" };
+const NAME = { sms: "Folio Bank SMS", wallet: "Folio Apple Wallet" };
+/** The signed, ready-made shortcut served from public/shortcuts/, once one has been signed on a Mac. */
+const FILE = (kind: "sms" | "wallet") => `/shortcuts/${encodeURIComponent(NAME[kind])}.shortcut`;
+function usePreset(kind: "sms" | "wallet") {
+  const { data } = useLoad(async () => {
+    if (ICLOUD[kind]) return ICLOUD[kind];
+    try {
+      // A missing file falls through to the app's own page, so check it's really a shortcut.
+      const r = await fetch(FILE(kind), { method: "HEAD", cache: "no-store" });
+      return r.ok && !(r.headers.get("content-type") ?? "").includes("text/html") ? FILE(kind) : "";
+    } catch { return ""; }
+  }, [kind]);
+  return data ?? "";
+}
 
 function Setup({ kind, token, setToken, hasToken, onBack }: { kind: "sms" | "wallet"; token: string; setToken: (t: string) => void; hasToken: boolean; onBack: () => void }) {
   const { user, setUser, accounts } = useApp();
@@ -83,7 +96,7 @@ function Setup({ kind, token, setToken, hasToken, onBack }: { kind: "sms" | "wal
   const bankName = BANKS.find((b) => b.value === bank)?.label ?? bank;
   // The key is the link's last part, so the shortcut needs nothing but this one link.
   const link = token ? `${location.origin}/api/ingest/${kind}/${token}` : "";
-  const preset = PRESET[kind];
+  const preset = usePreset(kind);
 
   async function makeKey(): Promise<string | null> {
     if (hasToken && !(await confirmAction({ title: "Make a new link?", message: "Shortcuts using your old link stop working until you give them the new one.", confirm: "New Link" }))) return null;
@@ -103,7 +116,7 @@ function Setup({ kind, token, setToken, hasToken, onBack }: { kind: "sms" | "wal
     ? <>Shortcuts › Automation › <b>+</b> › <b>Message</b>. Message Contains <b>{bank}</b>, then <b>Run Immediately</b>.</>
     : <>Shortcuts › Automation › <b>+</b> › <b>Transaction</b>. Pick {chosen ? <b>{chosen.name}</b> : "your card"}, then <b>Run Immediately</b>.</>;
   const steps = preset ? [
-    { t: "Add the ready-made shortcut", d: <>Tap <b>Add shortcut</b> below and paste your link when Shortcuts asks for it. It's already copied.</> },
+    { t: "Add the ready-made shortcut", d: <>Tap <b>Add shortcut</b> below, open it in Shortcuts, and paste your link when it asks. Folio has already copied it.</> },
     { t: "Turn the automation on", d: <>{trigger} Add the action <b>Run Shortcut</b> › <b>{NAME[kind]}</b>.</> },
     { t: "Done, nothing else to fill in", d: kind === "sms" ? <>Every {bankName} text is logged as it arrives, quietly, without pop-ups.</> : <>Every Apple Pay tap on {chosen?.name ?? "the card"} is logged as you pay.</> },
   ] : [
