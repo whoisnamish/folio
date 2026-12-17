@@ -551,11 +551,14 @@ const AMOUNT_RE = /(\+)?\s?(?:(?:JP¥|US\$|¥|\$|€|₹|Rs\.?|JPY|INR|USD|EUR)\
  * then the amount. Money coming in ("+¥10 Credit, your new balance is ¥565") isn't a purchase.
  */
 export function readWalletNotice(t: string, cards: string[] = []) {
-  const lines = t.split(/\r?\n|\s{2,}/).map((l) => l.trim()).filter(Boolean).slice(0, 8);
+  // Suica and PASMO add "Your new balance is ¥…" to purchases too: drop that sentence before reading.
+  const lines = t.replace(/[^.\n]*(?:new balance|balance is|残高)[^.\n]*\.?/gi, " ")
+    .split(/\r?\n|\s{2,}/).map((l) => l.trim()).filter(Boolean).slice(0, 8);
   const all = lines.join(" ");
   const m = all.match(AMOUNT_RE);
   if (!m) return null;
-  if (m[1] || /new balance|balance is|残高|チャージされ|refund|返金/i.test(all)) return { incoming: true as const };
+  // Money coming in: a "+" amount, a top-up, credit or refund. Not a purchase.
+  if (m[1] || /\bcredit\b|\badded\b|top.?up|チャージ|refund|返金|received/i.test(all)) return { incoming: true as const };
   const amount = m[0].replace(/^\+/, "").trim();
   const rest = lines.map((l) => l.replace(AMOUNT_RE, "").replace(/\s+/g, " ").trim()).filter(Boolean);
   // With a card line and a merchant line, the card comes first.

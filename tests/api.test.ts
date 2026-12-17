@@ -718,6 +718,11 @@ test("Apple Wallet automation: amount as the phone shows it, matched to the card
   assert.equal(n.status, 201);
   const one = (await W("GET", "/transactions?limit=30")).body.transactions.find((t: any) => t.amountMinor === 100);
   assert.equal(one.type, "transfer"); assert.match(one.transferName ?? "", /Suica/); assert.equal(one.accountId, axis); assert.equal(one.rawSms, "Axis Bank Suica ¥100");
+  // A Suica purchase also states the new balance: it's still a purchase, at the shop it names.
+  n = await send({ amount: "", text: "Suica\nFamilyMart\n¥340. Your new balance is ¥225.", date: "2026-12-16" });
+  assert.equal(n.status, 201);
+  const fm = (await W("GET", "/transactions?limit=40")).body.transactions.find((t: any) => t.amountMinor === 340);
+  assert.equal(fm.type, "expense"); assert.match(fm.merchant, /FamilyMart/i);
   n = await send({ amount: "", text: "Suica\n+¥10 Credit\nYour new balance is ¥565.", date: "2026-12-16" });
   assert.deepEqual([n.status, (await n.json()).ignored], [200, "money in, not a purchase"]);
   assert.equal((await send({ amount: "¥100", merchant: "x" }, "Bearer nope")).status, 401);
