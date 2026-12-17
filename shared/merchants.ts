@@ -378,8 +378,33 @@ function result(entry: Entry, fallbackName: string, how: MerchantMatch["match"])
   return { name, key: merchantKey(name), category: entry.category, subcategory: entry.subcategory, kind: entry.kind ?? "expense", wallet: entry.wallet, known: true, match: how };
 }
 
+/**
+ * Japanese shop names as Apple Wallet and card statements write them ("セブンイレブン 駅前店":
+ * the chain, then the branch). Each maps to the chain's English name, so it's filed like the English one.
+ */
+const JA: [RegExp, string][] = [
+  [/セブン[-ー‐・\s]?イレブン|ｾﾌﾞﾝ[-ｰ]?ｲﾚﾌﾞﾝ/, "7-Eleven"], [/ファミリーマート|ファミマ|ﾌｧﾐﾘｰﾏｰﾄ/, "FamilyMart"],
+  [/ナチュラルローソン|ローソン|ﾛｰｿﾝ/, "Lawson"], [/ミニストップ/, "Ministop"], [/デイリーヤマザキ/, "Daily Yamazaki"],
+  [/ニューデイズ|NEWDAYS/i, "NewDays"], [/セイコーマート/, "Seicomart"],
+  [/マックスバリュ|ﾏｯｸｽﾊﾞﾘｭ/, "MaxValu"], [/イオン(?!銀行|シネマ)|ｲｵﾝ/, "Aeon"], [/イトーヨーカドー/, "Ito-Yokado"], [/西友/, "Seiyu"],
+  [/業務スーパー/, "Gyomu Super"], [/まいばすけっと/, "My Basket"], [/ライフ/, "Life"], [/成城石井/, "Seijo Ishii"], [/カルディ/, "Kaldi Coffee Farm"],
+  [/スターバックス|スタバ/, "Starbucks"], [/ドトール/, "Doutor"], [/タリーズ/, "Tully's Coffee"], [/コメダ/, "Komeda Coffee"], [/ミスタードーナツ|ミスド/, "Mister Donut"],
+  [/マクドナルド|マック/, "McDonald's"], [/モスバーガー/, "Mos Burger"], [/ケンタッキー/, "KFC"], [/すき家/, "Sukiya"], [/吉野家/, "Yoshinoya"], [/松屋/, "Matsuya"],
+  [/一蘭/, "Ichiran"], [/ココイチ|CoCo壱番屋/, "CoCo Ichibanya"], [/サイゼリヤ/, "Saizeriya"], [/ガスト/, "Gusto"], [/スシロー/, "Sushiro"], [/くら寿司/, "Kura Sushi"],
+  [/はま寿司/, "Hama Sushi"], [/丸亀製麺/, "Marugame Seimen"], [/大戸屋/, "Ootoya"], [/やよい軒/, "Yayoiken"], [/日高屋/, "Hidakaya"], [/天丼てんや/, "Tenya"],
+  [/ドン[・]?キホーテ|ドンキ/, "Don Quijote"], [/ダイソー/, "Daiso"], [/セリア/, "Seria"], [/ニトリ/, "Nitori"], [/無印良品/, "Muji"], [/ユニクロ/, "Uniqlo"],
+  [/ジーユー/, "GU"], [/しまむら/, "Shimamura"], [/ヨドバシ/, "Yodobashi Camera"], [/ビックカメラ/, "Bic Camera"], [/ヤマダ電機|ヤマダデンキ/, "Yamada Denki"],
+  [/ブックオフ/, "Book Off"], [/紀伊國屋/, "Kinokuniya"], [/アマゾン/, "Amazon"], [/楽天/, "Rakuten"], [/メルカリ/, "Mercari"],
+  [/モバイルスイカ|モバイルSuica/, "Mobile Suica"], [/ＪＲ東海|JR東海/, "JR Central"], [/ＪＲ東日本|JR東日本/, "JR East"], [/東京メトロ/, "Tokyo Metro"],
+  [/エネオス/, "ENEOS"], [/タイムズ/, "Times Car"], [/ラウンドワン/, "Round1"], [/カラオケ/, "Karaoke"],
+  [/スギ薬局|ウエルシア|マツモトキヨシ|マツキヨ|ツルハ|ココカラファイン|サンドラッグ|クスリのアオキ|V・?drug|ブイドラッグ/i, "Pharmacy"],
+];
+
 export function identifyMerchant(raw: string): MerchantMatch {
-  const cleaned = raw.replace(/\s+/g, " ").trim();
+  let cleaned = raw.replace(/\s+/g, " ").trim();
+  const ja = JA.find(([re]) => re.test(cleaned));
+  if (ja && ja[1] === "Pharmacy") return { name: cleaned, key: cleaned, category: "health", subcategory: "Pharmacy", kind: "expense", known: true } as MerchantMatch;
+  if (ja) cleaned = ja[1];
   for (const p of PATTERNS) {
     const m = cleaned.match(p.re);
     if (m) return result(p.entry, titleCase(cleaned), "exact");
@@ -387,5 +412,7 @@ export function identifyMerchant(raw: string): MerchantMatch {
   const c = matchMerchant(cleaned);
   if (c) return result(c.entry, titleCase(cleaned), c.how);
   const key = merchantKey(cleaned);
+  // A name in Japanese (or another script) Folio doesn't know: keep it as written rather than dropping it.
+  if (!key && /[^\x00-\x7f]/.test(cleaned)) return { name: cleaned.slice(0, 80), key: cleaned.slice(0, 80), category: "uncategorised", kind: "expense", known: false };
   return { name: key ? titleCase(key) : "Unknown merchant", key, category: "uncategorised", kind: "expense", known: false };
 }

@@ -734,3 +734,23 @@ test("Apple Wallet automation: amount as the phone shows it, matched to the card
   assert.equal(sms.status, 200);
   assert.equal((await send({ amount: "nothing", merchant: "x" })).status, 400);
 });
+
+test("Japanese shop names: chains are recognised and filed; unknown ones keep their name", async () => {
+  const { identifyMerchant } = await import("../shared/merchants.ts");
+  const s = identifyMerchant("セブンイレブン 駅前店");
+  assert.equal(s.name, "7-Eleven"); assert.equal(s.category, "groceries");
+  assert.equal(identifyMerchant("ファミリーマート 日進店").name, "FamilyMart");
+  assert.equal(identifyMerchant("マックスバリュ 日進店").name, "MaxValu");
+  assert.equal(identifyMerchant("マクドナルド 赤池店").name, "McDonald's");
+  assert.equal(identifyMerchant("スギ薬局 日進店").category, "health");
+  const u = identifyMerchant("ラーメン一番 本店");
+  assert.equal(u.name, "ラーメン一番 本店"); assert.equal(u.known, false);
+  // End to end: the Wallet notification as Apple writes it.
+  const J = withIp(client(), "10.0.8.1");
+  await J("POST", "/auth/register", { email: "ja@example.com", name: "J", password: "japanese pw 1", baseCurrency: "JPY" });
+  const { token } = (await J("POST", "/me/ingest-token")).body;
+  const r = await fetch(`${base}/ingest/wallet/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: "", text: "セブンイレブン 駅前店\n¥874", date: "2026-12-17" }) });
+  assert.equal(r.status, 201);
+  const t = (await J("GET", "/transactions?limit=5")).body.transactions[0];
+  assert.equal(t.merchant, "7-Eleven"); assert.equal(t.amountMinor, 874); assert.equal(t.categoryKey, "groceries");
+});
