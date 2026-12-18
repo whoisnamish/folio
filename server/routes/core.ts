@@ -569,6 +569,10 @@ export function readWalletNotice(t: string, cards: string[] = []) {
   const known = [...cards].sort((a, b) => b.length - a.length).find((c) => c && lc.startsWith(c.toLowerCase() + " "));
   const lead = known ?? one.match(/^(.*?\b(?:Bank|Card|カード|銀行))\s+\S/i)?.[1];
   if (lead) return { amount, card: lead, merchant: one.slice(lead.length).trim() };
+  // Only the card's name and an amount ("Axis Bank / ¥494"): Wallet didn't say where. Don't take
+  // the bank for the shop; leave the shop for the person to fill in.
+  const isCard = cards.some((c) => c && c.toLowerCase() === lc) || /^(.*\b(bank|card|express|visa|mastercard|jcb)|.*(カード|銀行))$/i.test(one);
+  if (isCard) return { amount, card: one, merchant: "" };
   return { amount, card: "", merchant: one };
 }
 
@@ -594,6 +598,7 @@ export async function walletTransaction(user: User, b: any) {
   if (/,\d{1,2}$/.test(num)) num = num.replace(/\./g, "").replace(",", ".");
   else num = num.replace(/,/g, "");
   const merchant = text(b?.merchant, 80) || "Apple Pay";
+  const unknownShop = merchant === "Apple Pay";
   const body: any = { type: "expense", amount: num, currency, merchant, accountId: acct?.id ?? null };
   // Topping up Suica or PASMO from Wallet moves money onto that card; it isn't spending.
   const ident = identifyMerchant(merchant);
@@ -608,7 +613,11 @@ export async function walletTransaction(user: User, b: any) {
       body.date = `${parts.year}-${parts.month}-${parts.day}`; body.time = `${parts.hour}:${parts.minute}`;
     } catch { /* unknown zone: the server's date */ }
   }
-  return addTransaction(user, body, "wallet", rawText);
+  // No shop named: file it as uncategorised and flag it for a check, rather than guess.
+  if (unknownShop && body.type === "expense") body.categoryId = (await categoryByKey(user.id, "uncategorised")).id;
+  const r = await addTransaction(user, body, "wallet", rawText);
+  if (unknownShop && "transaction" in r && r.transaction) await run("UPDATE transactions SET needs_review = 1 WHERE id = ?", r.transaction.id);
+  return r;
 }
 
 core.patch("/transactions/:id", h(async (req, res) => {

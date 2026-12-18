@@ -754,3 +754,15 @@ test("Japanese shop names: chains are recognised and filed; unknown ones keep th
   const t = (await J("GET", "/transactions?limit=5")).body.transactions[0];
   assert.equal(t.merchant, "7-Eleven"); assert.equal(t.amountMinor, 874); assert.equal(t.categoryKey, "groceries");
 });
+
+test("Wallet notification with only the card and amount: the card isn't taken for the shop", async () => {
+  const K = withIp(client(), "10.0.9.1");
+  await K("POST", "/auth/register", { email: "noshop@example.com", name: "K", password: "no shop pw 1", baseCurrency: "JPY" });
+  const axis = (await K("POST", "/accounts", { kind: "card", bank: "Axis Bank", name: "Axis Bank Card", currency: "JPY", last4: "3390" })).body.account.id;
+  const { token } = (await K("POST", "/me/ingest-token")).body;
+  const r = await fetch(`${base}/ingest/wallet/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: "", text: "Axis Bank\n¥494", date: "2026-12-18" }) });
+  assert.equal(r.status, 201);
+  const t = (await K("GET", "/transactions?limit=5")).body.transactions[0];
+  assert.equal(t.amountMinor, 494); assert.equal(t.accountId, axis);
+  assert.notEqual(t.merchant, "Axis Bank"); assert.equal(t.categoryKey, "uncategorised"); assert.equal(t.needsReview, true);
+});
