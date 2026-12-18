@@ -73,14 +73,14 @@ app.post(["/api/ingest/wallet", "/api/ingest/wallet/:key"], h(async (req, res) =
   if (!user) throw new HttpError(401, "Invalid ingest token.");
   // What arrived, without the values themselves, so the Automation screen can say what went wrong.
   const b = req.body ?? {};
-  const got = Object.fromEntries(["amount", "merchant", "card", "text"].map((k) => [k, typeof b[k] === "string" ? (b[k].trim() ? "filled" : "empty") : b[k] == null ? "missing" : typeof b[k]]));
+  const got = Object.fromEntries(["amount", "merchant", "card", "text", "title", "subtitle", "body"].map((k) => [k, typeof b[k] === "string" ? (b[k].trim() ? "filled" : "empty") : b[k] == null ? "missing" : typeof b[k]]));
   try {
     const r = await walletTransaction(user, b);
-    if ("ignored" in r) { await noteAttempt(user.id, { kind: "wallet", ok: true, got, result: "not a transaction", text: typeof b.text === "string" ? b.text.slice(0, 300) : null }); return res.json({ ignored: r.ignored }); }
+    if ("ignored" in r) { await noteAttempt(user.id, { kind: "wallet", ok: true, got, result: "not a transaction", text: [b.title, b.subtitle, b.body, b.text].filter((x) => typeof x === "string").join(" | ").slice(0, 300) || null }); return res.json({ ignored: r.ignored }); }
     await noteAttempt(user.id, { kind: "wallet", ok: true, got, result: "duplicateOfId" in r ? "duplicate" : "added" });
     res.status("duplicateOfId" in r ? 200 : 201).json("duplicateOfId" in r ? { duplicate: true } : { added: true, merchant: r.transaction.merchant, amountMinor: r.transaction.amountMinor, currency: r.transaction.currency });
   } catch (e: any) {
-    await noteAttempt(user.id, { kind: "wallet", ok: false, got, error: String(e?.message ?? e).slice(0, 200), text: typeof b.text === "string" ? b.text.slice(0, 300) : null });
+    await noteAttempt(user.id, { kind: "wallet", ok: false, got, error: String(e?.message ?? e).slice(0, 200), text: [b.title, b.subtitle, b.body, b.text].filter((x) => typeof x === "string").join(" | ").slice(0, 300) || null });
     throw e;
   }
 }));
