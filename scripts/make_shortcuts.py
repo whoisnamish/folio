@@ -60,9 +60,11 @@ def shortcut(kind, fields, glyph, color, inputs):
 FILES = {
     "Folio Bank SMS": shortcut("sms", [field("text", input_var())], 61440, 431817727, ["WFStringContentItem"]),
     # A Wallet tap gives Amount, Merchant and the card; the whole input is sent as text too, as a fallback.
+    # Started by "When I receive a notification from Wallet": the notification's title is the card,
+    # the subtitle the shop, the body the amount. Folio joins them; the whole input goes as text too.
     "Folio Apple Wallet": shortcut("wallet", [
-        field("amount", input_var("Amount")), field("merchant", input_var("Merchant")),
-        field("card", input_var("Card or Pass")), field("text", input_var()),
+        field("title", input_var("Title")), field("subtitle", input_var("Subtitle")),
+        field("body", input_var("Body")), field("text", input_var()),
     ], 59446, 4282601983, ["WFStringContentItem", "WFGenericFileContentItem"]),
 }
 
