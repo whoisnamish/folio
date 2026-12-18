@@ -766,3 +766,16 @@ test("Wallet notification with only the card and amount: the card isn't taken fo
   assert.equal(t.amountMinor, 494); assert.equal(t.accountId, axis);
   assert.notEqual(t.merchant, "Axis Bank"); assert.equal(t.categoryKey, "uncategorised"); assert.equal(t.needsReview, true);
 });
+
+test("Wallet notification sent in parts: the shop in the body is read", async () => {
+  const L = withIp(client(), "10.0.9.2");
+  await L("POST", "/auth/register", { email: "parts@example.com", name: "L", password: "parts pw 12", baseCurrency: "JPY" });
+  await L("POST", "/accounts", { kind: "card", bank: "Axis Bank", name: "Axis Bank Card", currency: "JPY", last4: "3390" });
+  const { token } = (await L("POST", "/me/ingest-token")).body;
+  const r = await fetch(`${base}/ingest/wallet/${token}`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ amount: "", text: "Axis Bank\n¥259", title: "Axis Bank", body: "セブンイレブン 駅前店\n¥259", date: "2026-12-18" }) });
+  assert.equal(r.status, 201);
+  const t = (await L("GET", "/transactions?limit=5")).body.transactions[0];
+  assert.equal(t.merchant, "7-Eleven"); assert.equal(t.amountMinor, 259); assert.equal(t.categoryKey, "groceries");
+});
+

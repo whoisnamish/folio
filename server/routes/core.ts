@@ -578,7 +578,14 @@ export function readWalletNotice(t: string, cards: string[] = []) {
 
 export async function walletTransaction(user: User, b: any) {
   // From the "is tapped" trigger: amount, merchant and card. From a Wallet notification: only text.
-  const rawText = typeof b?.text === "string" && b.text.trim() ? b.text.trim().slice(0, 500) : null;
+  // A notification comes in parts (title, subtitle, body); join whichever the shortcut sends, in
+  // that order, dropping repeats, so the shop line isn't lost when "text" holds only the title.
+  const parts: string[] = [];
+  for (const k of ["title", "subtitle", "body", "text"]) {
+    const v = typeof b?.[k] === "string" ? b[k].trim() : "";
+    for (const line of v.split(/\r?\n/).map((l: string) => l.trim()).filter(Boolean)) if (!parts.includes(line)) parts.push(line);
+  }
+  const rawText = parts.length ? parts.join("\n").slice(0, 500) : null;
   if (!String(b?.amount ?? "").trim() && rawText) {
     const owned = await all<{ name: string; bank: string | null }>("SELECT name, bank FROM accounts WHERE user_id = ? AND archived = 0", user.id);
     const names = owned.flatMap((a) => [a.name, a.bank ?? "", a.name.split(" ").slice(0, 2).join(" ")]);
