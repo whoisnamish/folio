@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { project, reducedMotion, rubberband, spring, springSamples, SPRING, VelocityTracker, type SpringHandle } from "./spring.ts";
 import { Icon } from "./Icon.tsx";
@@ -49,7 +49,7 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
   title: string; onClose: () => void; children: ReactNode | ((close: () => void) => ReactNode); action?: ReactNode; cancelLabel?: string; variant?: "sheet" | "action" | "plain";
   /** Filled with a function that closes the sheet with its exit animation. */
   closeRef?: React.MutableRefObject<(() => void) | null>;
-  /** What the heat map calls this sheet (a fixed word: titles can hold a shop's name). */
+  /** A fixed name for this kind of sheet, for styles. */
   layer?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -332,12 +332,16 @@ export function Ring({ pct, size = 128, tone = "", children }: { pct: number; si
   );
 }
 
+/** Two to four choices where one is on: the highlight slides between them as glass, and rests flat. */
+const GlassTabs = lazy(() => import("@/components/liquid-glass/glass-tabs").then((m) => ({ default: m.GlassTabs as any })));
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
-  return (
+  const plain = (
     <div className="segmented" role="group" aria-label={label}>
       {options.map((o) => <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>{o.label}</button>)}
     </div>
   );
+  const T = GlassTabs as any;
+  return <Suspense fallback={plain}><T aria-label={label} value={value} onValueChange={onChange} options={options} surface="liquid" className="seg-glass" /></Suspense>;
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {

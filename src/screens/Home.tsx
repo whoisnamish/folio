@@ -3,9 +3,6 @@ import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { fmtDate, fmtMonth, formatMoney, usedPct, initial } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { lazy, Suspense } from "react";
-/* The glass engine is large: it loads after the first paint (plain buttons stand in for that moment). */
-const AddActions = lazy(() => import("./AddActions.tsx"));
 import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";
 import { Folder } from "../ui/Folder.tsx";
@@ -80,13 +77,8 @@ function OverviewScreen() {
         <label className="ccy-glass" title="Show amounts in another currency"><Flag ccy={d.display} size={26} />{d.display}<Icon name="chevDown" />
           <select value={d.display} onChange={(e) => d.setShown(e.target.value)} aria-label="Show amounts in">{d.ccys.map((c) => <option key={c} value={c} disabled={c !== user.baseCurrency && !d.rates?.rates[c]}>{c} · {currencyName(c)}</option>)}</select>
         </label>
-        {/* Two related actions as liquid glass: white for spending, the green body for money in. */}
-        <Suspense fallback={<>
-          <button className="btn gray" onClick={addExpense}><Icon name="arrowUR" />Add Expense</button>
-          <button className="btn primary" onClick={() => openTxn("new-income")}><Icon name="plus" />Add Income</button>
-        </>}>
-          <AddActions onExpense={addExpense} onIncome={() => openTxn("new-income")} />
-        </Suspense>
+        <button className="btn gray" onClick={() => openTxn("new-income")}><Icon name="in" />Add Income</button>
+        <button className="btn primary" onClick={addExpense}><Icon name="plus" />Add Expense</button>
       </div>
     </div>
   );
@@ -152,8 +144,8 @@ function OverviewScreen() {
         </button>
         <button className="tile2" onClick={() => go("invest")}>
           <span className="tk"><span className="ti"><Icon name="trend" /></span>Portfolio<Delta pct={pf?.dayChangePct} /></span>
-          <span className="tv">{pf ? <Amt minor={Math.round(pf.value * 100)} ccy="INR" hide={d.hide} /> : <span className="v-note">{port.data ? (port.data.hasKey ? "No priced holdings" : "Connect Groww") : "…"}</span>}</span>
-          <span className="tsub">{pf ? "Live prices from Groww" : "Indian shares via your Groww key"}</span>
+          <span className="tv">{pf ? <Amt minor={Math.round(pf.value * 100)} ccy="INR" hide={d.hide} /> : <span className="v-note">{port.data ? "Nothing yet" : "…"}</span>}</span>
+          <span className="tsub">{pf ? "Prices from NSE" : "Add the shares you own"}</span>
           <Squares values={sample(pfHist, 12)} />
         </button>
       </section>
@@ -353,7 +345,7 @@ function Cash() {
       <section className="rise" aria-label="Balance and cards" data-tour="cards">
         {cards.length ? (
           <Folder cards={cards} frontId={front?.id ?? null} onPick={setFrontId} onOpen={openCard} masked={d.hide} className="m-folder">
-            <div className="k">Balance<button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button></div>
+            <div className="k">Balance<button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button><button className="all" onClick={() => go("cards")}>All cards<Icon name="chevron" /></button></div>
             <div className="row2">
               {/* A long balance shrinks to fit beside the currency pill instead of pushing it off the card. */}
               <div className="v" style={{ ["--fit" as string]: Math.min(1, 11 / Math.max(11, formatMoney(d.toDisplay(bal.minor), d.display).length)) }}><Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /></div>

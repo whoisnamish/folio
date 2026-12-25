@@ -8,7 +8,6 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "./Icon.tsx";
 import { haptic } from "./haptics.ts";
 import { rubberband, spring, SPRING, VelocityTracker, type SpringHandle } from "./spring.ts";
-import { countTap } from "./taps.ts";
 
 const REST = 86, HOLD_MS = 420, EDGE = 20;
 /** Only one row is ever open: touching anywhere else closes it. */
@@ -34,8 +33,6 @@ export function SwipeRow({ children, left, right, onHold }: { children: ReactNod
     const a = side === "left" ? left : right, w = box.current?.offsetWidth ?? 360;
     if (!a) return close();
     if (openRow?.el === box.current) openRow = null;
-    const r = box.current?.getBoundingClientRect();
-    if (box.current && r) countTap(box.current, r.left + r.width / 2, r.top + r.height / 2, `swipe-${side}`);
     haptic("light");
     if (side === "left") to(-w, 0, () => { a.run(); paint(0); }); else { to(0); a.run(); }
   };
@@ -46,7 +43,6 @@ export function SwipeRow({ children, left, right, onHold }: { children: ReactNod
     if (!r || !onHold) return;
     ate.current = true; g.current = null;
     haptic("light");
-    if (box.current) countTap(box.current, r.left + r.width / 2, r.top + r.height / 2, "hold");
     onHold(r);
   };
   const down = (e: React.PointerEvent) => {

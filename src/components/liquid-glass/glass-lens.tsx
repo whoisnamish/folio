@@ -1,36 +1,3 @@
-'use client'
-
-// GlassLens — the sliding glass lens of a segmented control / tab bar. Bring your own
-// options (Radix Tabs, a radiogroup, anything) and put the lens first in the container:
-//
-//   <div role="radiogroup" data-glass-host className="relative isolate …">
-//     <GlassLens value={value} />
-//     {options.map(o => (
-//       <button role="radio" aria-checked={o === value} …>
-//         {o === value && <span data-glass-highlight className="absolute inset-0 rounded-full bg-white" />}
-//         <span className="relative z-20">{o}</span>
-//       </button>
-//     ))}
-//   </div>
-//
-// Contract: options carry role="radio" or role="tab"; the selected option contains the
-// flat highlight element marked `data-glass-highlight`. Its background colour is the
-// lens colour and its corners are the lens's corners: `rounded-full` travels as a pill,
-// `rounded-lg` as a rounded rectangle, and the corners grow with the lens as it swells.
-// When the selection changes the lens leaves the old highlight, swells into clear glass
-// that bends and magnifies the options it passes, then settles into the flat highlight
-// again. A label reads in the selected colour wherever the lens covers it and in its own
-// colour everywhere else: the colour is cut to the lens's shape, it does not fade. (Under
-// clear glass that holds only where the selected colour reads on the track at least as well
-// as the label's own; a dark label on a white pill over a dark track keeps its own.) Press and hold opens the glass where the press lands: on the selected option the
-// lens opens in place; on another, glass grows out of the press while the highlight fades,
-// and settles there when the press is let go (a quick click still travels). Drag it and
-// release to select. While the lens is visible the container carries:
-//   data-glass-moving     — hide the flat highlight:  [[data-glass-moving]_&]:opacity-0
-//   data-glass-over-text  — (at any time) text of the page lies behind the container: cover more of it
-//   data-glass-traveling  — paint the selected label as unselected, so it reads under clear glass
-// Without WebGL2 or with reduced motion the highlight simply jumps. COPY VERBATIM. MIT.
-
 import { useEffect, useRef } from 'react'
 
 import { drawAround, drawDom, textBehind } from './dom-snapshot'

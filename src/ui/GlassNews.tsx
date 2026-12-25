@@ -16,5 +16,5 @@ export default function GlassNews() {
     return () => { removeEventListener("resize", place); setGlassToaster(null); };
   }, []);
   // The page stays still: these come often, and a page that leans in every time would be noise.
-  return <GlassToaster gather={false} side="bottom" align="center" offset={offset} maxVisible={1} title="Folio" />;
+  return <GlassToaster gather={false} tint={0.88} blur={14} side="bottom" align="center" offset={offset} maxVisible={1} title="Folio" />;
 }

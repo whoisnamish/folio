@@ -37,7 +37,7 @@ Now I paste the messages in and Folio does the rest: what I bought, where, with 
 | **Tracks income** | Scholarships and allowances count only once you mark them received. Money from home in another currency shows what it's worth where you live today, and how that changed in a month. |
 | **Every card in one folder** | Real card art, balances worked back from your latest message, month by month. |
 | **Statements** | A till receipt on screen; a proper bank-style statement as a PDF, per card or for all accounts together. |
-| **Live prices** | Indian shares through your own Groww key, live exchange rates from the ECB. |
+| **Live prices** | Indian shares from NSE, live exchange rates from the ECB. |
 | **Notifications** | Spending, budget alerts, card bills and scholarship days, and a nudge when nothing's been added for a few days. Quiet at night. Settings has a test button to check they reach your phone. |
 
 <br />
@@ -67,7 +67,7 @@ App Store–size screenshots (1290 × 2796) are in [`docs/store`](docs/store).
 
 ## Built with
 
-React, TypeScript and Vite on the front end; an Express API on Vercel with Supabase Postgres. Share prices from the Groww Trade API, exchange rates from the ECB via Frankfurter, charts from TradingView.
+React, TypeScript and Vite on the front end; an Express API on Vercel with Supabase Postgres. Share prices from NSE's public MCP servers, exchange rates from the ECB via Frankfurter, charts from TradingView.
 
 ## Run it locally
 
@@ -92,12 +92,11 @@ For hot reload while you work, run `npm run dev`. Run `npm test` for the tests.
 | `FOLIO_SECRET` | Yes | A long random string (`openssl rand -hex 32`) |
 | `CRON_SECRET` | No | Protects the scheduled notification jobs |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | "Continue with Google". Redirect URI: `https://<your address>/api/auth/google/callback`. Without them the button is hidden. |
-| `GROWW_OWNER_EMAIL`, `GROWW_API_KEY`, `GROWW_API_SECRET` | No | Live share prices for the owner's account (others add their own key in the app) |
 | `DATABASE_CA` | No | The Supabase certificate, to verify the database's TLS |
 | `RESEND_API_KEY`, `MAIL_FROM` | For password reset | Sends reset links through [Resend](https://resend.com). `MAIL_FROM` is an address on a domain you've verified there, e.g. `Folio <hello@yourdomain.com>`. Without them "Forgot your password?" is hidden. |
 | `APP_URL` | No | The address used in emailed links. Defaults to the Vercel production address. |
 
-Folio creates its own tables on first run. Add your Groww key from the app's Profile screen, or put the owner's key in `.env` (see `.env.example`).
+Folio creates its own tables on first run.
 
 ## Privacy and security
 
@@ -131,7 +130,3 @@ Commit and push the two signed files in `public/shortcuts/`. Automation then sho
 ## Market data from NSE
 
 Indices, movers, share prices and charts come from NSE's two public MCP servers (`server/services/nse.ts`), called by Folio's server for signed-in people only. Live answers are kept for a minute, end-of-day ones for six hours; when NSE can't be reached the last good answer is shown with its time. BSE isn't covered. Check NSE's terms before showing its data without a login.
-
-## Heat map
-
-Taps are counted anonymously: screen, control and a spot on a grid, never amounts, shops, text or who. Anyone can switch it off under Profile > Privacy. The owner (`FOLIO_OWNER_EMAIL`) sees it over the live app from Profile > Heat map. `npm run build && npm run heatmap` runs everyday tasks and checks the size of every control before release.

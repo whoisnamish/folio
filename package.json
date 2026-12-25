@@ -10,7 +10,6 @@
     "test": "tsx --test tests/*.test.ts",
     "test:ui": "vite build && tsx --test --test-concurrency=1 tests/ui/*.ui.ts",
     "typecheck": "tsc --noEmit",
-    "heatmap": "node scripts/heatmap-test.cjs",
     "motion": "node scripts/motion-check.cjs"
   },
   "dependencies": {
@@ -22,7 +21,6 @@
     "express": "^4.21.2",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
-    "heatmap": "node scripts/heatmap-test.cjs",
     "motion": "^14.12.0",
     "pg": "^8.23.1",
     "react": "^19.2.0",

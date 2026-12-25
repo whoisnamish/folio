@@ -3,7 +3,6 @@ import { all, get, run, insert, now, tx } from "./db.js";
 import { sha256, randomToken, hashPassword, verifyPassword } from "./crypto.js";
 import { DEFAULT_CATEGORIES } from "../shared/categories.js";
 import { CURRENCIES } from "../shared/money.js";
-import { credsFor } from "./services/groww.js";
 import { appUrl, mailEnabled, sendMail } from "./mail.js";
 
 const COOKIE = "folio_session";
@@ -12,7 +11,7 @@ const PROD = process.env.NODE_ENV === "production";
 
 export interface User {
   id: number; email: string; name: string; base_currency: string; monthly_budget_minor: number | null;
-  alert_threshold: number; last_reviewed_at: string; av_key_enc: string | null; groww_key_enc?: string | null; groww_secret_enc?: string | null; anthropic_key_enc: string | null;
+  alert_threshold: number; last_reviewed_at: string; av_key_enc: string | null; anthropic_key_enc: string | null;
   ingest_token_hash: string | null; ingest_last?: string | null; created_at: string; pass_hash: string; onboarded_at: string | null; tour_step: number;
   accent: string | null; profile: string | null; market_symbols: string | null; notify: string | null; emergency_goal?: string | null;
 }
@@ -80,17 +79,12 @@ export async function startSession(res: Response, userId: number, req?: Request)
   res.append("Set-Cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${PROD ? "; Secure" : ""}`);
 }
 
-/** The person who runs this Folio: sees the heat map. Set FOLIO_OWNER_EMAIL (GROWW_OWNER_EMAIL also counts). */
-export const isOwner = (u: User) => {
-  const e = (process.env.FOLIO_OWNER_EMAIL || process.env.GROWW_OWNER_EMAIL || "").trim().toLowerCase();
-  return !!e && u.email.toLowerCase() === e;
-};
 export function publicUser(u: User) {
   return {
     id: u.id, email: u.email, name: u.name, baseCurrency: u.base_currency, monthlyBudgetMinor: u.monthly_budget_minor,
     alertThreshold: u.alert_threshold, lastReviewedAt: u.last_reviewed_at,
-    hasMarketKey: !!credsFor(u), marketSource: credsFor(u)?.kind ?? null, hasIngestToken: !!u.ingest_token_hash, onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
-    owner: isOwner(u), accent: u.accent ?? "teal", profile: parseProfile(u.profile), notify: notifyPrefs(u.notify),
+    hasIngestToken: !!u.ingest_token_hash, onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
+    accent: u.accent ?? "teal", profile: parseProfile(u.profile), notify: notifyPrefs(u.notify),
     marketSymbols: ((): string[] => { try { const v = JSON.parse(u.market_symbols ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })(),
   };
 }

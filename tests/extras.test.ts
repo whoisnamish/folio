@@ -1,8 +1,8 @@
-/** One-tap repeats, the bell and the anonymous tap counts. */
+/** One-tap repeats and the bell. */
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
-process.env.FOLIO_DB = ":memory:"; process.env.FOLIO_SECRET = "extras-test"; process.env.FOLIO_OWNER_EMAIL = "Owner@example.com";
+process.env.FOLIO_DB = ":memory:"; process.env.FOLIO_SECRET = "extras-test";
 let server: Server, base = "", n = 0;
 before(async () => { const { app } = await import("../server/app.js"); server = app.listen(0); await new Promise((r) => server.once("listening", r)); base = `http://127.0.0.1:${(server.address() as any).port}/api`; });
 after(() => { server.close(); });
@@ -49,18 +49,4 @@ test("the bell: over budget, things to check, late income, a card due soon; new 
   await C("POST", "/review");
   r = (await C("GET", "/notifications")).body;
   assert.equal(r.newCount, 0); assert.equal(r.recent.length, 1, "still listed, no longer new");
-});
-
-test("tap counts: added up, junk refused, no way to tell who, and only the owner can read them", async () => {
-  const D = await person("d@example.com"), O = await person("owner@example.com");
-  const tap = { screen: "home", layer: "page", el: "tx", x: 3, y: 10 };
-  assert.equal((await D("POST", "/taps", { device: "phone", taps: [tap, tap, { ...tap, el: "Lawson ¥412" }, { ...tap, screen: "secret" }, { ...tap, x: 99 }, { ...tap, y: -1 }, null] })).status, 200);
-  await O("POST", "/taps", { device: "phone", taps: [tap] });
-  assert.equal((await D("GET", "/taps")).status, 404);
-  const r = (await O("GET", "/taps?device=phone")).body;
-  assert.deepEqual(r.spots, [{ screen: "home", layer: "page", x: 3, y: 10, n: 3 }]);
-  assert.deepEqual(r.controls, [{ screen: "home", layer: "page", el: "tx", n: 3 }]);
-  const { all } = await import("../server/db.js");
-  assert.deepEqual(Object.keys((await all("SELECT * FROM tap_counts"))[0] as object).sort(), ["day", "device", "el", "gx", "gy", "layer", "n", "screen"]);
-  assert.equal((await D("POST", "/taps", {})).status, 400);
 });

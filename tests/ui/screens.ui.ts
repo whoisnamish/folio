@@ -185,16 +185,28 @@ test("swipe right and one tap changes the category; press and hold shows every a
   await ctx.close();
 });
 
-test("search finds a transaction and an action; the lit tab leads back to its own screen", async () => {
+test("search offers suggestions, finds things as you type, and the lit tab leads back", async () => {
   const { page, ctx } = await phone("home");
-  await page.locator("[data-tap=search]:visible").click();
-  await page.getByRole("combobox", { name: "Search Folio" }).pressSequentially("state", { delay: 40 }); await sleep(900);
-  await page.getByRole("option", { name: /Statements/ }).click(); await sleep(1500);
+  await page.getByRole("button", { name: "Search", exact: true }).click(); const d = page.getByRole("dialog", { name: "Search" });
+  for (const n of ["Add expense", "Statements", "Lawson"]) await d.getByRole("button", { name: n }).first().waitFor();
+  await d.getByLabel("Search Folio").fill("laws"); await d.locator(".sw").first().waitFor();
+  await d.getByLabel("Search Folio").fill("reli"); await d.getByText("Reliance Industries").waitFor();
+  await d.getByLabel("Search Folio").fill("state"); await d.getByRole("button", { name: "Statements" }).click(); await sleep(1500);
   assert.equal(await page.evaluate(() => location.hash), "#statements");
-  await page.getByRole("tab", { name: "Activity" }).click(); await sleep(900);
-  assert.equal(await page.evaluate(() => location.hash), "#activity");
-  await page.getByRole("tab", { name: "Budget" }).click(); await sleep(900);
-  assert.equal(await page.evaluate(() => location.hash), "#plan");
+  for (const [name, hash] of [["Activity", "#activity"], ["Budget", "#plan"], ["Home", "#home"]]) { await page.locator(".tabbar").getByRole("button", { name }).click(); await sleep(900); assert.equal(await page.evaluate(() => location.hash), hash); }
+  await page.getByRole("button", { name: "All cards" }).click(); await sleep(900);
+  assert.equal(await page.evaluate(() => location.hash), "#cards");
+  await ctx.close();
+});
+
+test("every button is big enough for a thumb", async () => {
+  const { page, ctx } = await phone("home"); const small: string[] = [];
+  for (const tab of ["home", "activity", "plan", "cards", "invest", "market", "statements", "settings"]) {
+    await page.evaluate((t) => { location.hash = t; }, tab); await sleep(1600);
+    small.push(...await page.evaluate((tab) => [...document.querySelectorAll<HTMLElement>(".screen button, .dock button")].filter((e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 2 && r.height > 2 && c.visibility !== "hidden" && !e.closest("[aria-hidden=true],.d-only"); })
+      .filter((e) => { const r = e.getBoundingClientRect(), b = getComputedStyle(e, "::before"), more = b.position === "absolute" && b.content !== "none"; return Math.min(Math.max(r.width, more ? parseFloat(b.width) || 0 : 0), Math.max(r.height, more ? parseFloat(b.height) || 0 : 0)) < 40; }).map((e) => `${tab}: ${e.getAttribute("aria-label") || e.innerText}`), tab));
+  }
+  assert.deepEqual([...new Set(small)], []);
   await ctx.close();
 });
 

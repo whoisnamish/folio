@@ -30,7 +30,7 @@ const ALL_STEPS: Step[] = [
   { id: "cardstage", tab: "cards", title: "Each card in detail", body: "Swipe between your cards, see what each one spent and took in this month, and open a card for its full history." },
   { id: "income", tab: "plan", planView: "income", title: "Income and scholarships", body: "Record scholarships, allowances and family transfers with the dates you expect them. Only money you mark as received is counted, never what's merely expected." },
   { id: "invest", tab: "invest", title: "Your investments", body: "Add the shares you own to see today's value, gains and losses. Market shows the indices, the day's movers and any NSE share." },
-  { id: "profile", tab: "settings", title: "Profile and settings", body: "Connections like Groww, notifications, statements and privacy live here. You can replay this tour from Get help at any time." },
+  { id: "profile", tab: "settings", title: "Profile and settings", body: "Notifications, automation, statements and privacy live here. You can replay this tour from Get help at any time." },
 ];
 const WELCOME_MS = 5000;
 /** The spotlight glides between targets on a spring (no overshoot to speak of), and keeps its velocity

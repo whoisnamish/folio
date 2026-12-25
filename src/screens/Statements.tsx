@@ -2,11 +2,10 @@ import { useEffect, useMemo, useState, type JSX } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { api, type Account, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 
 import { fmtMonth, formatMoney, shiftMonth } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Empty, Skeleton, useLoad } from "../ui/kit.tsx";
+import { Empty, Skeleton, useLoad, toast } from "../ui/kit.tsx";
 import { barcode, buildAllStatements, buildStatement, totalsByCurrency, type AllStatement, type Statement } from "../ui/statement.ts";
 import { takeHandoff } from "../ui/prefs.ts";
 
@@ -46,7 +45,7 @@ export function Statements() {
     <div className="screen statements" style={{ gap: 16 }}>
       <header className="top-bar">
         <div className="row" style={{ gap: 10 }}><button className="circle-btn phone-only" aria-label="Back to Activity" onClick={() => go("activity")}><Icon name="back" /></button><h1 className="page-title">Statements</h1></div>
-        <GlassActionButton size="md" material="tinted" className="bg-[var(--green-900)] text-white" icon={<Icon name="download" />} onAction={download} pendingLabel="Preparing…" successLabel="Downloaded" errorLabel="Couldn’t make it. Try again" resetAfter={2200} disabled={!st && !sAll}>Download PDF</GlassActionButton>
+        <button className="hb dark" aria-label="Download PDF" onClick={async () => { try { await download(); toast("Statement downloaded"); } catch { toast("Couldn’t make it. Try again."); } }} disabled={!st && !sAll}><Icon name="download" />PDF</button>
       </header>
 
       <div className="st-controls">

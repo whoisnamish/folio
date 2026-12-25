@@ -19,7 +19,7 @@ import { decrypt, encrypt } from "../crypto.js";
 import { notifyPrefs, type NotifyPrefs, type User } from "../auth.js";
 import { formatMoney } from "../../shared/money.js";
 import { incomeSummary, monthSummary, spending, thisMonth, today } from "./summary.js";
-import { credsFor, quote } from "./groww.js";
+import { nseQuote } from "./nse.js";
 
 export interface Push { title: string; body: string; url?: string; tag?: string }
 type Kind = keyof NotifyPrefs;
@@ -355,15 +355,13 @@ export async function dailyChecks(user: User, day = today()): Promise<string[]> 
 
 async function investmentMoves(user: User, day: string): Promise<string[]> {
   const holdings = await all<{ symbol: string; quantity: number; currency: string }>("SELECT symbol, quantity, currency FROM holdings WHERE user_id = ? AND currency = 'INR'", user.id);
-  const creds = credsFor(user);
   const moves: { sym: string; pct: number; gain: number; ccy: string; qty: number; date: string }[] = [];
   for (const h of holdings) {
-    if (!creds) break;
     let q;
-    try { q = (await quote(creds, h.symbol)).data; } catch { continue; }
+    try { q = (await nseQuote(h.symbol.toUpperCase().replace(/^(NSE|BSE)[:_]|\.(NS|NSE|BO|BSE)$/g, ""))).data; } catch { continue; }
     if (q.dayChangePct == null || q.dayChange == null) continue;
     const pct = q.dayChangePct;
-    if (Math.abs(pct) >= 4) moves.push({ sym: h.symbol, pct, gain: h.quantity * q.dayChange, ccy: h.currency, qty: h.quantity, date: day });
+    if (Math.abs(pct) >= 4) moves.push({ sym: h.symbol.replace(/\.(NS|NSE|BO|BSE)$/i, ""), pct, gain: h.quantity * q.dayChange, ccy: h.currency, qty: h.quantity, date: day });
   }
   const sent: string[] = [];
   for (const mv of moves.sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct)).slice(0, 2)) {

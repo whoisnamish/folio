@@ -44,7 +44,7 @@ export function Cards() {
   return (
     <div className="screen stack" style={{ gap: 22 }}>
       <header className="top-bar">
-        <h1 className="page-title">Cards</h1>
+        <div className="row" style={{ gap: 10 }}><button className="circle-btn phone-only" aria-label="Back to Home" onClick={() => go("home")}><Icon name="back" /></button><h1 className="page-title">Cards</h1></div>
         <button className="circle-btn" aria-label="Add a card or wallet" onClick={() => openAccount("new")}><Icon name="plus" /></button>
       </header>
 

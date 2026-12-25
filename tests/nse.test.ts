@@ -16,6 +16,7 @@ before(async () => {
   setNse(async (s) => { if (down) throw new Error("offline"); return {
     listTools: async () => ({ tools: TOOLS[s] }), close: async () => {},
     callTool: async (name: string, a: any) => {
+      if (down) throw new Error("offline");
       calls.push(name); most = Math.max(most, ++atOnce); await new Promise((r) => setTimeout(r, 30)); atOnce--;
       if (a.symbol === "ZZZZ") return reply({ error: "Symbol 'ZZZZ' not found" });
       if (name === "cm_get_stock_quote") return reply({ stock: { symbol: a.symbol, lastTradedPrice: price, preClosePrice: 95, change: 5, perChange: 5.26, fiftyTwoWeekHigh: 120, fiftyTwoWeekLow: 80, volume: 10, latestTimestamp: "2026-12-24 16:00:28" } });
@@ -54,6 +55,11 @@ test("answers are shared for a minute, and at most three calls run at once", asy
   await Promise.all("ABCDEFGH".split("").map((s) => call("live", "cm_get_stock_quote", { symbol: s })));
   assert.equal(calls.length, 9); assert.ok(most <= 3, `${most} at once`);
 });
+test("prices rest while the market is closed", async () => {
+  const { marketOpen } = await import("../server/services/nse.js");
+  const at = (t: string) => marketOpen(Date.parse(`${t}+05:30`));
+  assert.deepEqual([at("2026-12-24T10:00"), at("2026-12-24T17:00"), at("2026-12-26T11:00")], [true, false, false]);
+});
 test("when NSE is down: the last good answer with its time, or a plain error", async () => {
   const { run } = await import("../server/db.js");
   const old = new Date(Date.now() - 3600e3).toISOString();
@@ -64,13 +70,12 @@ test("when NSE is down: the last good answer with its time, or a plain error", a
   assert.equal((await call("live", "cm_get_stock_quote", { symbol: "NEVERSEEN" })).status, 502);
   down = false;
 });
-test("shares are priced without a Groww key; history stops at the listing date", async () => {
+test("shares are priced, BSE symbols by their NSE price; history stops at the listing date", async () => {
   assert.equal((await post("/holdings", { symbol: "RELIANCE", name: "Reliance", quantity: 2, avgPrice: 90, currency: "INR" })).status < 300, true);
-  await post("/holdings", { symbol: "BSE:500325", name: "On BSE", quantity: 1, avgPrice: 10, currency: "INR" });
+  await post("/holdings", { symbol: "LT.BSE", name: "Larsen & Toubro", quantity: 1, avgPrice: 10, currency: "INR" });
   const p = (await get("/portfolio?range=3M")).body, h = p.holdings.find((x: any) => x.symbol === "RELIANCE");
   assert.equal(h.price, 100); assert.equal(h.gain, 20); assert.equal(h.priceDate, "2026-12-24T10:30:28.000Z", "NSE's own time");
-  assert.equal(p.holdings.find((x: any) => x.symbol !== "RELIANCE").price, null, "never a guess for BSE");
-  assert.equal(p.source, "nse");
+  assert.equal(p.holdings.find((x: any) => x.symbol !== "RELIANCE").price, 100);
   assert.equal((await get("/nse/stock/RELIANCE?range=1Y")).body.points.length, 2);
   assert.equal((await get("/nse/stock/ZZZZ")).status, 422);
 });

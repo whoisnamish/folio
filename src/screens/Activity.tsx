@@ -4,12 +4,10 @@ import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { dayLabel, formatMoney } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "@/components/liquid-glass/glass-button-group";
 import { Empty, Field, Skeleton, toast, useLoad } from "../ui/kit.tsx";
 import { TxRow } from "../ui/parts.tsx";
 import { LiquidPill } from "../ui/Liquid.tsx";
 import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
-import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 import { motion } from "motion/react";
 import { fromMinor } from "../../shared/money.ts";
 
@@ -20,7 +18,7 @@ const listKey = (d: object | null) => { if (!d) return 0; if (!keys.has(d)) keys
 const TYPES = [["", "All"], ["expense", "Expenses"], ["income", "Money in"], ["refund", "Refunds"], ["transfer", "Transfers"], ["review", "To review"]];
 
 export function Activity() {
-  const { version, accounts, categories, openTxn, openImport, go, user, setUser, refresh } = useApp();
+  const { version, accounts, categories, openTxn, openImport, go } = useApp();
   // The sidebar search and the Cards screen hand a query or an account filter over when they open Activity.
   const [q, setQ] = useState(() => takeHandoff("q") ?? "");
   const [type, setType] = useState(() => takeHandoff("type") ?? "");
@@ -39,8 +37,6 @@ export function Activity() {
   }, [q, type, f]);
   const { data, error, loading } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${query}`), [query, version]);
 
-  const newCount = (data?.transactions ?? []).filter((t) => t.isNew).length;
-  void user;
   const days = useMemo(() => {
     const map = new Map<string, Txn[]>();
     for (const t of data?.transactions ?? []) map.set(t.date, [...(map.get(t.date) ?? []), t]);
@@ -69,24 +65,15 @@ export function Activity() {
       <header className="top-bar">
         <h1 className="page-title">{title}</h1>
         <div className="row" style={{ gap: 8 }}>
-          <GlassButtonGroup size="lg" aria-label="Activity">
-            <GlassButtonGroupItem data-tap="statements" onClick={() => go("statements")}><Icon name="doc" />Statements</GlassButtonGroupItem>
-            <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem reveal="Export CSV" onClick={exportCsv} disabled={!data?.transactions.length}><Icon name="download" /></GlassButtonGroupItem>
-            <GlassButtonGroupItem reveal="Import messages" onClick={() => openImport()}><Icon name="tray" /></GlassButtonGroupItem>
-          </GlassButtonGroup>
+          <button className="circle-btn wide-only" aria-label="Import messages" onClick={() => openImport()}><Icon name="tray" /></button>
+          <button className="circle-btn" aria-label="Export CSV" onClick={exportCsv} disabled={!data?.transactions.length}><Icon name="download" /></button>
+          <button className="hb" onClick={() => go("statements")}><Icon name="doc" />Statements</button>
         </div>
       </header>
-      {newCount > 0 && (
-        <div className="notice" style={{ alignItems: "center" }}>
-          <Icon name="bell" /><span className="grow">{newCount} new since your last visit</span>
-          <GlassActionButton size="md" material="tinted" className="bg-[var(--green-900)] text-white" onAction={async () => { const r = await api("/review", { method: "POST" }); setUser(r.user); refresh(); toast("Marked as reviewed"); }} pendingLabel="Marking…" errorLabel="Try again">Mark reviewed</GlassActionButton>
-        </div>
-      )}
       <div className="row">
         <div className="search grow"><Icon name="search" /><input className="input" type="search" placeholder="Search merchant, category or note" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
         {/* Unfolds out of its button and folds back into it. */}
-        <GlassPopover>
+        <GlassPopover tempo="quick" surface="frosted">
           <GlassPopoverTrigger className="fl-btn" data-tap="filters">Filters{active ? ` · ${active}` : ""}</GlassPopoverTrigger>
           <GlassPopoverContent over="edge" align="end" className="fl-pop">
             <GlassPopoverTitle className="sr">Filters</GlassPopoverTitle>

@@ -1,8 +1,7 @@
-/** Small endpoints behind the everyday shortcuts: one-tap repeats, the bell, and anonymous tap counts. */
+/** Small endpoints behind the everyday shortcuts: one-tap repeats and the bell. */
 import { Router } from "express";
-import { all, get, run, tx } from "../db.js";
-import { h, bad, queryTransactions } from "./core.js";
-import { HttpError, isOwner, limit } from "../auth.js";
+import { all, get } from "../db.js";
+import { h, queryTransactions } from "./core.js";
 import { bankShort, money, monthName, shortDate, shortSource, when } from "../services/notify.js";
 import { incomeSummary, monthSummary, thisMonth, today } from "../services/summary.js";
 
@@ -65,38 +64,4 @@ extras.get("/notifications", h(async (req, res) => {
   const fresh = await queryTransactions(u, { newOnly: "1" }, 30);
   const recent = (fresh.length >= 8 ? fresh : await queryTransactions(u, {}, 40)).sort((a: any, b: any) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, Math.max(8, fresh.length));
   res.json({ alerts, recent, newCount: fresh.length });
-}));
-
-// ---------- anonymous tap counts ----------
-const SCREENS = ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market"];
-export const GRID = { cols: 20, row: 24 };
-const slug = /^[a-z][a-z0-9-]{0,39}$/;
-
-/** Adds to the counts. The body names spots on a grid, never what was on them, and nothing here is tied to the account. */
-extras.post("/taps", h(async (req, res) => {
-  await limit(`taps:${req.user.id}`, 60, 600e3);
-  const list = Array.isArray(req.body.taps) ? req.body.taps.slice(0, 100) : bad("Send a list of taps.");
-  const device = req.body.device === "desktop" ? "desktop" : "phone";
-  const sum = new Map<string, any[]>();
-  for (const t of list) {
-    const x = Math.trunc(Number(t?.x)), y = Math.trunc(Number(t?.y));
-    if (!SCREENS.includes(t?.screen) || !slug.test(String(t?.layer)) || !slug.test(String(t?.el)) || !(x >= 0 && x < GRID.cols) || !(y >= 0 && y < 400)) continue;
-    const k = [t.screen, t.layer, t.el, x, y].join("|"), v = sum.get(k);
-    if (v) v[5]++; else sum.set(k, [t.screen, t.layer, t.el, x, y, 1]);
-  }
-  await tx(async () => {
-    for (const [screen, layer, el, x, y, n] of sum.values())
-      await run("INSERT INTO tap_counts(day, screen, layer, el, device, gx, gy, n) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (day, screen, layer, el, device, gx, gy) DO UPDATE SET n = tap_counts.n + excluded.n", today(), screen, layer, el, device, x, y, n);
-  });
-  res.json({ ok: true });
-}));
-
-/** The heat map, for the owner only. Counts older than 90 days are dropped. */
-extras.get("/taps", h(async (req, res) => {
-  if (!isOwner(req.user)) throw new HttpError(404, "Not found.");
-  await run("DELETE FROM tap_counts WHERE day < ?", iso(Date.parse(today()) - 90 * DAY));
-  const since = iso(Date.parse(today()) - Math.min(90, Math.max(1, Number(req.query.days) || 14)) * DAY), device = req.query.device === "desktop" ? "desktop" : "phone";
-  const spots = await all("SELECT screen, layer, gx AS x, gy AS y, SUM(n) AS n FROM tap_counts WHERE day >= ? AND device = ? GROUP BY screen, layer, gx, gy", since, device);
-  const controls = await all("SELECT screen, layer, el, SUM(n) AS n FROM tap_counts WHERE day >= ? AND device = ? GROUP BY screen, layer, el ORDER BY SUM(n) DESC", since, device);
-  res.json({ grid: GRID, spots: spots.map((r: any) => ({ ...r, n: Number(r.n) })), controls: controls.map((r: any) => ({ ...r, n: Number(r.n) })) });
 }));

@@ -114,9 +114,6 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS due_day INTEGER;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_topup TEXT;
 -- Your plan for a holding, in your words ("Long-term keep", "Watch").
 ALTER TABLE holdings ADD COLUMN IF NOT EXISTS plan TEXT;
--- Groww: per-user key + secret (encrypted); holdings imported from Groww are marked so a re-sync updates them.
-ALTER TABLE users ADD COLUMN IF NOT EXISTS groww_key_enc TEXT;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS groww_secret_enc TEXT;
 ALTER TABLE holdings ADD COLUMN IF NOT EXISTS source TEXT;
 CREATE TABLE IF NOT EXISTS market_cache (key TEXT PRIMARY KEY, payload TEXT NOT NULL, fetched_at TEXT COLLATE "C" NOT NULL);
 CREATE TABLE IF NOT EXISTS rate_hits (key TEXT NOT NULL, at BIGINT NOT NULL);
@@ -146,19 +143,13 @@ CREATE TABLE IF NOT EXISTS plans (
 );
 CREATE INDEX IF NOT EXISTS plans_user ON plans(user_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ingest_last TEXT;
--- Anonymous tap counts for the heat map: how often each spot was tapped, per screen and day. There is
--- deliberately no user id, amount, shop or text here.
-CREATE TABLE IF NOT EXISTS tap_counts (
-  day TEXT COLLATE "C" NOT NULL, screen TEXT NOT NULL, layer TEXT NOT NULL, el TEXT NOT NULL, device TEXT NOT NULL,
-  gx INTEGER NOT NULL, gy INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, screen, layer, el, device, gx, gy)
-);
 `;
 /**
  * Detects whether the newest schema change is already in place (one query on a warm database).
  * When adding to SCHEMA, write the change idempotently and point this check at it.
  */
-const SCHEMA_CHECK = "SELECT to_regclass('public.tap_counts') IS NOT NULL AS t";
-const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue", "password_resets", "plans", "tap_counts"];
+const SCHEMA_CHECK = "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.users') AND attname = 'ingest_last' AND NOT attisdropped) AS t";
+const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue", "password_resets", "plans"];
 /**
  * Supabase exposes the public schema through its Data API. Row-level security with no policies
  * blocks that API entirely; the app connects as the table owner, which RLS does not restrict.

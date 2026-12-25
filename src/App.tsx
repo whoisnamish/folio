@@ -6,7 +6,7 @@ import { Icon } from "./ui/Icon.tsx";
 import { LogoMark } from "./ui/Logo.tsx";
 import { BootSplash } from "./ui/Boot.tsx";
 import { reducedMotion } from "./ui/spring.ts";
-import { ConfirmHost, setCacheOwner, toast, ToastHost, useMedia } from "./ui/kit.tsx";
+import { ConfirmHost, setCacheOwner, toast, ToastHost } from "./ui/kit.tsx";
 import { syncPush } from "./ui/push.ts";
 import { haptic } from "./ui/haptics.ts";
 import { Sky } from "./ui/Sky.tsx";
@@ -19,7 +19,6 @@ import { LiquidPill, useLiquidGlass } from "./ui/Liquid.tsx";
 import { FlingBlur } from "./ui/Fling.tsx";
 import { MotionConfig } from "motion/react";
 import { TxnActionsHost } from "./ui/txnActions.tsx";
-import { setTapScreen, startTaps } from "./ui/taps.ts";
 import { BellSheet, NewBell } from "./screens/Bell.tsx";
 
 /* Screens and sheets other than Home load on demand (and are fetched in the background after launch).
@@ -38,9 +37,7 @@ const AccountSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ de
 const ImportSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.ImportSheet })));
 const AddSheet = lazy(() => import("./screens/AddSheet.tsx").then((m) => ({ default: m.AddSheet })));
 const Lesson = lazy(() => import("./screens/Lesson.tsx").then((m) => ({ default: m.Lesson })));
-const HeatMap = lazy(() => import("./screens/HeatMap.tsx").then((m) => ({ default: m.HeatMap })));
 const Market = lazy(() => import("./screens/Market.tsx").then((m) => ({ default: m.Market })));
-const GlassTabs = lazy(() => import("./ui/GlassTabs.tsx"));
 const SearchSheet = lazy(() => import("./screens/SearchSheet.tsx").then((m) => ({ default: m.SearchSheet })));
 const GlassNews = lazy(() => import("./ui/GlassNews.tsx"));
 const TxnSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.TxnSheet })));
@@ -64,12 +61,12 @@ const MAIN: { id: string; label: string; icon: string; tab: Tab; type?: string }
 const PILLS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Overview", icon: "home" }, { id: "activity", label: "Activity", icon: "doc" }, { id: "cards", label: "Wallets", icon: "card" }, { id: "settings", label: "Settings", icon: "gear" },
 ];
-/** Phone tab bar, most used first. Profile is the avatar at the top of Home; adding is the + beside the bar. */
+/** Phone tab bar, most used first. Icons only; each is named for screen readers. Cards open from Home, Profile is the avatar there, and adding is the + beside the bar. */
 const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "home", label: "Home", icon: "home" }, { id: "activity", label: "Activity", icon: "list" }, { id: "plan", label: "Budget", icon: "pie" }, { id: "cards", label: "Cards", icon: "card" }, { id: "invest", label: "Invest", icon: "trend" },
+  { id: "home", label: "Home", icon: "home" }, { id: "activity", label: "Activity", icon: "list" }, { id: "plan", label: "Budget", icon: "pie" }, { id: "invest", label: "Invest", icon: "trend" },
 ];
 /** Screens reached from a tab keep that tab lit. */
-const UNDER: Partial<Record<Tab, Tab>> = { statements: "activity", market: "invest", settings: "home" };
+const UNDER: Partial<Record<Tab, Tab>> = { statements: "activity", market: "invest", settings: "home", cards: "home" };
 type Adding = { start: "expense" | "income" | "transfer"; copy?: Txn };
 
 /** Signing in is the one moment the whole page turns: a green glass wave carries Home in. Anywhere it can't play, Home just appears. */
@@ -94,12 +91,9 @@ export function App() {
   const [adding, setAdding] = useState<Adding | null>(null);
   const [bell, setBell] = useState(false);
   const [lesson, setLesson] = useState(false);
-  const [heat, setHeat] = useState(false);
   const [searching, setSearching] = useState(false);
   // Glass is drawn by the graphics chip and takes a moment to prepare: it waits until Home is up and quiet.
-  const phone = useMedia("(max-width: 899px)");
   const [settled, setSettled] = useState(false);
-  const [plainBar, setPlainBar] = useState(() => { try { return Date.now() - Number(localStorage.getItem("folio-plain-glass") ?? 0) < 30 * 864e5; } catch { return false; } });
   useEffect(() => {
     if (!user) { setSettled(false); return; }
     let idle = 0;
@@ -181,9 +175,7 @@ export function App() {
     const t = setTimeout(() => setLesson(true), 1400);
     return () => clearTimeout(t);
   }, [user?.id, user?.onboarded, user?.profile?.gesturesSeen, busy]);
-  useEffect(() => (user ? startTaps() : undefined), [user?.id]);
-  useEffect(() => { setTapScreen(tab); }, [tab]);
-  useEffect(() => { const l = () => setLesson(true), m = () => setHeat(true); addEventListener("folio:lesson", l); addEventListener("folio:heat", m); return () => { removeEventListener("folio:lesson", l); removeEventListener("folio:heat", m); }; }, []);
+  useEffect(() => { const l = () => setLesson(true); addEventListener("folio:lesson", l); return () => removeEventListener("folio:lesson", l); }, []);
   // Text shared into the installed app from the phone's share sheet opens the importer.
   useEffect(() => {
     if (!user) return;
@@ -234,12 +226,12 @@ export function App() {
   const showCard = (a: Account) => { handOff("card", String(a.id)); go("cards"); };
   const search = (q: string) => { handOff("q", q); go("activity"); };
 
-  const plainTabs = (
+  const tabBar = (
     <nav className="tabbar" aria-label="Main">
       <LiquidPill item=".tab" />
       {TABS.map((t) => (
-        <button key={t.id} className="tab" data-tap={`tab-${t.id}`} aria-current={(UNDER[tab] ?? tab) === t.id ? "page" : undefined} onClick={() => go(t.id)}>
-          <Icon name={t.icon} /><span>{t.label}</span>
+        <button key={t.id} className="tab" aria-label={t.label} title={t.label} aria-current={(UNDER[tab] ?? tab) === t.id ? "page" : undefined} onClick={() => go(t.id)}>
+          <Icon name={t.icon} />
         </button>
       ))}
     </nav>
@@ -310,7 +302,7 @@ export function App() {
         </main>
 
         <div className="dock">
-          {settled && phone && !plainBar ? <Suspense fallback={plainTabs}><GlassTabs tabs={TABS} current={UNDER[tab] ?? tab} exact={!UNDER[tab]} go={go} onSlow={() => setPlainBar(true)} /></Suspense> : plainTabs}
+          {tabBar}
           <button className="fab" data-tap="add" data-tour="add" aria-label="Add a transaction" onClick={() => setAdding({ start: "expense" })}><Icon name="plus" /></button>
         </div>
       </div>
@@ -325,7 +317,6 @@ export function App() {
       {tour && <Tour mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}
       {setup && <Setup mode={setup} onFinish={finishSetup} />}
       {lesson && <Lesson onClose={() => setLesson(false)} />}
-      {heat && user.owner && <HeatMap onClose={() => setHeat(false)} />}
       </Suspense>
       {settled && <Suspense fallback={null}><GlassNews /></Suspense>}
       <TxnActionsHost />

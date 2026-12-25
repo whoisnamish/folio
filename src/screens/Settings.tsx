@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Category } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { setTaps, tapsOn } from "../ui/taps.ts";
 import { CURRENCIES } from "../../shared/money.ts";
 import { fmtDate, formatMoney, initial, slotColor } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
@@ -13,7 +12,6 @@ import { Reveal } from "../ui/Reveal.tsx";
 import { takeHandoff, useTheme, type ThemePref } from "../ui/prefs.ts";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
-import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 const THEME_LABEL: Record<ThemePref, string> = { system: "System", light: "Light", dark: "Dark" };
 import { disablePush, enablePush, isIOS, pushState, sendTest, showLocal, type PushState, type TestResult } from "../ui/push.ts";
 import { haptic, hapticsOn } from "../ui/haptics.ts";
@@ -22,7 +20,7 @@ export function Settings() {
   const { user, setUser, accounts, categories, version, refresh, openAccount, openImport, startTour, go } = useApp();
   const theme = useTheme();
   const [cat, setCat] = useState<Category | "new" | null>(null);
-  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "theme" | "fx" | "categories" | "notify" | "privacy" | "accounts" | "devices" | "automation" | null>(() => { const h = takeHandoff("settings"); return h === "groww" ? "market" : h === "notify" ? "notify" : null; });
+  const [sheet, setSheet] = useState<"profile" | "password" | "theme" | "fx" | "categories" | "notify" | "privacy" | "accounts" | "devices" | "automation" | null>(() => { return takeHandoff("settings") === "notify" ? "notify" : null; });
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 
@@ -80,14 +78,13 @@ export function Settings() {
             <Row icon="user" title="Personal info" sub={user.email} onClick={() => setSheet("profile")} />
             <Row icon="inbox" title="Notifications" sub="Choose what Folio tells you about" onClick={() => setSheet("notify")} />
             <Row icon="doc" title="Statements" sub="Monthly statements to view and download" onClick={() => go("statements")} />
-            <Row icon="card" title="Accounts and cards" value={`${accounts.length}`} onClick={() => setSheet("accounts")} />
+            <Row icon="card" title="Accounts and cards" value={`${accounts.length}`} onClick={() => go("cards")} />
           </div>
         </section>
 
         <section className="rise">
           <div className="group-label">Connections</div>
           <div className="list rows2">
-            <Row icon="trend" title="Groww" sub="Live Indian share prices" value={user.marketSource === "owner" ? "Owner key" : user.hasMarketKey ? "Connected" : "Not set"} onClick={() => setSheet("market")} />
             <Row icon="spark" title="Appearance" sub="Light, dark or match your device" value={THEME_LABEL[theme.pref]} onClick={() => setSheet("theme")} />
             <Row icon="bolt" title="Automation" sub="Log bank texts and Apple Pay taps by themselves" value={user.hasIngestToken ? "On" : ""} onClick={() => setSheet("automation")} />
             <Row icon="tray" title="Paste bank messages" onClick={() => openImport()} />
@@ -101,7 +98,6 @@ export function Settings() {
             <Row icon="pie" title="Categories and budgets" value={`${categories.length}`} onClick={() => setSheet("categories")} />
             <Row icon="repeat" title="Learned merchants" value={`${rules.data?.rules.length ?? 0}`} onClick={() => setSheet("categories")} />
             {matchMedia("(pointer: coarse)").matches && <Row icon="wave" title="Learn the gestures" sub="Swipe, press and hold" onClick={() => window.dispatchEvent(new Event("folio:lesson"))} />}
-            {user.owner && <Row icon="spark" title="Heat map" sub="Where people tap on each screen" onClick={() => { go("home"); window.dispatchEvent(new Event("folio:heat")); }} />}
             <Row icon="refresh" title="Show setup next time" value={user.onboarded ? "Off" : "On"} onClick={async () => {
               try { const r = await api("/me", { method: "PATCH", body: { onboarded: !user.onboarded } }); setUser(r.user); toast(r.user.onboarded ? "Setup won't show next time" : "Setup will show next time you open Folio"); } catch (e: any) { toast(e.message); }
             }} />
@@ -124,8 +120,7 @@ export function Settings() {
       {sheet === "notify" && <SimpleSheet title="Notifications" onClose={() => setSheet(null)}><Notifications /></SimpleSheet>}
       {sheet === "privacy" && <SimpleSheet title="Privacy" onClose={() => setSheet(null)}>
         <p className="subhead">Passwords are hashed with scrypt, API keys are encrypted at rest, and every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV.</p>
-        <p className="subhead">Exchange rates come from the European Central Bank via Frankfurter; share prices from Groww using your own key. Nothing about you is sent to either.</p>
-        <TapSharing />
+        <p className="subhead">Exchange rates come from the European Central Bank via Frankfurter; share prices from NSE. Nothing about you is sent to either.</p>
         <button className="btn gray block" onClick={exportData}><Icon name="doc" />Download my data</button>
       </SimpleSheet>}
       {sheet === "accounts" && <SimpleSheet title="Accounts and cards" onClose={() => setSheet(null)}>
@@ -139,7 +134,6 @@ export function Settings() {
       {sheet === "password" && <PasswordSheet onClose={() => setSheet(null)} />}
       {sheet === "automation" && <AutomationSheet onClose={() => setSheet(null)} />}
       {sheet === "devices" && <SimpleSheet title="Signed-in devices" onClose={() => setSheet(null)}><Devices /></SimpleSheet>}
-      {sheet === "market" && <GrowwSheet onClose={() => setSheet(null)} />}
       {sheet === "theme" && <SimpleSheet title="Appearance" onClose={() => setSheet(null)}>
         <p className="subhead muted">Dark mode swaps the daytime sky for night clouds and a moon, and makes the glass smokier.</p>
         <Segmented label="Theme" value={theme.pref} onChange={theme.setPref} options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
@@ -392,69 +386,8 @@ function Devices() {
   );
 }
 
-/** The anonymous tap counts behind the heat map, and their off switch. */
-function TapSharing() {
-  const [on, setOn] = useState(tapsOn);
-  return (
-    <label className="r tap-share"><span className="rt">Help improve Folio<small>Counts which buttons get tapped, never by whom, and never your amounts, shops or text.</small></span>
-      <input type="checkbox" checked={on} onChange={(e) => { setTaps(e.target.checked); setOn(tapsOn()); haptic("selection"); }} /></label>
-  );
-}
-
 function SimpleSheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const sheet = useSheetClose(onClose);
   return <Sheet closeRef={sheet.ref} title={title} onClose={onClose} cancelLabel="Done">{children}</Sheet>;
 }
 
-/** Groww: TOTP key (no daily approval), approval key + secret, or a daily access token. */
-type GrowwMode = "totp" | "approval" | "token";
-const GROWW_MODES: Record<GrowwMode, { key: string; secret?: string; hint: string; help: string }> = {
-  totp: { key: "TOTP token", secret: "TOTP secret", hint: "The code under the QR (A–Z, 2–7)", help: "On Groww → Trading APIs, choose “Generate TOTP token”. Copy the token, then the secret shown under the QR code. No daily approval needed." },
-  approval: { key: "API key", secret: "API secret", hint: "Shown next to the key on Groww", help: "On Groww → Trading APIs, “Generate API key” gives a key and a secret. Each day it needs approving on Groww before prices load." },
-  token: { key: "Access token", hint: "", help: "Paste an access token generated on Groww. It expires every day at 6:00 IST." },
-};
-function GrowwSheet({ onClose }: { onClose: () => void }) {
-  const sheet = useSheetClose(onClose);
-  const { user, setUser, refresh } = useApp();
-  const [mode, setMode] = useState<GrowwMode>("totp");
-  const [key, setKey] = useState(""), [secret, setSecret] = useState(""), [error, setError] = useState("");
-  const [result, setResult] = useState<{ ok: boolean; holdings?: number; error?: string; check?: { mode: string; keyLength: number; secretLength: number; keyIsJwt: boolean } } | null>(null);
-  const m = GROWW_MODES[mode];
-  const ready = key.trim() && (!m.secret || secret.trim());
-  async function test() { setResult(null); try { setResult(await api("/portfolio/test", { method: "POST" })); } catch (e: any) { setResult({ ok: false, error: e.message }); } }
-  async function save(clear = false) {
-    setError("");
-    try {
-      const s = secret.trim();
-      const body = clear ? { growwKey: null, growwSecret: null } : { growwKey: key.trim(), growwSecret: !m.secret ? null : mode === "totp" ? `totp:${s}` : s };
-      const r = await api("/me/keys", { method: "PUT", body });
-      setUser(r.user); refresh(); setKey(""); setSecret("");
-      if (clear) { toast("Groww disconnected"); sheet.dismiss(); return; }
-      toast("Saved. Checking with Groww…"); test();
-    } catch (e: any) { setError(e.message); }
-  }
-  // Plain text boxes masked with CSS: browsers and password managers don't auto-fill those with a login password.
-  const secretBox = { type: "text", autoComplete: "off", autoCorrect: "off", autoCapitalize: "off", spellCheck: false, "data-1p-ignore": "", "data-lpignore": "true", "data-form-type": "other", className: "input masked" } as const;
-  const check = result?.check;
-  return (
-    <Sheet closeRef={sheet.ref} title="Groww" onClose={onClose} action={user.marketSource === "owner" ? undefined : <button className="btn plain" style={{ fontWeight: 700 }} disabled={!ready} onClick={() => save()}>Save</button>}>
-      {user.marketSource === "owner"
-        ? <><p className="subhead">This account uses the owner's Groww key from the server environment.</p>
-            <GlassActionButton material="tinted" className="w-full bg-white/75 dark:bg-black/60 dark:text-white" onAction={test} pendingLabel="Checking with Groww…" successLabel="Checked" resetAfter={1600}>Test connection</GlassActionButton>
-            {result && <div className={`notice ${result.ok ? "" : "over"}`} role="status"><Icon name={result.ok ? "check" : "warn"} /><span>{result.ok ? `Connected. Groww returned ${result.holdings} holding${result.holdings === 1 ? "" : "s"}.` : result.error}</span></div>}</>
-        : <>
-          <p className="subhead muted">Folio reads live NSE prices and your demat holdings with your own Groww Trade API key.</p>
-          <Segmented label="Key type" value={mode} onChange={(v) => { setMode(v); setError(""); }} options={[{ value: "totp", label: "TOTP" }, { value: "approval", label: "Key + secret" }, { value: "token", label: "Access token" }]} />
-          <p className="caption muted">{m.help}</p>
-          <Field label={m.key}><input {...secretBox} name="groww-key" value={key} onChange={(e) => setKey(e.target.value)} placeholder={user.hasMarketKey ? "A key is saved (hidden). Paste to replace" : "Paste from Groww"} /></Field>
-          {m.secret && <Field label={m.secret}><input {...secretBox} name="groww-secret" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={m.hint} /></Field>}
-          <p className="caption faint">Encrypted on the server, never shown again or sent to your browser, and used only for your account.</p>
-          {error && <p className="error" role="alert">{error}</p>}
-          {user.hasMarketKey && <GlassActionButton material="tinted" className="w-full bg-white/75 dark:bg-black/60 dark:text-white" onAction={test} pendingLabel="Checking with Groww…" successLabel="Checked" resetAfter={1600}>Test connection</GlassActionButton>}
-          {result && <div className={`notice ${result.ok ? "" : "over"}`} role="status"><Icon name={result.ok ? "check" : "warn"} /><span>{result.ok ? `Connected. Groww returned ${result.holdings} holding${result.holdings === 1 ? "" : "s"}.` : result.error}</span></div>}
-          {check && <p className="caption muted">Saved: {check.mode === "totp" ? "TOTP" : check.mode === "approval" ? "key + secret" : "access token"} · key {check.keyLength} characters{check.keyIsJwt ? "" : " (doesn't look like a Groww key, which starts “eyJ”)"}{check.mode !== "token" ? ` · secret ${check.secretLength} characters` : ""}</p>}
-          {user.hasMarketKey && <button className="btn danger block" onClick={() => save(true)}>Disconnect Groww</button>}
-        </>}
-    </Sheet>
-  );
-}

@@ -33,14 +33,35 @@ async function open(server: NseServer): Promise<Wire> {
 }
 let connect = open;
 /** Tests swap in a pretend NSE. */
-export function setNse(f: typeof open | null) { connect = f ?? open; tools.clear(); }
+export function setNse(f: typeof open | null) { connect = f ?? open; tools.clear(); lines.clear(); }
 
 let busy = 0; const waiting: (() => void)[] = [];
+/** One open connection per server, reused: opening one costs more than the question itself. */
+const lines = new Map<NseServer, { wire: Promise<Wire>; used: number }>();
+const IDLE = 45e3;
+function line(server: NseServer): Promise<Wire> {
+  const l = lines.get(server);
+  if (l && Date.now() - l.used < IDLE) { l.used = Date.now(); return l.wire; }
+  if (l) hangUp(server);
+  const wire = connect(server); wire.catch(() => {});
+  lines.set(server, { wire, used: Date.now() });
+  setTimeout(() => { const x = lines.get(server); if (x && x.wire === wire && Date.now() - x.used >= IDLE) hangUp(server); }, IDLE * 2).unref?.();
+  return wire;
+}
+function hangUp(server: NseServer) { const l = lines.get(server); lines.delete(server); l?.wire.then((w) => w.close()).catch(() => {}); }
 async function withClient<T>(server: NseServer, fn: (c: Wire) => Promise<T>): Promise<T> {
-  if (busy >= 3) { if (waiting.length >= 30) throw new Error("busy"); await new Promise<void>((r) => waiting.push(r)); }
+  if (busy >= 3) { if (waiting.length >= 60) throw new Error("busy"); await new Promise<void>((r) => waiting.push(r)); }
   busy++;
-  try { const c = await connect(server); try { return await fn(c); } finally { await c.close().catch(() => {}); } }
-  finally { busy--; waiting.shift()?.(); }
+  try {
+    const reused = lines.has(server);
+    try { return await fn(await line(server)); }
+    catch (e) {
+      if (e instanceof NseSaysNo) throw e;
+      hangUp(server);
+      if (!reused) throw e;
+      return await fn(await line(server)); // an old connection may simply have gone quiet: once more on a new one
+    }
+  } finally { busy--; waiting.shift()?.(); }
 }
 
 const tools = new Map<NseServer, { at: number; list: NseTool[] }>();
@@ -76,14 +97,25 @@ export function checkArgs(schema: Schema, args: unknown): Record<string, unknown
   return out;
 }
 
+/** Monday to Friday, 9:00 to 16:15 in India (a little either side of trading). Outside it, prices don't move. */
+export function marketOpen(at = Date.now()) {
+  const d = new Date(at + 5.5 * 3600e3), m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  return d.getUTCDay() >= 1 && d.getUTCDay() <= 5 && m >= 540 && m <= 975;
+}
+const ttl = (server: NseServer) => (server === "live" && !marketOpen() ? 30 * 60e3 : TTL[server]);
+
 const flying = new Map<string, Promise<NseResult>>();
+/** A call someone asked for: the tool must exist and the inputs must fit it. */
 export async function nseCall(server: NseServer, name: string, args: unknown = {}): Promise<NseResult> {
   const tool = HIDDEN.has(name) ? undefined : (await nseTools(server)).find((t) => t.name === name);
   if (!tool) throw new HttpError(404, "NSE has no tool by that name.");
-  const a = checkArgs(tool.inputSchema, args);
+  return ask(server, name, checkArgs(tool.inputSchema, args));
+}
+/** The call itself, cached and shared. Folio's own calls come straight here. */
+async function ask(server: NseServer, name: string, a: Record<string, unknown>): Promise<NseResult> {
   const key = `nse:${server}:${name}:${createHash("sha256").update(JSON.stringify(Object.entries(a).sort(([x], [y]) => (x < y ? -1 : 1)))).digest("hex").slice(0, 24)}`;
   const row = await get<{ payload: string; fetched_at: string }>("SELECT payload, fetched_at FROM market_cache WHERE key = ?", key);
-  if (row && Date.now() - Date.parse(row.fetched_at) < TTL[server]) return { data: JSON.parse(row.payload), fetchedAt: row.fetched_at, stale: false };
+  if (row && Date.now() - Date.parse(row.fetched_at) < ttl(server)) return { data: JSON.parse(row.payload), fetchedAt: row.fetched_at, stale: false };
   const running = flying.get(key); if (running) return running;
   const p = (async (): Promise<NseResult> => {
     try {
@@ -108,11 +140,11 @@ export async function nseCall(server: NseServer, name: string, args: unknown = {
   return p;
 }
 
-// ---- prices for the portfolio, for people without a Groww key
+// ---- prices for the portfolio
 /** "2026-12-24 16:00:28" is India time. */
 const istToIso = (s: unknown) => { const t = Date.parse(`${String(s).replace(" ", "T")}+05:30`); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
 export async function nseQuote(symbol: string) {
-  const r = await nseCall("live", "cm_get_stock_quote", { symbol }), s = r.data?.stock;
+  const r = await ask("live", "cm_get_stock_quote", { symbol }), s = r.data?.stock;
   if (!s || !(s.lastTradedPrice > 0)) throw new HttpError(404, `No price for ${symbol} on NSE.`);
   return { data: { last: s.lastTradedPrice as number, prevClose: (s.preClosePrice || null) as number | null, dayChange: (s.change ?? null) as number | null, dayChangePct: (s.perChange ?? null) as number | null, high52: (s.fiftyTwoWeekHigh || null) as number | null, low52: (s.fiftyTwoWeekLow || null) as number | null, volume: (s.volume ?? null) as number | null },
     fetchedAt: istToIso(s.latestTimestamp) ?? r.fetchedAt, stale: r.stale };
@@ -122,7 +154,7 @@ export async function nseHistory(symbol: string, months: number) {
   const out = new Map<string, number>(); let end = "today";
   for (let left = months; left > 0; left -= 3) {
     let d: any;
-    try { d = (await nseCall("history", "get_stock_history", { symbol, months: Math.min(3, left), endDate: end })).data; }
+    try { d = (await ask("history", "get_stock_history", { symbol, months: Math.min(3, left), endDate: end })).data; }
     catch (e) { if (out.size) break; throw e; } // past the listing date: that's the end of its history
     for (const p of d.data ?? []) if (p.close > 0 && (p.series ?? "EQ") !== "BL") out.set(p.date, p.close);
     if (!d.next_end_date) break; end = d.next_end_date;

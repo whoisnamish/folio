@@ -5,7 +5,6 @@ import { ACCENTS } from "../../shared/accents.js";
 import { suggestTheme } from "../../shared/cardThemes.js";
 import { MAX_WATCH, SYMBOL_RE } from "../../shared/tradingview.js";
 import { encrypt, randomToken, sha256, verifyPassword } from "../crypto.js";
-import { TOTP_PREFIX } from "../services/groww.js";
 import { CURRENCIES, convertMinor, toMinor } from "../../shared/money.js";
 import { identifyMerchant, merchantKey } from "../../shared/merchants.js";
 import { messagesFromFile, splitMessages } from "../../shared/sms.js";
@@ -107,25 +106,6 @@ core.patch("/me", h(async (req, res) => {
   // Guided-tour progress, so a reload resumes at the same step.
   if (b.tourStep !== undefined) await run("UPDATE users SET tour_step=? WHERE id=?", Math.max(0, Math.min(10, Math.trunc(Number(b.tourStep)) || 0)), u.id);
   res.json({ user: publicUser(await userRow(u.id)) });
-}));
-core.put("/me/keys", h(async (req, res) => {
-  for (const [field, col] of [["growwKey", "groww_key_enc"], ["growwSecret", "groww_secret_enc"]] as const) {
-    const v = req.body[field];
-    if (v === undefined) continue;
-    // Keys never contain whitespace: drop spaces and line breaks a copy may carry, and a pasted "Bearer " prefix.
-    let key = v === null ? null : String(v).replace(/^\s*Bearer\s+/i, "").replace(/\s+/g, "");
-    // Browsers like to fill a saved login password into hidden key boxes. Catch that instead of saving it.
-    if (key && await verifyPassword(key.replace(TOTP_PREFIX, ""), req.user.pass_hash).catch(() => false)) bad("That's your Folio password, not a key. Your browser probably filled it in. Clear the box and paste the value from Groww.");
-    if (field === "growwSecret" && key?.startsWith(TOTP_PREFIX)) {
-      const seed = key.slice(TOTP_PREFIX.length).toUpperCase().replace(/=+$/, "");
-      if (!/^[A-Z2-7]{16,128}$/.test(seed)) bad("That doesn't look like a TOTP secret. It's the letters-and-digits code under the QR on Groww (A–Z and 2–7).");
-      key = TOTP_PREFIX + seed;
-    }
-    // Groww API keys and access tokens are long signed tokens (often 500+ characters).
-    if (key !== null && (key.replace(TOTP_PREFIX, "").length < 8 || key.length > 8000)) bad(key.length < 8 ? "That key looks too short. Paste the whole key." : "That key is longer than any Groww key. Check that only the key was pasted.");
-    await run(`UPDATE users SET ${col} = ? WHERE id = ?`, key ? encrypt(key) : null, req.user.id);
-  }
-  res.json({ user: publicUser(await userRow(req.user.id)) });
 }));
 core.post("/me/ingest-token", h(async (req, res) => {
   const token = `folio_${randomToken(24)}`;

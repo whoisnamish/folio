@@ -3,7 +3,6 @@ import { all, get, run, insert, now } from "../db.js";
 import { h, bad, idOf } from "./core.js";
 import { HttpError, type User } from "../auth.js";
 import { CURRENCIES } from "../../shared/money.js";
-import { candles, credsFor, holdings as growwHoldings, isRange, MarketError, quote, type Range } from "../services/groww.js";
 import { nseHistory, nseQuote } from "../services/nse.js";
 import { liveRates, previousRates } from "../services/fxlive.js";
 
@@ -16,57 +15,40 @@ export interface HoldingView {
   value: number | null; gain: number | null; gainPct: number | null; stale: boolean; error: string | null; allocationPct: number | null;
 }
 
+const RANGES = ["1W", "1M", "3M", "1Y"] as const;
+type Range = (typeof RANGES)[number];
+const MONTHS: Record<Range, number> = { "1W": 1, "1M": 1, "3M": 3, "1Y": 12 };
+/** "LT.BSE", "BSE:LT", "LT.NS" → "LT": the big companies trade on both exchanges under one symbol, and NSE's price is used. */
+export const nseSymbol = (s: string) => s.toUpperCase().replace(/^(NSE|BSE)[:_]|\.(NS|NSE|BO|BSE)$/g, "");
+
 /**
- * Portfolio maths. Prices come from Groww (NSE/BSE, rupees), so only INR holdings are priced; anything
- * else counts at cost and is never valued by guesswork.
+ * Portfolio maths. Prices come from NSE, in rupees, a few minutes behind; anything that isn't an Indian
+ * share counts at cost and is never valued by guesswork.
  */
-export async function portfolioView(user: User, force = false, range: Range = "1M") {
-  const creds = credsFor(user);
+export async function portfolioView(user: User, range: Range = "1M") {
   const rows = await all<any>("SELECT * FROM holdings WHERE user_id = ? ORDER BY symbol", user.id);
   const holdings: HoldingView[] = [];
   const histories = new Map<string, { t: number; close: number }[]>();
-  let notice: string | null = null;
   let fetchedAt: string | null = null;
   const priceOne = async (r: any): Promise<HoldingView> => {
     const v: HoldingView = {
       id: r.id, symbol: r.symbol, name: r.name, quantity: r.quantity, avgPrice: r.avg_price, currency: r.currency, cost: round(r.quantity * r.avg_price), plan: r.plan ?? null,
       price: null, priceDate: null, previousClose: null, dayChange: null, dayChangePct: null, value: null, gain: null, gainPct: null, stale: false, error: null, allocationPct: null,
     };
-    if (creds && r.currency === "INR") {
-      try {
-        const q = await quote(creds, r.symbol, force);
-        v.price = q.data.last; v.stale = q.stale; v.priceDate = q.fetchedAt;
-        if (!fetchedAt || q.fetchedAt < fetchedAt) fetchedAt = q.fetchedAt;
-        if (q.stale) notice = "Some prices could not be refreshed; showing the last saved values.";
-        v.value = round(r.quantity * v.price);
-        v.gain = round(v.value - v.cost);
-        v.gainPct = v.cost ? round((v.gain / v.cost) * 100) : null;
-        if (q.data.prevClose != null) { v.previousClose = q.data.prevClose; v.dayChange = round(r.quantity * (q.data.dayChange ?? 0)); v.dayChangePct = q.data.dayChangePct != null ? round(q.data.dayChangePct) : null; }
-        try { histories.set(r.symbol, (await candles(creds, r.symbol, range, force)).data); } catch { /* the chart simply leaves this holding out */ }
-      } catch (e) {
-        v.error = e instanceof MarketError ? e.message : "Price unavailable.";
-        if (e instanceof MarketError && e.code !== "not_found") notice = e.message;
-      }
-    } else if (r.currency !== "INR") v.error = "Only Indian shares are priced.";
-    else if (/^BSE[:_]|\.(BO|BSE)$/i.test(r.symbol)) v.error = "BSE prices need a Groww key.";
-    else {
-      // No Groww key: NSE's public data, a few minutes behind.
-      const symbol = String(r.symbol).toUpperCase().replace(/^NSE[:_]|\.(NS|NSE)$/g, "");
-      try {
-        const months = { "1W": 1, "1M": 1, "3M": 3, "1Y": 12 }[range as string];
-        const past = months ? nseHistory(symbol, months).catch(() => []) : null; // asked for alongside the price
-        const q = await nseQuote(symbol);
-        v.price = q.data.last; v.stale = q.stale; v.priceDate = q.fetchedAt;
-        if (!fetchedAt || q.fetchedAt < fetchedAt) fetchedAt = q.fetchedAt;
-        v.value = round(r.quantity * v.price); v.gain = round(v.value - v.cost); v.gainPct = v.cost ? round((v.gain / v.cost) * 100) : null;
-        if (q.data.prevClose != null) { v.previousClose = q.data.prevClose; v.dayChange = round(r.quantity * (q.data.dayChange ?? 0)); v.dayChangePct = q.data.dayChangePct != null ? round(q.data.dayChangePct) : null; }
-        if (past) { const pts = await past; if (pts.length > 1) histories.set(r.symbol, range === "1W" ? pts.slice(-6) : pts); }
-      } catch (e: any) { v.error = e?.message ?? "Price unavailable."; }
-    }
+    if (r.currency !== "INR") { v.error = "Only Indian shares are priced."; return v; }
+    const symbol = nseSymbol(r.symbol);
+    try {
+      const past = nseHistory(symbol, MONTHS[range]).catch(() => []); // asked for alongside the price
+      const q = await nseQuote(symbol);
+      v.price = q.data.last; v.stale = q.stale; v.priceDate = q.fetchedAt;
+      if (!fetchedAt || q.fetchedAt < fetchedAt) fetchedAt = q.fetchedAt;
+      v.value = round(r.quantity * v.price); v.gain = round(v.value - v.cost); v.gainPct = v.cost ? round((v.gain / v.cost) * 100) : null;
+      if (q.data.prevClose != null) { v.previousClose = q.data.prevClose; v.dayChange = round(r.quantity * (q.data.dayChange ?? 0)); v.dayChangePct = q.data.dayChangePct != null ? round(q.data.dayChangePct) : null; }
+      const pts = await past; if (pts.length > 1) histories.set(r.symbol, range === "1W" ? pts.slice(-6) : pts);
+    } catch (e: any) { v.error = e?.message ?? "Price unavailable."; }
     return v;
   };
-  // Groww one at a time, as its limits prefer; NSE is already held to three at once.
-  if (creds) for (const r of rows) holdings.push(await priceOne(r)); else holdings.push(...await Promise.all(rows.map(priceOne)));
+  holdings.push(...await Promise.all(rows.map(priceOne)));
   // Totals are per currency: values in different currencies are not added together.
   const totals = [...new Set(holdings.map((x) => x.currency))].map((currency) => {
     const hs = holdings.filter((x) => x.currency === currency), priced = hs.filter((x) => x.value != null);
@@ -92,56 +74,15 @@ export async function portfolioView(user: User, force = false, range: Range = "1
   const by = (f: (x: HoldingView) => number | null, dir: 1 | -1) => [...priced].filter((x) => (f(x) ?? 0) * dir > 0).sort((a, b) => dir * ((f(b) ?? 0) - (f(a) ?? 0))).slice(0, 3)
     .map((x) => ({ symbol: x.symbol, name: x.name, currency: x.currency, dayChange: x.dayChange, dayChangePct: x.dayChangePct, gain: x.gain, gainPct: x.gainPct }));
   return {
-    holdings, totals, notice, hasKey: !!creds, source: creds?.kind ?? (rows.length ? "nse" : null), fetchedAt, range,
+    holdings, totals, fetchedAt, range,
     contributors: { dayUp: by((x) => x.dayChange, 1), dayDown: by((x) => x.dayChange, -1), totalUp: by((x) => x.gain, 1), totalDown: by((x) => x.gain, -1) },
     movers: priced.filter((x) => Math.abs(x.dayChangePct ?? 0) >= 3).map((x) => ({ symbol: x.symbol, name: x.name, dayChangePct: x.dayChangePct })),
   };
 }
 
-const needCreds = (user: User) => credsFor(user) ?? (() => { throw new HttpError(400, "Connect Groww in Settings first."); })();
-const marketFail = (e: unknown): never => { throw e instanceof MarketError ? new HttpError(e.code === "rate_limit" ? 429 : e.code === "not_found" ? 404 : 502, e.message) : e; };
-const rangeOf = (q: unknown): Range => (isRange(String(q ?? "").toUpperCase()) ? (String(q).toUpperCase() as Range) : "1M");
+const rangeOf = (q: unknown): Range => { const r = String(q ?? "").toUpperCase() as Range; return RANGES.includes(r) ? r : "1M"; };
 
-portfolio.get("/portfolio", h(async (req, res) => res.json(await portfolioView(req.user, req.query.refresh === "1", rangeOf(req.query.range)))));
-
-/** One stock: live quote, price history for the range, and the user's position in it if any. */
-portfolio.get("/portfolio/stock/:symbol", h(async (req, res) => {
-  const symbol = String(req.params.symbol).toUpperCase();
-  if (!/^[A-Z0-9:&.\-]{1,24}$/.test(symbol)) bad("Enter a valid symbol.");
-  const c = needCreds(req.user), range = rangeOf(req.query.range);
-  // ?refresh=1 asks Groww for the price right now instead of the copy cached for up to two minutes.
-  const q = await quote(c, symbol, req.query.refresh === "1").catch(marketFail);
-  const k = await candles(c, symbol, range).catch(() => null);
-  const holding = await get<any>("SELECT id, quantity, avg_price AS \"avgPrice\", name FROM holdings WHERE user_id = ? AND symbol = ?", req.user.id, symbol);
-  res.json({ symbol, quote: q.data, stale: q.stale, fetchedAt: q.fetchedAt, range, points: k?.data ?? [], holding: holding ?? null });
-}));
-
-/** Pull the demat holdings from Groww: new symbols are added, ones imported before are updated. */
-portfolio.post("/portfolio/sync", h(async (req, res) => {
-  const c = needCreds(req.user);
-  const list = await growwHoldings(c).catch(marketFail);
-  let added = 0, updated = 0;
-  for (const g of list) {
-    const prev = await get<any>("SELECT id FROM holdings WHERE user_id = ? AND symbol = ?", req.user.id, g.symbol);
-    if (prev) { await run("UPDATE holdings SET quantity=?, avg_price=?, source='groww' WHERE id=?", g.quantity, g.avgPrice, prev.id); updated++; }
-    else { await run("INSERT INTO holdings(user_id,symbol,name,quantity,avg_price,currency,plan,created_at,source) VALUES (?,?,?,?,?,?,?,?,?)", req.user.id, g.symbol, g.symbol, g.quantity, g.avgPrice, "INR", null, now(), "groww"); added++; }
-  }
-  res.json({ added, updated, total: list.length });
-}));
-
-/** Check the saved Groww credentials end to end and say exactly what failed (the key itself is never returned). */
-portfolio.post("/portfolio/test", h(async (req, res) => {
-  const c = credsFor(req.user);
-  if (!c) return res.json({ ok: false, source: null, error: "No Groww key is saved for this account. Add one below, or set GROWW_API_KEY and GROWW_API_SECRET (or GROWW_ACCESS_TOKEN) with GROWW_OWNER_EMAIL in the server's environment." });
-  try {
-    const list = await growwHoldings(c);
-    res.json({ ok: true, source: c.kind, holdings: list.length });
-  } catch (e) {
-    // Shapes only (lengths and kind), never the values, so a wrong paste can be spotted.
-    const check = c.kind === "user" ? { mode: c.totpSeed ? "totp" : c.secret ? "approval" : "token", keyLength: (c.apiKey ?? c.token ?? "").length, secretLength: (c.secret ?? c.totpSeed ?? "").length, keyIsJwt: /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(c.apiKey ?? c.token ?? "") } : undefined;
-    res.json({ ok: false, source: c.kind, check, error: e instanceof MarketError ? e.message : "Unexpected error talking to Groww." });
-  }
-}));
+portfolio.get("/portfolio", h(async (req, res) => res.json(await portfolioView(req.user, rangeOf(req.query.range)))));
 
 /** Live exchange rates for showing a balance in another currency. */
 portfolio.get("/fx/live", h(async (req, res) => {

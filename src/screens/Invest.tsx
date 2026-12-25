@@ -6,15 +6,14 @@ import { useApp } from "../ctx.ts";
 import { CURRENCIES } from "../../shared/money.ts";
 import { formatMoney, pct, plain, relTime, signed } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "@/components/liquid-glass/glass-button-group";
-import { Empty, Field, Notice, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
+import { Empty, Field, Notice, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { CountUp } from "../ui/motion.tsx";
 import { handOff, useHideAmounts } from "../ui/prefs.ts";
 import TradingViewWidget from "@/components/TradingViewWidget";
 import { MarketSheet } from "./MarketSheet.tsx";
 import { MarketStock } from "./Market.tsx";
 
-const RANGES = ["1D", "1W", "1M", "3M", "1Y", "ALL"] as const;
+const RANGES = ["1W", "1M", "3M", "1Y"] as const;
 type Range = (typeof RANGES)[number];
 const cls = (n: number | null | undefined) => (n == null || n === 0 ? "muted" : n > 0 ? "pos" : "neg");
 const initials = (s: string) => s.replace(/[^A-Z0-9]/gi, "").slice(0, 2).toUpperCase();
@@ -23,34 +22,21 @@ const MASK = "••••••";
 export function Invest() {
   const { version, refresh, go } = useApp();
   const [range, setRange] = useState<Range>("1M");
-  const [force, setForce] = useState(0);
-  const { data, error, loading } = useLoad(() => api(`/portfolio?range=${range}${force ? "&refresh=1" : ""}`), [version, range, force]);
+  const { data, error, loading } = useLoad(() => api(`/portfolio?range=${range}`), [version, range]);
   const [edit, setEdit] = useState<any | "new" | null>(null);
   const [stock, setStock] = useState<string | null>(null);
-  const [side, setSide] = useState<"up" | "down">("up");
-  const [syncing, setSyncing] = useState(false);
+  const [picked, setSide] = useState<"up" | "down" | null>(null);
   const [hide] = useHideAmounts();
   const [market, setMarket] = useState(false);
   const watch = useApp().user.marketSymbols ?? [];
 
-  async function sync() {
-    setSyncing(true); haptic("light");
-    try { const r = await api("/portfolio/sync", { method: "POST" }); toast(r.total ? `Synced ${r.total} holding${r.total === 1 ? "" : "s"} from Groww` : "No holdings in your Groww account"); haptic("success"); refresh(); }
-    catch (e: any) { haptic("error"); toast(e.message); }
-    finally { setSyncing(false); }
-  }
-  const connect = () => { handOff("settings", "groww"); go("settings"); };
 
   const head = (
     <header className="top-bar" data-tour="invest">
       <h1 className="page-title">Invest</h1>
       <div className="row" style={{ gap: 8 }}>
-        <GlassButtonGroup size="lg" aria-label="Investments">
-          {data?.hasKey && <GlassButtonGroupItem reveal="Sync from Groww" onClick={sync} disabled={syncing}><Icon name="refresh" style={syncing || loading ? { opacity: 0.4 } : undefined} /></GlassButtonGroupItem>}
-          <GlassButtonGroupItem data-tap="market" onClick={() => go("market")}><Icon name="search" />Market</GlassButtonGroupItem>
-          <GlassButtonGroupSeparator />
-          <GlassButtonGroupItem reveal="Add holding" onClick={() => setEdit("new")}><Icon name="plus" /></GlassButtonGroupItem>
-        </GlassButtonGroup>
+        <button className="circle-btn" aria-label="Add a share you own" onClick={() => setEdit("new")}><Icon name="plus" /></button>
+        <button className="hb" data-tap="market" onClick={() => go("market")}><Icon name="trend" />Market</button>
       </div>
     </header>
   );
@@ -62,20 +48,13 @@ export function Invest() {
   const startV = hist[0]?.value, endV = inr?.value ?? null;
   const rangeChg = startV && endV != null ? endV - startV : null, rangePct = rangeChg != null && startV ? (rangeChg / startV) * 100 : null;
   const priced = data.holdings.filter((h: any) => h.dayChangePct != null);
+  const side = picked ?? (priced.length && !priced.some((h: any) => h.dayChangePct > 0) ? "down" : "up"); // on a red day, start with what moved
   const movers = [...priced].filter((h: any) => (side === "up" ? h.dayChangePct >= 0 : h.dayChangePct < 0)).sort((a: any, b: any) => (side === "up" ? b.dayChangePct - a.dayChangePct : a.dayChangePct - b.dayChangePct)).slice(0, 6);
   const others = data.totals.filter((t: any) => t.currency !== "INR");
 
   return (
     <div className="screen stack" style={{ gap: 20 }}>
       {head}
-      {!data.hasKey && data.holdings.length > 0 && (
-        <button className="upgrade" onClick={connect}>
-          <span className="ic"><Icon name="trend" /></span>
-          <span className="grow"><b>Connect Groww</b><small>Bring in your demat holdings automatically, with your own Groww key</small></span>
-          <Icon name="chevron" width={18} height={18} />
-        </button>
-      )}
-      {data.notice && data.hasKey && <Notice kind="warning">{data.notice}</Notice>}
 
       {data.holdings.length === 0 ? (
         <div className="card"><Empty icon="trend" title="Nothing invested yet">
@@ -83,46 +62,45 @@ export function Invest() {
           <div className="row" style={{ gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
             <button className="btn primary small" onClick={() => go("market")}>See the market</button>
             <button className="btn tinted small" onClick={() => setEdit("new")}>Add a share I own</button>
-            {data.hasKey ? <button className="btn tinted small" onClick={sync}>Sync from Groww</button> : <button className="btn plain small" onClick={connect}>Connect Groww</button>}
           </div>
         </Empty></div>
       ) : (<>
-        <section className="inv-hero rise" aria-label="Portfolio value">
+        <div className="panel inv-top rise">
+        <section className="inv-hero" aria-label="Portfolio value">
           <div className="k">Portfolio value</div>
           <div className="big-num num">{inr ? (hide ? MASK : <CountUp id="pf-value" value={inr.value} format={(v) => plain(v, "INR")} />) : "—"}</div>
           {inr && <div className={`chg ${(rangeChg ?? inr.dayChange ?? 0) >= 0 ? "up" : "down"}`}>
             <span className="pill num">{pct(rangePct ?? inr.dayChangePct)}</span>
             <span className={`num ${cls(rangeChg ?? inr.dayChange)}`}>{hide ? "" : signed(rangeChg ?? inr.dayChange ?? 0, "INR")}</span>
-            <span className="muted" style={{ fontWeight: 500 }}>{range === "ALL" ? "all time" : range === "1D" ? "today" : `past ${range.toLowerCase().replace("w", " week").replace("m", " month").replace("y", " year")}`}</span>
+            <span className="muted" style={{ fontWeight: 500 }}>{`past ${range.toLowerCase().replace("w", " week").replace("m", " month").replace("y", " year")}`}</span>
           </div>}
         </section>
 
         {hist.length > 1 && <LineChart key={range} points={hist.map((p) => ({ t: p.t, v: p.value }))} range={range} hide={hide} />}
-        <RangePills value={range} onChange={setRange} id="pf-range" only={data.hasKey ? undefined : ["1W", "1M", "3M", "1Y"]} />
-        {data.source === "nse" && <p className="mk-foot" style={{ marginTop: -8 }}>Prices from NSE, a few minutes behind. For information only, not investment advice.</p>}
+        <Segmented label="Chart range" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: r }))} />
+        <p className="mk-foot">Prices from NSE, a few minutes behind. For information only, not investment advice.</p>
+        </div>
 
         {priced.length > 0 && <section aria-label="Top movers" className="rise">
           <div className="sec-head"><h2>Top movers</h2>
-            <div className="range" style={{ flex: "none", width: 190 }}>
-              {(["up", "down"] as const).map((s) => <button key={s} aria-pressed={side === s} onClick={() => setSide(s)}>{side === s && <motion.span layoutId="mv-knob" className="knob" />}<span>{s === "up" ? "Gainers" : "Losers"}</span></button>)}
-            </div>
+            <div style={{ width: 200 }}><Segmented label="Movers" value={side} onChange={setSide} options={[{ value: "up", label: "Gainers" }, { value: "down", label: "Losers" }]} /></div>
           </div>
           {movers.length ? <div className="mover-list">{movers.map((h: any) => (
             <button className="gl-card mover" key={h.id} onClick={() => setStock(h.symbol)}>
-              <span className="between"><span className="logo">{initials(h.symbol)}</span><span className={`num ${cls(h.dayChangePct)}`} style={{ fontWeight: 650, fontSize: 14 }}>{pct(h.dayChangePct)}</span></span>
-              <span><span className="sym" style={{ display: "block" }}>{h.symbol}</span><span className="nm truncate" style={{ display: "block" }}>{h.name}</span></span>
+              <span className="between"><span className="logo">{initials(bare(h.symbol))}</span><span className={`num ${cls(h.dayChangePct)}`} style={{ fontWeight: 650, fontSize: 14 }}>{pct(h.dayChangePct)}</span></span>
+              <span><span className="sym" style={{ display: "block" }}>{bare(h.symbol)}</span><span className="nm truncate" style={{ display: "block" }}>{h.name}</span></span>
               <span className="px num">{plain(h.price, h.currency)}</span>
             </button>
           ))}</div> : <p className="footnote muted" style={{ padding: "4px 2px" }}>{side === "up" ? "Nothing is up today." : "Nothing is down today."}</p>}
         </section>}
 
         <section aria-label="Holdings" className="rise">
-          <div className="sec-head"><h2>Holdings</h2>{data.hasKey ? <button onClick={() => { haptic("light"); setForce((n) => n + 1); }} disabled={loading}><Icon name="refresh" width={14} height={14} style={{ verticalAlign: -2, marginRight: 4 }} />{loading ? "Updating…" : data.fetchedAt ? `Updated ${relTime(data.fetchedAt)} · refresh` : "Refresh prices"}</button> : null}</div>
+          <div className="sec-head"><h2>Holdings</h2><button onClick={() => setEdit("new")}>Add</button></div>
           <div className="list rows2">
             {data.holdings.map((h: any) => (
-              <button className="r" key={h.id} onClick={() => (h.currency === "INR" && (data.hasKey || h.price != null) ? setStock(h.symbol) : setEdit(h))}>
-                <span className="stock-logo">{initials(h.symbol)}</span>
-                <span className="rt">{h.symbol}<small>{h.quantity} shares · avg {plain(h.avgPrice, h.currency)}{h.plan ? ` · ${h.plan}` : ""}</small></span>
+              <button className="r" key={h.id} onClick={() => (h.currency === "INR" && h.price != null ? setStock(h.symbol) : setEdit(h))}>
+                <span className="stock-logo">{initials(bare(h.symbol))}</span>
+                <span className="rt">{h.name && h.name !== h.symbol ? h.name : bare(h.symbol)}<small>{h.quantity} shares · avg {plain(h.avgPrice, h.currency)}{h.plan ? ` · ${h.plan}` : ""}</small></span>
                 <span style={{ textAlign: "right" }}>
                   <span className="num" style={{ display: "block", fontWeight: 600 }}>{hide ? "••••" : h.value != null ? plain(h.value, h.currency) : plain(h.cost, h.currency)}</span>
                   <span className={`caption num ${cls(h.gain)}`}>{h.value != null ? pct(h.gainPct) : h.error ? "At cost" : "—"}</span>
@@ -140,8 +118,7 @@ export function Invest() {
           : <div className="card"><Empty icon="trend" title="Watch your markets"><p className="footnote muted">Paste a TradingView link to a stock, index or crypto and its live chart shows here.</p><button className="btn tinted small" onClick={() => setMarket(true)}>Add a TradingView link</button></Empty></div>}
       </section>
       {market && <MarketSheet onClose={() => setMarket(false)} />}
-      {stock && !data.hasKey && <MarketStock symbol={stock} holding={data.holdings.find((h: any) => h.symbol === stock)} onClose={() => setStock(null)} onEdit={() => { const h = data.holdings.find((x: any) => x.symbol === stock); setStock(null); setEdit(h); }} />}
-      {stock && data.hasKey && <StockSheet symbol={stock} onClose={() => setStock(null)} onEdit={(h) => { setStock(null); setEdit(h); }} />}
+      {stock && <MarketStock symbol={bare(stock)} holding={data.holdings.find((h: any) => h.symbol === stock)} onClose={() => setStock(null)} onEdit={() => { const h = data.holdings.find((x: any) => x.symbol === stock); setStock(null); setEdit(h); }} />}
       {edit && <HoldingSheet holding={edit} onClose={() => setEdit(null)} />}
     </div>
   );
@@ -154,13 +131,9 @@ function Spare() {
   return <>{left > 0 ? <>You have {formatMoney(left, s.currency)} left in this month's budget. </> : null}Shares you own show here with today's price. Have a look at the market to see how it moves.</>;
 }
 
-export function RangePills({ value, onChange, id, only }: { value: Range; onChange: (r: Range) => void; id: string; only?: Range[] }) {
-  return (
-    <div className="range" role="group" aria-label="Chart range">
-      {(only ?? RANGES).map((r) => <button key={r} aria-pressed={value === r} onClick={() => onChange(r)}>{value === r && <motion.span layoutId={id} className="knob" />}<span>{r === "ALL" ? "All" : r}</span></button>)}
-    </div>
-  );
-}
+/** "LT.BSE" is shown, and looked up, as LT. */
+export const bare = (s: string) => s.replace(/^(NSE|BSE)[:_]|\.(NS|NSE|BO|BSE)$/gi, "");
+
 
 /** Area line chart with a press-and-drag scrubber (pointer events, updated once per frame). */
 export function LineChart({ points, range, hide }: { points: { t: number; v: number }[]; range: Range; hide: boolean }) {
@@ -183,7 +156,7 @@ export function LineChart({ points, range, hide }: { points: { t: number; v: num
       line.current!.style.transform = `translate3d(${x}px,0,0)`;
       dot.current!.style.top = `${(ys[i] / H) * r.height - 5}px`;
       const p = points[i], when = new Date(p.t * 1000);
-      tip.current!.textContent = `${hide ? "••••" : plain(p.v, "INR")} · ${range === "1D" ? when.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: range === "ALL" || range === "1Y" ? "2-digit" : undefined })}`;
+      tip.current!.textContent = `${hide ? "••••" : plain(p.v, "INR")} · ${when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: range === "1Y" ? "2-digit" : undefined })}`;
     });
   };
   return (
@@ -197,47 +170,6 @@ export function LineChart({ points, range, hide }: { points: { t: number; v: num
       </svg>
       <div className="scrub" ref={line} style={{ opacity: active ? 1 : 0, transition: "opacity 160ms var(--ease-out)" }}><i ref={dot as any} /><div className="tipv" ref={tip} /></div>
     </div>
-  );
-}
-
-/** One stock: live price, its chart, your position, and the buy keypad. */
-function StockSheet({ symbol, onClose, onEdit }: { symbol: string; onClose: () => void; onEdit: (h: any) => void }) {
-  const sheet = useSheetClose(onClose);
-  const [range, setRange] = useState<Range>("1M");
-  // Always the price right now: every load (and the refresh button, and every 30 s while open) skips the cache.
-  const [tick, setTick] = useState(0);
-  const { data, error, loading } = useLoad(() => api(`/portfolio/stock/${encodeURIComponent(symbol)}?range=${range}&refresh=1`), [symbol, range, tick]);
-  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") setTick((n) => n + 1); }, 30000); return () => clearInterval(t); }, []);
-  const [buy, setBuy] = useState(false);
-  const [hide] = useHideAmounts();
-  const q = data?.quote;
-  const h = data?.holding;
-  return (
-    <Sheet closeRef={sheet.ref} title={symbol} onClose={onClose} cancelLabel="Close">
-      {error && <p className="error">{error}</p>}
-      {!data && !error && <Skeleton h={260} />}
-      {q && <>
-        <div className="inv-hero">
-          <div className="row" style={{ gap: 12 }}><span className="stock-logo">{initials(symbol)}</span><div><b style={{ fontSize: 17 }}>{symbol}</b><div className="footnote muted">NSE · {data.stale ? "last saved price (Groww unreachable)" : `live price · ${new Date(data.fetchedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`}</div></div>
-            <button className="circle-btn" style={{ marginLeft: "auto" }} aria-label="Refresh the live price" disabled={loading} onClick={() => { haptic("light"); setTick((n) => n + 1); }}><Icon name="refresh" style={loading ? { opacity: 0.4 } : undefined} /></button></div>
-          <div className="big-num num" style={{ marginTop: 12 }}>{plain(q.last, "INR")}</div>
-          {q.dayChangePct != null && <div className={`chg ${q.dayChange >= 0 ? "up" : "down"}`}><span className="pill num">{pct(q.dayChangePct)}</span><span className={`num ${cls(q.dayChange)}`}>{signed(q.dayChange, "INR")} today</span></div>}
-        </div>
-        {data.points.length > 1 && <LineChart key={range} points={data.points.map((p: any) => ({ t: p.t, v: p.close }))} range={range} hide={false} />}
-        <RangePills value={range} onChange={setRange} id="st-range" />
-        <div className="list rows2">
-          {q.high52 != null && <div className="r"><span className="rt">52-week range</span><span className="rv num">{plain(q.low52, "INR")} – {plain(q.high52, "INR")}</span></div>}
-          {q.volume != null && <div className="r"><span className="rt">Volume today</span><span className="rv num">{Number(q.volume).toLocaleString("en-IN")}</span></div>}
-          {h && <div className="r"><span className="rt">Your position<small>{h.quantity} shares at {plain(h.avgPrice, "INR")}</small></span><span className={`rv num ${cls(q.last - h.avgPrice)}`}>{hide ? "••••" : signed((q.last - h.avgPrice) * h.quantity, "INR")}</span></div>}
-        </div>
-        <div className="duo">
-          {h && <button className="btn gray" onClick={() => onEdit({ ...h, symbol, currency: "INR" })}>Edit holding</button>}
-          <button className="btn primary" style={h ? undefined : { gridColumn: "1 / -1" }} onClick={() => setBuy(true)}><Icon name="plus" />Add to Invest</button>
-        </div>
-        <p className="caption faint">Folio records what you bought; it doesn't place orders.</p>
-      </>}
-      {buy && q && <BuySheet symbol={symbol} price={q.last} holding={h} onClose={() => setBuy(false)} />}
-    </Sheet>
   );
 }
 
