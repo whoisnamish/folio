@@ -5,7 +5,7 @@ import { Icon } from "./ui/Icon.tsx";
 import { LogoMark } from "./ui/Logo.tsx";
 import { BootSplash } from "./ui/Boot.tsx";
 import { reducedMotion } from "./ui/spring.ts";
-import { ConfirmHost, setCacheOwner, Sheet, toast, ToastHost, useSheetClose } from "./ui/kit.tsx";
+import { ConfirmHost, setCacheOwner, toast, ToastHost } from "./ui/kit.tsx";
 import { syncPush } from "./ui/push.ts";
 import { haptic } from "./ui/haptics.ts";
 import { Sky } from "./ui/Sky.tsx";
@@ -17,6 +17,9 @@ import { Home } from "./screens/Home.tsx";
 import { LiquidPill, useLiquidGlass } from "./ui/Liquid.tsx";
 import { FlingBlur } from "./ui/Fling.tsx";
 import { MotionConfig } from "motion/react";
+import { TxnActionsHost } from "./ui/txnActions.tsx";
+import { setTapScreen, startTaps } from "./ui/taps.ts";
+import { BellSheet, NewBell } from "./screens/Bell.tsx";
 
 /* Screens and sheets other than Home load on demand (and are fetched in the background after launch).
  * Home stays in the first download, so the app appears as fast as possible. */
@@ -32,17 +35,21 @@ const Settings = lazy(() => import("./screens/Settings.tsx").then((m) => ({ defa
 const Cards = lazy(() => import("./screens/Cards.tsx").then((m) => ({ default: m.Cards })));
 const AccountSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.AccountSheet })));
 const ImportSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.ImportSheet })));
+const AddSheet = lazy(() => import("./screens/AddSheet.tsx").then((m) => ({ default: m.AddSheet })));
+const Lesson = lazy(() => import("./screens/Lesson.tsx").then((m) => ({ default: m.Lesson })));
+const HeatMap = lazy(() => import("./screens/HeatMap.tsx").then((m) => ({ default: m.HeatMap })));
+const Market = lazy(() => import("./screens/Market.tsx").then((m) => ({ default: m.Market })));
 const TxnSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.TxnSheet })));
 const CardSheet = lazy(() => import("./screens/CardSheet.tsx").then((m) => ({ default: m.CardSheet })));
 /** Fetches the other screens' code once the app is idle, so moving between them never waits. */
-const preloadScreens = () => { for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx")]) f().catch(() => {}); };
+const preloadScreens = () => { for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/AddSheet.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx")]) f().catch(() => {}); };
 
-const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings"];
+const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market"];
 const tabFromHash = (): Tab => (ORDER.includes(location.hash.slice(1) as Tab) ? (location.hash.slice(1) as Tab) : "home");
 
 /** Website sidebar, "Main" group (reference: Cash, Cards, Invest, Rewards, Transfers, Statements). */
 const MAIN: { id: string; label: string; icon: string; tab: Tab; type?: string }[] = [
-  { id: "cash", label: "Cash", icon: "home", tab: "home" },
+  { id: "cash", label: "Home", icon: "home", tab: "home" },
   { id: "transfers", label: "Transfers", icon: "swap", tab: "activity", type: "transfer" },
   { id: "cards", label: "Cards", icon: "card", tab: "cards" },
   { id: "invest", label: "Invest", icon: "trend", tab: "invest" },
@@ -53,10 +60,13 @@ const MAIN: { id: string; label: string; icon: string; tab: Tab; type?: string }
 const PILLS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Overview", icon: "home" }, { id: "activity", label: "Activity", icon: "doc" }, { id: "cards", label: "Wallets", icon: "card" }, { id: "settings", label: "Settings", icon: "gear" },
 ];
-/** Phone tab bar: three main tabs, Profile, and More. */
-const TABS: { id: Tab | "more"; label: string; icon: string }[] = [
-  { id: "home", label: "Cash", icon: "home" }, { id: "invest", label: "Invest", icon: "trend" }, { id: "cards", label: "Cards", icon: "card" }, { id: "settings", label: "Profile", icon: "user" }, { id: "more", label: "More", icon: "grid" },
+/** Phone tab bar, most used first. Profile is the avatar at the top of Home; adding is the + beside the bar. */
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: "home", label: "Home", icon: "home" }, { id: "activity", label: "Activity", icon: "list" }, { id: "plan", label: "Budget", icon: "pie" }, { id: "cards", label: "Cards", icon: "card" }, { id: "invest", label: "Invest", icon: "trend" },
 ];
+/** Screens reached from a tab keep that tab lit. */
+const UNDER: Partial<Record<Tab, Tab>> = { statements: "activity", market: "invest", settings: "home" };
+type Adding = { start: "expense" | "income" | "transfer"; copy?: Txn };
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
@@ -65,13 +75,16 @@ export function App() {
   const [version, setVersion] = useState(0);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [txn, setTxn] = useState<Txn | "new" | "new-income" | "new-transfer" | null>(null);
+  const [txn, setTxn] = useState<{ t: Txn; edit: boolean } | null>(null);
+  const [adding, setAdding] = useState<Adding | null>(null);
+  const [bell, setBell] = useState(false);
+  const [lesson, setLesson] = useState(false);
+  const [heat, setHeat] = useState(false);
   const [card, setCard] = useState<Account | null>(null);
-  const [importing, setImporting] = useState<{ text?: string; manual?: boolean } | null>(null);
+  const [importing, setImporting] = useState<{ text?: string } | null>(null);
   const [account, setAccount] = useState<Account | "new" | null>(null);
   const [tour, setTour] = useState<{ mode: "first" | "replay"; start: number } | null>(null);
   const [setup, setSetup] = useState<"first" | "replay" | null>(null);
-  const [more, setMore] = useState(false);
   const [wallets, setWallets] = useState(false);
   const [collapsed, setCollapsed] = usePref<"0" | "1">("folio-side", "0");
   const [acctOpen, setAcctOpen] = usePref<"0" | "1">("folio-side-accts", "1");
@@ -130,6 +143,16 @@ export function App() {
     window.addEventListener("hashchange", hash);
     return () => { window.removeEventListener("folio:signed-out", out); window.removeEventListener("hashchange", hash); };
   }, []);
+  // The three gestures, once, on a phone: after setup and the tour, when nothing else is open.
+  const busy = !!(setup || tour || txn || adding || importing || account || card || bell);
+  useEffect(() => {
+    if (!user?.onboarded || user.profile?.gesturesSeen || busy || !matchMedia("(pointer: coarse) and (max-width: 899px)").matches) return;
+    const t = setTimeout(() => setLesson(true), 1400);
+    return () => clearTimeout(t);
+  }, [user?.id, user?.onboarded, user?.profile?.gesturesSeen, busy]);
+  useEffect(() => (user ? startTaps() : undefined), [user?.id]);
+  useEffect(() => { setTapScreen(tab); }, [tab]);
+  useEffect(() => { const l = () => setLesson(true), m = () => setHeat(true); addEventListener("folio:lesson", l); addEventListener("folio:heat", m); return () => { removeEventListener("folio:lesson", l); removeEventListener("folio:heat", m); }; }, []);
   // Text shared into the installed app from the phone's share sheet opens the importer.
   useEffect(() => {
     if (!user) return;
@@ -161,13 +184,18 @@ export function App() {
   const ctx = useMemo(() => ({
     user: user!, setUser, version, refresh, accounts, categories, go, tab,
     startTour: () => setSetup("replay"),
-    openTxn: setTxn, openImport: (text?: string) => setImporting({ text }), addExpense: () => setImporting({ manual: true }), openAccount: setAccount, openCard: setCard,
+    openTxn: (t: Txn | "new" | "new-income" | "new-transfer", how?: { edit?: boolean; copy?: boolean }) => {
+      if (typeof t === "string") setAdding({ start: t === "new" ? "expense" : t === "new-income" ? "income" : "transfer" });
+      else if (how?.copy) setAdding({ start: "expense", copy: t });
+      else setTxn({ t, edit: !!how?.edit });
+    },
+    openBell: () => setBell(true), openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openCard: setCard,
   }), [user, version, refresh, accounts, categories, go, tab]);
 
   if (user === undefined) return <><Sky />{veil}</>;
   if (!user) return <><Sky night />{veil}<Suspense fallback={null}><Welcome onDone={(u) => { applyIntro(u).then((v) => { setUser(v); go("home"); }); }} /></Suspense><ToastHost /></>;
 
-  const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings }[tab];
+  const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings, market: Market }[tab];
   const first = user.name.split(" ")[0];
   const openMain = (m: (typeof MAIN)[number]) => { if (m.type !== undefined) handOff("type", m.type); go(m.tab); setMainItem(m.id); };
   const activeMain = mainItem ?? MAIN.find((m) => m.tab === tab && m.type === undefined)?.id;
@@ -232,46 +260,43 @@ export function App() {
               ))}
             </nav>
             <div className="top-icons">
-              <NewBell onClick={() => go("activity")} version={version} />
+              <NewBell version={version} />
               <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{initial(first)}</button>
             </div>
           </header>
           <Suspense fallback={<div className="screen"><div className="skeleton" style={{ height: 320 }} /></div>}><Screen key={tab} /></Suspense>
         </main>
 
-        <nav className="tabbar" aria-label="Main">
-          <LiquidPill item=".tab" />
-          {TABS.map((t) => {
-            const on = t.id === "more" ? more || !["home", "invest", "cards", "settings"].includes(tab) : tab === t.id && !more;
-            return (
-              <button key={t.id} className="tab" aria-current={on ? "page" : undefined} onClick={() => (t.id === "more" ? setMore(true) : go(t.id))}>
+        <div className="dock">
+          <nav className="tabbar" aria-label="Main">
+            <LiquidPill item=".tab" />
+            {TABS.map((t) => (
+              <button key={t.id} className="tab" data-tap={`tab-${t.id}`} aria-current={(UNDER[tab] ?? tab) === t.id ? "page" : undefined} onClick={() => go(t.id)}>
                 <Icon name={t.icon} /><span>{t.label}</span>
               </button>
-            );
-          })}
-        </nav>
+            ))}
+          </nav>
+          <button className="fab" data-tap="add" data-tour="add" aria-label="Add a transaction" onClick={() => setAdding({ start: "expense" })}><Icon name="plus" /></button>
+        </div>
       </div>
-      {more && <MoreSheet onClose={() => setMore(false)} onGo={(t, type) => { setMore(false); if (type !== undefined) handOff("type", type); go(t); }} onAdd={() => { setMore(false); setImporting({ manual: true }); }} onImport={() => { setMore(false); setImporting({}); }} />}
       <Suspense fallback={null}>
       {card && <CardSheet account={accounts.find((a) => a.id === card.id) ?? card} onClose={() => setCard(null)} />}
-      {txn && <TxnSheet txn={txn} onClose={() => setTxn(null)} />}
-      {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} onManual={importing.manual ? () => setTxn("new") : undefined} />}
+      {bell && <BellSheet onClose={() => setBell(false)} />}
+      {txn && <TxnSheet key={txn.t.id} txn={txn.t} edit={txn.edit} onClose={() => setTxn(null)} />}
+      {adding && <AddSheet start={adding.start} copy={adding.copy} onClose={() => setAdding(null)} />}
+      {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
       {tour && <Tour mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}
       {setup && <Setup mode={setup} onFinish={finishSetup} />}
+      {lesson && <Lesson onClose={() => setLesson(false)} />}
+      {heat && user.owner && <HeatMap onClose={() => setHeat(false)} />}
       </Suspense>
+      <TxnActionsHost />
       <ConfirmHost />
       <ToastHost />
       </MotionConfig>
     </Ctx.Provider>
   </>);
-}
-
-/** Bell: shows a dot while there are transactions since the last review. */
-export function NewBell({ onClick, version = 0, className = "circle" }: { onClick: () => void; version?: number; className?: string }) {
-  const [n, setN] = useState(0);
-  useEffect(() => { api("/transactions?newOnly=1").then((r) => setN(r.transactions?.length ?? 0)).catch(() => {}); }, [version]);
-  return <button className={className} aria-label={n ? `${n} new transactions since your last visit` : "Notifications: all caught up"} onClick={onClick}><Icon name="bell" />{n > 0 && <span className="ping" />}</button>;
 }
 
 function WalletMenu({ accounts, onClose, onAll, onPick, onAdd }: { accounts: Account[]; onClose: () => void; onAll: () => void; onPick: (a: Account) => void; onAdd: () => void }) {
@@ -288,25 +313,5 @@ function WalletMenu({ accounts, onClose, onAll, onPick, onAdd }: { accounts: Acc
       {accounts.map((a) => <button key={a.id} role="menuitem" onClick={() => onPick(a)}><Flag ccy={a.currency} size={22} /><span className="truncate">{a.name}</span><small>{a.last4 ? `•• ${a.last4}` : a.currency}</small></button>)}
       <button role="menuitem" onClick={onAdd}><Icon name="plus" width={18} height={18} />Add an account</button>
     </div>
-  );
-}
-
-/** Phone "More": everything that isn't one of the three main tabs. */
-function MoreSheet({ onClose, onGo, onAdd, onImport }: { onClose: () => void; onGo: (t: Tab, type?: string) => void; onAdd: () => void; onImport: () => void }) {
-  const sheet = useSheetClose(onClose);
-  const items: { label: string; icon: string; run: () => void }[] = [
-    { label: "Activity", icon: "list", run: () => onGo("activity", "") },
-    { label: "Budget", icon: "pie", run: () => onGo("plan") },
-    { label: "Transfers", icon: "swap", run: () => onGo("activity", "transfer") },
-    { label: "Statements", icon: "doc", run: () => onGo("statements") },
-    { label: "Add expense", icon: "plus", run: onAdd },
-    { label: "Import", icon: "tray", run: onImport },
-  ];
-  return (
-    <Sheet closeRef={sheet.ref} title="More" onClose={onClose} cancelLabel="Close">
-      <div className="more-grid">
-        {items.map((i) => <button key={i.label} onClick={i.run}><span className="ic" data-icon={i.icon}><Icon name={i.icon} /></span>{i.label}</button>)}
-      </div>
-    </Sheet>
   );
 }

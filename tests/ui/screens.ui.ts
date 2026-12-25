@@ -31,7 +31,7 @@ before(async () => {
   // The awkward account.
   const ck = { v: "" };
   await call(ck, "POST", "/auth/register", { ...LOGIN, name: "Bartholomew Maximilian Featherstonehaugh-Wolfeschlegelsteinhausen", baseCurrency: "JPY" });
-  await call(ck, "PATCH", "/me", { onboarded: true, profile: { setupDone: true }, monthlyBudget: "180000" });
+  await call(ck, "PATCH", "/me", { onboarded: true, profile: { setupDone: true, gesturesSeen: true }, monthlyBudget: "180000" });
   const ids: number[] = [];
   for (const a of [
     { kind: "card", bank: "HDFC Bank", name: "Infinia Metal Edition Reserve Credit Card", cardType: "Credit Card", last4: "4821", currency: "INR", balance: "-238250.75", statementDay: 12, dueDay: 2 },
@@ -65,7 +65,7 @@ async function signedIn(width: number, height: number): Promise<{ page: Page; er
 for (const [label, w, h] of [["phone", 390, 844], ["small phone", 320, 640]] as const) {
   test(`every tab renders cleanly on a ${label}`, async () => {
     const { page, errors } = await signedIn(w, h);
-    for (const tab of ["home", "activity", "plan", "invest", "cards", "statements", "settings"]) {
+    for (const tab of ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market"]) {
       errors.length = 0;
       await page.goto(`${BASE}/#${tab}`); await page.reload();
       await page.waitForSelector(".screen", { timeout: 15000 });
@@ -94,27 +94,104 @@ test("Home's budget card shows the real overspend, not ¥0", async () => {
   await page.context().close();
 });
 
-test("adding an expense with the keypad, and the error when the merchant is missing", async () => {
-  const { page, errors } = await signedIn(390, 844);
-  await page.goto(`${BASE}/#home`); await page.reload(); await page.waitForSelector(".screen"); await page.waitForTimeout(1500);
-  await page.getByRole("button", { name: "Add expense" }).click();
-  // Adding an expense starts from the bank message; typing it in is one tap away.
-  const manual = page.getByRole("button", { name: /type it|enter it|by hand|manual/i }).first();
-  await manual.waitFor({ timeout: 15000 });
-  await manual.click();
-  for (const k of ["4", "5", "0"]) await page.getByRole("button", { name: k, exact: true }).click();
+// ---------- how many taps everyday things take ----------
+// These counts are a promise: if a change makes one of them longer, the test fails.
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const txns = async (page: Page) => (await (await page.request.get(`${API}/transactions`)).json()).transactions as any[];
+/** Opens a screen on a touch phone and counts real taps on it. */
+async function phone(tab: string) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark", hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.goto(BASE + "/");
+  await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": "10.7.7.9" }, data: LOGIN });
+  await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
+  await page.goto(`${BASE}/#${tab}`); await page.reload(); await page.waitForSelector(".tx, .screen", { timeout: 15000 }); await sleep(2000);
+  await page.evaluate(() => { (window as any).taps = 0; addEventListener("click", (e) => { if (e.isTrusted && !(e.target as Element).closest(".ad-keys")) (window as any).taps++; }, true); });
+  const cdp = await ctx.newCDPSession(page);
+  const touch = (type: string, x: number, y: number) => cdp.send("Input.dispatchTouchEvent", { type: type as any, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  const row = async () => { const r = page.locator(".sw").first(); await r.scrollIntoViewIfNeeded(); await sleep(300); const b = (await r.boundingBox())!; return { b, name: await r.locator(".t b").innerText(), y: b.y + b.height / 2 }; };
+  const swipe = async (from: number, to: number, y: number) => { await touch("touchStart", from, y); for (let i = 1; i <= 10; i++) { await touch("touchMove", from + ((to - from) * i) / 10, y); await sleep(16); } await touch("touchEnd", to, y); };
+  return { page, ctx, touch, row, swipe, taps: () => page.evaluate(() => (window as any).taps as number) };
+}
+
+test("adding an expense by hand takes two taps plus the amount, with no shop needed", async () => {
+  const { page, ctx, taps } = await phone("home");
+  await page.getByRole("button", { name: "Add a transaction" }).click();
+  await page.locator(".ad-keys").waitFor();
   assert.ok(await page.getByRole("button", { name: ".", exact: true }).isDisabled(), "yen has no decimal point");
-  await page.getByRole("button", { name: "Spent", exact: true }).last().click();
-  await page.getByRole("button", { name: /^(Save|Add)/ }).last().click();
-  await page.waitForTimeout(800);
-  assert.match((await page.locator("[role=alert], .error").allInnerTexts()).join(" "), /merchant/i);
-  await page.locator("input.xp-name").fill("UI test café");
-  await page.getByRole("button", { name: /^(Save|Add)/ }).last().click();
-  await page.waitForTimeout(1500);
-  const list = await (await fetch(`${API}/transactions?limit=5`, { headers: { Cookie: (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ") } })).json() as any;
-  assert.ok(list.transactions.some((t: any) => t.merchant === "UI test café" && t.amountMinor === 450), "the expense was saved");
-  assert.deepEqual(errors, []);
-  await page.context().close();
+  assert.ok(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), "nothing to save yet");
+  for (const k of ["4", "5", "7"]) await page.getByRole("button", { name: k, exact: true }).click();
+  await page.getByRole("button", { name: "Save ¥457" }).click(); await sleep(1200);
+  assert.equal(await taps(), 2);
+  const t = (await txns(page)).find((x) => x.amountMinor === 457);
+  assert.ok(t, "it was saved"); assert.ok(t.accountId, "with the card used last");
+  await page.getByRole("button", { name: "Undo" }).click(); await sleep(900);
+  assert.ok(!(await txns(page)).some((x) => x.amountMinor === 457), "Undo took it back out");
+  await ctx.close();
+});
+
+test("buying the same thing again takes two taps and no typing", async () => {
+  const { page, ctx, taps } = await phone("activity");
+  const before = (await txns(page)).length;
+  await page.getByRole("button", { name: "Add a transaction" }).click();
+  await page.locator(".ad-rep").first().click(); await sleep(1300);
+  if (await page.getByRole("button", { name: "Add it anyway" }).count()) { await page.getByRole("button", { name: "Add it anyway" }).click(); await sleep(1000); assert.equal(await taps(), 3); } // the same purchase already today
+  else assert.equal(await taps(), 2);
+  assert.equal((await txns(page)).length, before + 1);
+  await ctx.close();
+});
+
+test("a long swipe left deletes, Undo keeps it, and leaving the app doesn't lose the delete", async () => {
+  const { page, ctx, row, swipe, taps } = await phone("activity");
+  const before = (await txns(page)).length;
+  let r = await row(); await swipe(350, 60, r.y); await sleep(700);
+  assert.equal(await taps(), 0, "one swipe, no taps");
+  await page.getByRole("button", { name: "Undo" }).click(); await sleep(5600);
+  assert.equal((await txns(page)).length, before, "undone: nothing was deleted");
+  r = await row(); await swipe(350, 60, r.y); await sleep(500);
+  await page.goto("about:blank"); await sleep(700); // left before the five seconds were up
+  await page.goto(BASE + "/");
+  assert.equal((await txns(page)).length, before - 1);
+  await ctx.close();
+});
+
+test("a short swipe only opens the button; scrolling and small moves do nothing", async () => {
+  const { page, ctx, row, swipe, touch } = await phone("activity");
+  const before = (await txns(page)).length, r = await row();
+  await swipe(330, 230, r.y); await sleep(600);
+  assert.equal(await page.locator(".toast").count(), 0, "a short pull never deletes by itself");
+  assert.ok(await page.locator(".sw-act.del").first().isVisible());
+  await touch("touchStart", 200, 40); await touch("touchEnd", 200, 40); await sleep(500);
+  assert.ok(!(await page.locator(".sw-act.del").first().isVisible()), "touching elsewhere closes it");
+  await touch("touchStart", 200, r.y); for (let i = 1; i < 8; i++) { await touch("touchMove", 200 + i, r.y - i * 14); await sleep(16); } await touch("touchEnd", 0, 0); await sleep(500);
+  assert.equal(await page.locator(".rm, [role=dialog]").count(), 0, "scrolling opens nothing");
+  assert.equal((await txns(page)).length, before);
+  await ctx.close();
+});
+
+test("swipe right and one tap changes the category; press and hold shows every action", async () => {
+  const { page, ctx, row, swipe, touch, taps } = await phone("activity");
+  let r = await row(); await swipe(60, 350, r.y); await page.getByRole("dialog", { name: "Change category" }).waitFor(); await sleep(500);
+  await page.getByRole("dialog").getByRole("button", { name: "Health", exact: true }).click(); await sleep(1200);
+  assert.equal(await taps(), 1);
+  assert.ok((await txns(page)).some((x) => x.categoryName === "Health"));
+  r = await row(); await touch("touchStart", 200, r.y); await sleep(650); await touch("touchEnd", 200, r.y); await sleep(300);
+  assert.deepEqual(await page.getByRole("menuitem").allInnerTexts(), ["Edit", "Change category", "Add it again", "Delete"]);
+  assert.equal(await page.locator("[role=dialog]").count(), 0, "holding doesn't also open it");
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await page.getByRole("dialog", { name: "Edit transaction" }).waitFor();
+  await ctx.close();
+});
+
+test("the bell shows the overspend and what was added, and clears once seen", async () => {
+  const { page, ctx } = await phone("home");
+  const bell = page.locator("[data-tap=bell]:visible");
+  assert.match((await bell.getAttribute("aria-label"))!, /\d+ new/);
+  await bell.click(); const d = page.getByRole("dialog", { name: "Notifications" }); await d.locator(".tx").first().waitFor(); await sleep(600);
+  assert.match(await d.innerText(), /over budget/);
+  await d.getByRole("button", { name: "Close" }).click(); await sleep(1800);
+  assert.match((await bell.getAttribute("aria-label"))!, /caught up/);
+  await ctx.close();
 });
 
 test("sign-in: a wrong password says so; forgot password is offered", async () => {

@@ -7,6 +7,9 @@ import { api } from "../api.ts";
 import { Icon } from "./Icon.tsx";
 import { useHidden, useLoad } from "./kit.tsx";
 import { MerchantLogo } from "./MerchantLogo.tsx";
+import { useApp } from "../ctx.ts";
+import { SwipeRow } from "./SwipeRow.tsx";
+import { canFile, deleteTxn, openCategory, openRowMenu } from "./txnActions.tsx";
 
 export const MASK = "••••••";
 
@@ -90,12 +93,14 @@ const added = { id: 0, at: 0 };
 export function markAdded(id: number) { added.id = id; added.at = Date.now(); }
 const justAdded = (id: number) => added.id === id && Date.now() - added.at < 6000;
 
-export function TxRow({ t, onClick, hide = false }: { t: Txn; onClick: () => void; hide?: boolean }) {
-  if (useHidden(t.id)) return null;
+/** Tap opens it; swipe left deletes, swipe right changes the category, press and hold shows every action. `still` is a plain copy. */
+export function TxRow({ t, onClick, hide = false, still = false }: { t: Txn; onClick: () => void; hide?: boolean; still?: boolean }) {
+  const { openTxn, refresh } = useApp();
+  if (useHidden(t.id) && !still) return null;
   const inflow = t.type === "income" || t.type === "refund";
   const where = t.type === "transfer" ? "Transfer" : t.last4 ? `Card ${t.last4}` : t.accountName ?? t.paymentMethod ?? "Cash";
   const what = t.needsReview ? "Needs review" : t.type === "income" ? "Income" : t.type === "transfer" ? (t.transferName ? `To ${t.transferName}` : "Moved") : (t.categoryName ?? "Uncategorised").split(" / ")[0];
-  return (
+  const row = (
     <button type="button" className={`tx${justAdded(t.id) ? " tx-arrive" : ""}`} onClick={onClick}>
       <MerchantLogo merchant={t.merchant} className="ic" fallback={<span className="ic"><Icon name={txnIcon(t)} />{t.isNew && <i className="new" aria-label="New" />}</span>}>{t.isNew && <i className="new" aria-label="New" />}</MerchantLogo>
       <span className="t"><b>{t.merchant}</b><small>{where} · {fmtShort(t.date)}</small></span>
@@ -104,6 +109,12 @@ export function TxRow({ t, onClick, hide = false }: { t: Txn; onClick: () => voi
         <small className={t.needsReview ? "pending" : ""}>{what}</small>
       </span>
     </button>
+  );
+  if (still) return row;
+  return (
+    <SwipeRow left={{ label: "Delete", icon: "trash", run: () => deleteTxn(t, refresh) }}
+      right={canFile(t) ? { label: "Category", icon: "grid", run: () => openCategory(t) } : { label: "Edit", icon: "pencil", run: () => openTxn(t, { edit: true }) }}
+      onHold={(r) => openRowMenu(t, r, hide)}>{row}</SwipeRow>
   );
 }
 

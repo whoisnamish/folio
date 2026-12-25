@@ -133,16 +133,16 @@ export async function flushQueue() {
 }
 
 // ---- wording helpers
-const money = (minor: number, ccy: string) => formatMoney(Math.round(minor), ccy).replace(/\.00$/, "");
+export const money = (minor: number, ccy: string) => formatMoney(Math.round(minor), ccy).replace(/\.00$/, "");
 const DAY = 864e5;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
+export const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+export const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
 const firstName = (u: User) => u.name.trim().split(/\s+/)[0];
-const bankShort = (bank: string | null | undefined) => (bank ?? "").replace(/\s+(Bank|Bank Ltd\.?|Limited)$/i, "").trim();
+export const bankShort = (bank: string | null | undefined) => (bank ?? "").replace(/\s+(Bank|Bank Ltd\.?|Limited)$/i, "").trim();
 const andList = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** "today", "tomorrow", a weekday within the week, or a date. */
-function when(dayIso: string, from: string) {
+export function when(dayIso: string, from: string) {
   const n = Math.round((Date.parse(dayIso) - Date.parse(from)) / DAY);
   if (n <= 0) return "today";
   if (n === 1) return "tomorrow";
@@ -150,7 +150,7 @@ function when(dayIso: string, from: string) {
   return `on ${shortDate(dayIso)}`;
 }
 /** "JASSO" from "JASSO Monbukagakusho Honors Scholarship (MEXT)"; otherwise the name as entered. */
-const shortSource = (name: string) => { const w = name.trim().split(/\s+/)[0]; return /^[A-Z0-9]{2,8}$/.test(w) ? w : name; };
+export const shortSource = (name: string) => { const w = name.trim().split(/\s+/)[0]; return /^[A-Z0-9]{2,8}$/.test(w) ? w : name; };
 /** Average daily spending over the 30 days before `day` (0 if there's none). */
 async function usualDay(user: User, day: string) {
   const t = Date.parse(day);

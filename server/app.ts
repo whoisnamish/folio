@@ -8,6 +8,7 @@ import { scheduledRun } from "./services/notify.js";
 import { income } from "./routes/income.js";
 import { portfolio } from "./routes/portfolio.js";
 import { overview } from "./routes/overview.js";
+import { extras } from "./routes/extras.js";
 import { importMessages } from "./services/ingest.js";
 
 export const app = express();
@@ -99,7 +100,7 @@ app.use("/api", requireUser);
 app.post("/api/me/password", h(changePassword));
 app.get("/api/sessions", h(listSessions));
 app.delete("/api/sessions/:id", h(endSession));
-app.use("/api", core, income, portfolio, overview);
+app.use("/api", core, income, portfolio, overview, extras);
 app.use("/api", (_req, _res, next) => next(new HttpError(404, "Not found.")));
 
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

@@ -19,7 +19,7 @@ const listKey = (d: object | null) => { if (!d) return 0; if (!keys.has(d)) keys
 const TYPES = [["", "All"], ["expense", "Expenses"], ["income", "Money in"], ["refund", "Refunds"], ["transfer", "Transfers"], ["review", "To review"]];
 
 export function Activity() {
-  const { version, accounts, categories, openTxn, openImport, user, setUser, refresh } = useApp();
+  const { version, accounts, categories, openTxn, openImport, go, user, setUser, refresh } = useApp();
   // The sidebar search and the Cards screen hand a query or an account filter over when they open Activity.
   const [q, setQ] = useState(() => takeHandoff("q") ?? "");
   const [type, setType] = useState(() => takeHandoff("type") ?? "");
@@ -70,10 +70,10 @@ export function Activity() {
         <h1 className="page-title">{title}</h1>
         <div className="row" style={{ gap: 8 }}>
           <GlassButtonGroup aria-label="Activity">
-            <GlassButtonGroupItem reveal="Export CSV" onClick={exportCsv} disabled={!data?.transactions.length}><Icon name="doc" /></GlassButtonGroupItem>
-            <GlassButtonGroupItem reveal="Import messages" onClick={() => openImport()}><Icon name="tray" /></GlassButtonGroupItem>
+            <GlassButtonGroupItem data-tap="statements" onClick={() => go("statements")}><Icon name="doc" />Statements</GlassButtonGroupItem>
             <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem reveal="Add transaction" onClick={() => openTxn("new")}><Icon name="plus" /></GlassButtonGroupItem>
+            <GlassButtonGroupItem reveal="Export CSV" onClick={exportCsv} disabled={!data?.transactions.length}><Icon name="download" /></GlassButtonGroupItem>
+            <GlassButtonGroupItem reveal="Import messages" onClick={() => openImport()}><Icon name="tray" /></GlassButtonGroupItem>
           </GlassButtonGroup>
         </div>
       </header>

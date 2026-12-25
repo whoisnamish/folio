@@ -20,7 +20,7 @@ const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateStrin
  * A4 statement of account (opening and closing balance, credits, debits and a running balance).
  */
 export function Statements() {
-  const { accounts, version, user } = useApp();
+  const { accounts, version, user, go } = useApp();
   const [acctId, setAcctId] = useState<number | null>(() => Number(takeHandoff("statement-account")) || null);
   const [month, setMonth] = useState(thisMonth());
   const all = acctId === ALL;
@@ -40,12 +40,12 @@ export function Statements() {
     if (sAll) await pdf.downloadAllStatementsPdf(sAll, user.name, user.email); else if (st) await pdf.downloadStatementPdf(st, user.name, user.email);
   }
 
-  if (!accounts.length) return <div className="screen"><header className="top-bar"><h1 className="page-title">Statements</h1></header><Empty icon="doc" title="No accounts yet">Add a card or account and its monthly statements appear here.</Empty></div>;
+  if (!accounts.length) return <div className="screen"><header className="top-bar"><div className="row" style={{ gap: 10 }}><button className="circle-btn phone-only" aria-label="Back to Activity" onClick={() => go("activity")}><Icon name="back" /></button><h1 className="page-title">Statements</h1></div></header><Empty icon="doc" title="No accounts yet">Add a card or account and its monthly statements appear here.</Empty></div>;
 
   return (
     <div className="screen statements" style={{ gap: 16 }}>
       <header className="top-bar">
-        <h1 className="page-title">Statements</h1>
+        <div className="row" style={{ gap: 10 }}><button className="circle-btn phone-only" aria-label="Back to Activity" onClick={() => go("activity")}><Icon name="back" /></button><h1 className="page-title">Statements</h1></div>
         <GlassActionButton size="sm" material="tinted" className="bg-[var(--green-900)] text-white" icon={<Icon name="download" />} onAction={download} pendingLabel="Preparing…" successLabel="Downloaded" errorLabel="Couldn’t make it. Try again" resetAfter={2200} disabled={!st && !sAll}>Download PDF</GlassActionButton>
       </header>
 

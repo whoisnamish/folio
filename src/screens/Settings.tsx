@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Category } from "../api.ts";
 import { useApp } from "../ctx.ts";
+import { setTaps, tapsOn } from "../ui/taps.ts";
 import { CURRENCIES } from "../../shared/money.ts";
 import { fmtDate, formatMoney, initial, slotColor } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
@@ -21,7 +22,7 @@ export function Settings() {
   const { user, setUser, accounts, categories, version, refresh, openAccount, openImport, startTour, go } = useApp();
   const theme = useTheme();
   const [cat, setCat] = useState<Category | "new" | null>(null);
-  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "theme" | "fx" | "categories" | "notify" | "privacy" | "accounts" | "devices" | "automation" | null>(() => (takeHandoff("settings") === "groww" ? "market" : null));
+  const [sheet, setSheet] = useState<"profile" | "password" | "market" | "theme" | "fx" | "categories" | "notify" | "privacy" | "accounts" | "devices" | "automation" | null>(() => { const h = takeHandoff("settings"); return h === "groww" ? "market" : h === "notify" ? "notify" : null; });
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 
@@ -99,6 +100,8 @@ export function Settings() {
           <div className="list rows2">
             <Row icon="pie" title="Categories and budgets" value={`${categories.length}`} onClick={() => setSheet("categories")} />
             <Row icon="repeat" title="Learned merchants" value={`${rules.data?.rules.length ?? 0}`} onClick={() => setSheet("categories")} />
+            {matchMedia("(pointer: coarse)").matches && <Row icon="wave" title="Learn the gestures" sub="Swipe, press and hold" onClick={() => window.dispatchEvent(new Event("folio:lesson"))} />}
+            {user.owner && <Row icon="spark" title="Heat map" sub="Where people tap on each screen" onClick={() => { go("home"); window.dispatchEvent(new Event("folio:heat")); }} />}
             <Row icon="refresh" title="Show setup next time" value={user.onboarded ? "Off" : "On"} onClick={async () => {
               try { const r = await api("/me", { method: "PATCH", body: { onboarded: !user.onboarded } }); setUser(r.user); toast(r.user.onboarded ? "Setup won't show next time" : "Setup will show next time you open Folio"); } catch (e: any) { toast(e.message); }
             }} />
@@ -122,6 +125,7 @@ export function Settings() {
       {sheet === "privacy" && <SimpleSheet title="Privacy" onClose={() => setSheet(null)}>
         <p className="subhead">Passwords are hashed with scrypt, API keys are encrypted at rest, and every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV.</p>
         <p className="subhead">Exchange rates come from the European Central Bank via Frankfurter; share prices from Groww using your own key. Nothing about you is sent to either.</p>
+        <TapSharing />
         <button className="btn gray block" onClick={exportData}><Icon name="doc" />Download my data</button>
       </SimpleSheet>}
       {sheet === "accounts" && <SimpleSheet title="Accounts and cards" onClose={() => setSheet(null)}>
@@ -385,6 +389,15 @@ function Devices() {
       {rows.some((d) => !d.current) && <button className="btn gray block" onClick={() => end("others")}>Sign out everywhere else</button>}
       <p className="caption faint">Sessions end on their own after 30 days. Changing or resetting your password signs out every other device.</p>
     </>
+  );
+}
+
+/** The anonymous tap counts behind the heat map, and their off switch. */
+function TapSharing() {
+  const [on, setOn] = useState(tapsOn);
+  return (
+    <label className="r tap-share"><span className="rt">Help improve Folio<small>Counts which buttons get tapped, never by whom, and never your amounts, shops or text.</small></span>
+      <input type="checkbox" checked={on} onChange={(e) => { setTaps(e.target.checked); setOn(tapsOn()); haptic("selection"); }} /></label>
   );
 }
 

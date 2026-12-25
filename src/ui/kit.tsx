@@ -45,10 +45,12 @@ if (typeof window !== "undefined") {
   window.addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key === "Enter" || e.key === " " || e.key === "Escape") lastInputWasKeyboard = true; }, true);
   window.addEventListener("pointerdown", () => { lastInputWasKeyboard = false; }, true);
 }
-export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel", variant = "sheet", closeRef }: {
+export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel", variant = "sheet", closeRef, layer = "sheet" }: {
   title: string; onClose: () => void; children: ReactNode | ((close: () => void) => ReactNode); action?: ReactNode; cancelLabel?: string; variant?: "sheet" | "action" | "plain";
   /** Filled with a function that closes the sheet with its exit animation. */
   closeRef?: React.MutableRefObject<(() => void) | null>;
+  /** What the heat map calls this sheet (a fixed word: titles can hold a shop's name). */
+  layer?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
@@ -211,12 +213,12 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
   return createPortal(
     <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="scrim" ref={backdrop} aria-hidden="true" />
-      <div className={`sheet ${variant === "sheet" ? "" : variant}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref} style={{ outline: "none" }}>
+      <div className={`sheet ${variant === "sheet" ? "" : variant}`} role="dialog" aria-modal="true" aria-label={title} data-layer={layer} tabIndex={-1} ref={ref} style={{ outline: "none" }}>
         {variant === "sheet" ? (
           <div className="sheet-head" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-            <button className="btn plain" onClick={() => close()}>{cancelLabel}</button>
-            <span className="headline">{title}</span>
-            <span style={{ minWidth: 64, textAlign: "right" }}>{action}</span>
+            <button className="circle" aria-label={cancelLabel} data-tap="sheet-close" onClick={() => close()}><Icon name="x" /></button>
+            <span className="sheet-title">{title}</span>
+            <span className="sheet-act">{action}</span>
           </div>
         ) : <div className="sheet-grab" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />}
         <div className="sheet-body" ref={body}>{typeof children === "function" ? children(() => close()) : children}</div>

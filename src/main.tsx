@@ -6,6 +6,7 @@ import "./ds.css";
 import "./flows.css";
 import "./onboarding.css";
 import "./welcome.css";
+import "./actions.css";
 import { App } from "./App.tsx";
 import { registerWorker } from "./ui/push.ts";
 

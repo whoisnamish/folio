@@ -14,7 +14,7 @@ const WalletCardMini = ({ account }: { account: Account }) => <WalletCard accoun
 import { Amt, Delta, Flag, MASK, Odometer, Squares, TxRow, convMinor, currencyName, useRates } from "../ui/parts.tsx";
 import { pushState } from "../ui/push.ts";
 import { useHideAmounts, usePref } from "../ui/prefs.ts";
-import { NewBell } from "../App.tsx";
+import { NewBell } from "./Bell.tsx";
 
 const greet = () => { const h = new Date().getHours(); return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 const monthShort = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short" });
@@ -315,10 +315,10 @@ function BalancesPanel({ accounts, base, rates, hide, className = "" }: { accoun
   );
 }
 
-/* ================================ Phone: Cash ================================ */
+/* ================================ Phone: Home ================================ */
 
 function Cash() {
-  const { user, go, openTxn, openImport, openAccount, openCard, version, addExpense } = useApp();
+  const { user, go, openTxn, openImport, openAccount, openCard, version } = useApp();
   const d = useHomeData();
   const [frontId, setFrontId] = useState<number | null>(null);
   const data = d.home.data;
@@ -327,7 +327,8 @@ function Cash() {
     <header className="m-top">
       <span className="brand"><LogoMark size={30} /><b>Folio</b></span>
       <div className="r">
-        <NewBell onClick={() => go("activity")} version={version} />
+        <NewBell version={version} />
+        <button className="avatar" data-tap="profile" aria-label="Profile and settings" onClick={() => go("settings")}>{initial(first)}</button>
       </div>
     </header>
   );
@@ -365,16 +366,7 @@ function Cash() {
         ) : <div className="card"><Empty icon="card" title="No cards yet"><button className="btn primary small" onClick={() => openAccount("new")}>Add your first card</button></Empty></div>}
       </section>
 
-      {/* One clear thing to do: Add expense is the only filled, accent-coloured action. */}
-      <nav className="acts rise d1" aria-label="Quick actions" data-tour="summary">
-        <button className="act primary" onClick={addExpense} aria-label="Add expense"><span className="c"><Icon name="plus" /></span>Expense</button>
-        <button className="act" onClick={() => openTxn("new-income")} aria-label="Add income"><span className="c"><Icon name="in" /></span>Income</button>
-        <button className="act" onClick={() => (front ? openCard(front) : openAccount("new"))} aria-label="Card details"><span className="c"><Icon name="card" /></span>Card</button>
-        <button className="act" onClick={() => go("statements")}><span className="c"><Icon name="doc" /></span>Statements</button>
-      </nav>
-
-      <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn={data.recent.length > 0} />
-      <QuietNudge recent={data.recent} onPaste={() => openImport()} />
+      {data.recent.length === 0 && <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn={false} />}
 
       <button className="budget-card rise d2" onClick={() => go("plan")} data-tour="budget">
         {s.budget != null ? <>
@@ -393,13 +385,16 @@ function Cash() {
         {owed && <small className="insight-line"><Icon name="cap" />{owed.name.split(" (")[0]}: {d.hide ? MASK : formatMoney(owed.next!.outstandingMinor, owed.currency)} {owed.next!.status === "overdue" ? "expected since" : "expected"} {shortDate(owed.next!.expectedDate!)}{owed.next!.status === "overdue" ? " · not marked received yet" : ""}</small>}
       </button>
 
-      <div className="sec-title rise d3"><h2>Transactions</h2>{data.recent.length > 0 && <button onClick={() => go("activity")}>See all</button>}</div>
-      <section className="panel rise d3" style={{ padding: "8px 10px" }} aria-label="Recent transactions" data-tour="transactions">
+      <div className="sec-title rise d2"><h2>Recent</h2>{data.recent.length > 0 && <button onClick={() => go("activity")}>See all</button>}</div>
+      <section className="panel rise d2" style={{ padding: "8px 10px" }} aria-label="Recent transactions" data-tour="transactions">
         <div className="tx-list" style={{ margin: 0 }}>
           {data.recent.slice(0, 5).map((t: any) => <TxRow key={t.id} t={t} hide={d.hide} onClick={() => openTxn(t)} />)}
           {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><p className="footnote muted">Paste your bank messages and Folio reads the amount, merchant and card.</p><button className="btn gray small" onClick={() => openImport()}>Import bank messages</button></Empty>}
         </div>
       </section>
+
+      {data.recent.length > 0 && <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn />}
+      <QuietNudge recent={data.recent} onPaste={() => openImport()} />
 
       {/* Reference information, not an action: it sits below the things you do, and the balance's own
           currency pill is where the display currency changes. */}
@@ -411,8 +406,7 @@ function Cash() {
         </span>
         {rate && prevRate ? <Delta pct={((rate - prevRate) / prevRate) * 100} /> : null}
       </div>
-      {data.needsReview > 0 && <button className="btn gray block" onClick={() => go("activity")}>{data.needsReview} to review</button>}
-    </div>
+          </div>
   );
 }
 

@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { Account, Category, Txn, User } from "./api.ts";
 
-export type Tab = "home" | "activity" | "plan" | "invest" | "statements" | "cards" | "settings";
+export type Tab = "home" | "activity" | "plan" | "invest" | "statements" | "cards" | "settings" | "market";
 export interface AppCtx {
   user: User; setUser: (u: User | null) => void;
   /** Bumped after any change so screens reload their data. */
@@ -12,11 +12,14 @@ export interface AppCtx {
   tab: Tab;
   /** Replay the guided tour (Settings). */
   startTour: () => void;
-  openTxn: (t: Txn | "new" | "new-income" | "new-transfer") => void;
+  /** A transaction's details (or straight to editing, or a new one copied from it), or the add screen. */
+  openTxn: (t: Txn | "new" | "new-income" | "new-transfer", how?: { edit?: boolean; copy?: boolean }) => void;
   /** Card/account detail sheet: the card, its month and its transactions. */
   openCard: (a: Account) => void;
+  /** The bell: what needs attention and what was added lately. */
+  openBell: () => void;
   openImport: (text?: string) => void;
-  /** "Add expense": bank message first, manual entry offered below it. */
+  /** The add screen: amount first, everything on one page. */
   addExpense: () => void;
   openAccount: (a: Account | "new") => void;
 }

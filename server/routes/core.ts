@@ -97,6 +97,7 @@ core.patch("/me", h(async (req, res) => {
       ...(Number.isFinite(spend) && spend > 0 && spend < 1e13 ? { spendMinor: Math.round(spend) } : {}),
       ...(p.setupStep !== undefined ? { setupStep: Math.max(0, Math.min(20, Math.trunc(Number(p.setupStep)) || 0)) } : {}),
       ...(p.setupDone !== undefined ? { setupDone: !!p.setupDone } : {}),
+      ...(p.gesturesSeen !== undefined ? { gesturesSeen: !!p.gesturesSeen } : {}),
     };
   }
   // onboarded:false asks for the first-run setup again the next time the app opens.

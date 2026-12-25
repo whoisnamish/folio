@@ -1,14 +1,13 @@
-import { takeHandoff } from "../ui/prefs.ts";
 import { haptic } from "../ui/haptics.ts";
-import { markAdded } from "../ui/parts.tsx";
+import { deleteTxn } from "../ui/txnActions.tsx";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Account, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { CURRENCIES, decimals, fromMinor } from "../../shared/money.ts";
+import { CURRENCIES, fromMinor } from "../../shared/money.ts";
 import { SAMPLE_MESSAGES } from "../../shared/sms.ts";
 import { fmtDate, formatMoney, slotColor, todayIso } from "../format.ts";
 import { txnAmount, txnCard, txnCategory, txnIcon } from "../ui/TxnRow.tsx";
-import { Field, Notice, Segmented, Sheet, toast, useLoad, useSheetClose, confirmAction, hideRow } from "../ui/kit.tsx";
+import { Field, Notice, Segmented, Sheet, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { WalletCard } from "../ui/WalletCard.tsx";
 import { reducedMotion } from "../ui/spring.ts";
@@ -17,65 +16,47 @@ import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 import { CategoryChips, Pill, PillSelect } from "../ui/Pills.tsx";
 import { Automation } from "./Automation.tsx";
 
-const TYPES = [{ value: "expense", label: "Expense" }, { value: "refund", label: "Refund" }, { value: "income", label: "Money in" }, { value: "transfer", label: "Transfer" }, { value: "withdrawal", label: "Cash" }] as const;
+export const TYPES = [{ value: "expense", label: "Expense" }, { value: "refund", label: "Refund" }, { value: "income", label: "Money in" }, { value: "transfer", label: "Transfer" }, { value: "withdrawal", label: "Cash" }] as const;
 /** Cash taken out of an ATM: stored as a transfer into the Cash wallet, so it is never counted as spending. */
 const isCash = (t: Txn | null) => !!t && t.type === "transfer" && t.categoryKey === "cash";
 
 // ---------------------------------------------------------------- transaction
-export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "new-transfer"; onClose: () => void }) {
+/** A transaction's details, and editing it. New ones start in AddSheet. */
+export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: boolean; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { user, accounts, categories, refresh } = useApp();
-  const t = typeof txn === "string" ? null : txn;
-  // Existing: details first. New: amount keypad first, then details.
-  const [mode, setMode] = useState<"view" | "amount" | "edit">(t ? "view" : "amount");
+  const [mode, setMode] = useState<"view" | "edit">(edit ? "edit" : "view");
   const [showSms, setShowSms] = useState(false);
   const [f, setF] = useState({
-    type: (txn === "new-income" ? "income" : txn === "new-transfer" ? "transfer" : isCash(t) ? "withdrawal" : t?.type ?? "expense") as string, amount: t ? String(fromMinor(t.amountMinor, t.currency)) : "", currency: t?.currency ?? user.baseCurrency,
-    merchant: t?.merchant ?? "", date: t?.date ?? todayIso(), time: t?.time?.slice(0, 5) ?? "", categoryId: t?.categoryId ? String(t.categoryId) : "",
-    accountId: t?.accountId ? String(t.accountId) : takeHandoff("txn-account") ?? (accounts.length === 1 ? String(accounts[0].id) : ""), transferAccountId: t?.transferAccountId ? String(t.transferAccountId) : "", note: t?.note ?? "",
+    type: (isCash(t) ? "withdrawal" : t.type) as string, amount: String(fromMinor(t.amountMinor, t.currency)), currency: t.currency,
+    merchant: t.merchant, date: t.date, time: t.time?.slice(0, 5) ?? "", categoryId: t.categoryId ? String(t.categoryId) : "",
+    accountId: t.accountId ? String(t.accountId) : "", transferAccountId: t.transferAccountId ? String(t.transferAccountId) : "", note: t.note ?? "",
   });
   const [learn, setLearn] = useState(true);
   const [error, setError] = useState("");
   const [dup, setDup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sourceId, setSourceId] = useState("");
-  const sources = useLoad(() => (t?.type === "income" && !t.incomeLinked ? api("/income") : Promise.resolve({ sources: [] })), [t?.id]);
+  const sources = useLoad(() => (t.type === "income" && !t.incomeLinked ? api("/income") : Promise.resolve({ sources: [] })), [t.id]);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   const cats = categories.filter((c) => (f.type === "transfer" ? c.kind === "transfer" : c.kind === "expense"));
   const cash = f.type === "withdrawal";
-  const categoryChanged = !!t && !cash && f.categoryId !== "" && Number(f.categoryId) !== t.categoryId && f.type !== "income";
-  const dec = decimals(f.currency);
+  const categoryChanged = !cash && f.categoryId !== "" && Number(f.categoryId) !== t.categoryId && f.type !== "income";
   const amountOk = Number(f.amount) > 0;
-  // Typed amount with thousands separators, keeping a trailing decimal point while typing.
-  const [whole, frac] = (f.amount || "0").split(".");
-  const shown = formatMoney(0, f.currency).replace(/[\d.,]+/, "") + Number(whole || 0).toLocaleString("en-US") + (frac !== undefined ? `.${frac}` : "");
-
-  function key(k: string) {
-    setF((p) => {
-      let a = p.amount;
-      if (k === "del") a = a.slice(0, -1);
-      else if (k === ".") { if (dec && !a.includes(".")) a = (a || "0") + "."; }
-      else if (a.includes(".") ? a.split(".")[1].length < dec : a.replace(/^0+/, "").length < 10) a = a === "0" ? k : a + k;
-      return { ...p, amount: a };
-    });
-  }
   async function save(force = false) {
     setBusy(true); setError(""); setDup(false);
     const body: any = { type: cash ? "transfer" : f.type, amount: f.amount, currency: f.currency, merchant: f.merchant, date: f.date, time: f.time || null, note: f.note, accountId: f.accountId ? Number(f.accountId) : null };
     if (cash) body.cashWithdrawal = true;
     else {
       if (f.type === "transfer") body.transferAccountId = f.transferAccountId ? Number(f.transferAccountId) : null;
-      // Leave the category to Folio on a new entry unless the user picked one.
-      if (f.type !== "income" && (t || f.categoryId)) body.categoryId = f.categoryId ? Number(f.categoryId) : null;
+      if (f.type !== "income") body.categoryId = f.categoryId ? Number(f.categoryId) : null;
     }
     if (categoryChanged) body.learn = learn;
     if (force) body.force = true;
     try {
-      const r = await api(t ? `/transactions/${t.id}` : "/transactions", { method: t ? "PATCH" : "POST", body });
-      toast(t ? (r.alsoUpdated ? `Saved. ${r.alsoUpdated} more from ${f.merchant} updated.` : "Saved")
-        : r.transaction.categoryKey === "cash" ? "Cash withdrawal added · not counted as spending" : `Added to ${r.transaction.categoryName ?? "your activity"}`);
+      const r = await api(`/transactions/${t.id}`, { method: "PATCH", body });
+      toast(r.alsoUpdated ? `Saved. ${r.alsoUpdated} more from ${f.merchant} updated.` : "Saved");
       haptic("success");
-      if (!t && r.transaction?.id) markAdded(r.transaction.id);
       refresh(); sheet.dismiss();
     } catch (e: any) {
       haptic("error");
@@ -84,27 +65,16 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
     } finally { setBusy(false); }
   }
   /** Deleting is undoable for five seconds, so it needs no confirmation (alerts.md: no alerts for undoable actions). */
-  function remove() {
-    if (!t) return;
-    const id = t.id;
-    hideRow(id, true);
-    sheet.dismiss();
-    const timer = setTimeout(async () => {
-      try { await api(`/transactions/${id}`, { method: "DELETE" }); refresh(); }
-      catch (e: any) { toast(e.message); }
-      finally { hideRow(id, false); }
-    }, 5000);
-    toast(`Deleted ${t.merchant}`, { label: "Undo", onClick: () => { clearTimeout(timer); hideRow(id, false); } }, 5000);
-  }
+  function remove() { sheet.dismiss(); deleteTxn(t, refresh); }
   async function linkIncome() {
-    try { await api(`/transactions/${t!.id}/link-income`, { body: { sourceId: Number(sourceId) } }); toast("Recorded as income"); refresh(); sheet.dismiss(); }
+    try { await api(`/transactions/${t.id}/link-income`, { body: { sourceId: Number(sourceId) } }); toast("Recorded as income"); refresh(); sheet.dismiss(); }
     catch (e: any) { setError(e.message); }
   }
 
   // ---------- details (read) ----------
   // Only what the header doesn't already say: when, what paid, how the bank wrote it, your note, and
   // where it came from (the original bank message opens in place). Edit and Delete are in the bar below.
-  if (t && mode === "view") {
+  if (mode === "view") {
     const tint = t.type === "income" || t.type === "refund" ? "var(--positive)" : slotColor(t.type === "transfer" ? 0 : t.categorySlot);
     const notCounted = isCash(t) ? "Cash withdrawal · not counted as spending" : t.type === "transfer" ? "Moved · not counted as spending" : null;
     const acct = accounts.find((x) => x.id === t.accountId);
@@ -113,7 +83,7 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
     const paid = t.type === "transfer" ? txnCard(t) : acct ? acct.name : t.paymentMethod ?? null;
     const paidSub = t.type === "transfer" ? "Moved between your accounts" : t.last4 ? `•••• ${t.last4}` : acct ? acct.currency : null;
     return (
-      <Sheet closeRef={sheet.ref} title={`${t.merchant} details`} onClose={onClose} variant="plain">
+      <Sheet closeRef={sheet.ref} title={`${t.merchant} details`} onClose={onClose} variant="plain" layer="transaction">
         <div className="cs-top">
           <button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="back" /></button>
           <div className="cs-month"><span>{fmtDate(t.date, { day: "numeric", month: "short", year: "numeric" })}</span></div>
@@ -200,38 +170,7 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
     );
   }
 
-  // ---------- new: amount keypad ----------
-  if (mode === "amount") {
-    const acct = accounts.find((a) => String(a.id) === f.accountId);
-    const go = (type: "expense" | "income" | "transfer" | "withdrawal") => { setF({ ...f, type, categoryId: "", merchant: type === "withdrawal" && !f.merchant ? "Cash withdrawal" : f.merchant }); setMode("edit"); };
-    return (
-      <Sheet closeRef={sheet.ref} title="New transaction" onClose={onClose}>
-        <div className="keypad-amount">
-          <div className="amount-xl" aria-live="polite">{shown}</div>
-          <div className="row" style={{ justifyContent: "center", gap: 8 }}>
-            <select className="pill-select" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value, amount: "" })} aria-label="Currency">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
-            <select className="pill-select" value={f.accountId} onChange={set("accountId")} aria-label="Account">
-              <option value="">No account</option>
-              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` ••${a.last4}` : ""}</option>)}
-            </select>
-          </div>
-          {acct && <div className="caption faint">{acct.balanceMinor != null ? `Balance ${formatMoney(acct.balanceMinor, acct.currency)}` : "Balance unavailable"}</div>}
-        </div>
-        <div className="keypad" role="group" aria-label="Amount keypad">
-          {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map((k) => (
-            <button key={k} onClick={() => key(k)} aria-label={k === "del" ? "Delete" : k} disabled={k === "." && !dec}>{k === "del" ? <Icon name="back" /> : k}</button>
-          ))}
-        </div>
-        <div className="duo"><button className="btn gray" disabled={!amountOk} onClick={() => go("income")}>Money in</button><button className="btn primary" disabled={!amountOk} onClick={() => go("expense")}>Spent</button></div>
-        <div className="row" style={{ justifyContent: "center", gap: 4 }}>
-          <button className="btn plain small" disabled={!amountOk} onClick={() => go("withdrawal")}>Cash withdrawal</button>
-          <button className="btn plain small" disabled={!amountOk} onClick={() => go("transfer")}>Transfer or top-up</button>
-        </div>
-      </Sheet>
-    );
-  }
-
-  // ---------- edit / finish new ----------
+  // ---------- edit ----------
   // One centred column of pills, as in the plan sheet: what kind, how much, where, when, which
   // wallet and currency, then the category as chips. Every pill opens the platform's own picker.
   const today = todayIso();
@@ -239,31 +178,27 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
   const acctOptions = [{ value: "", label: cash ? "Withdrawn from…" : f.type === "transfer" ? "From…" : f.type === "income" || f.type === "refund" ? "Into…" : "Paid with…" },
     ...accounts.map((a) => ({ value: String(a.id), label: `${a.name}${a.last4 ? ` ••${a.last4}` : ""}` }))];
   return (
-    <Sheet closeRef={sheet.ref} title={t ? "Edit transaction" : "Details"} onClose={onClose} variant="plain">
+    <Sheet closeRef={sheet.ref} title="Edit transaction" onClose={onClose} variant="plain" layer="edit">
       <div className="cs-top xp-top">
-        <button className="circle" aria-label={t ? "Close" : "Back to amount"} onClick={() => (t ? sheet.dismiss() : setMode("amount"))}><Icon name={t ? "x" : "back"} /></button>
+        <button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="x" /></button>
         <PillSelect label="Type" chevron="updown" value={f.type} onChange={(type) => setF({ ...f, type, categoryId: "", merchant: type === "withdrawal" && !f.merchant ? "Cash withdrawal" : f.merchant })}
           options={TYPES.map((x) => ({ value: x.value as string, label: x.value === "expense" ? "Spent" : x.label }))} />
-        <button className={`circle xp-done ${amountOk && !busy ? "on" : ""}`} aria-label={t ? "Save changes" : "Add transaction"} disabled={busy || !amountOk} onClick={() => save()}><Icon name="check" /></button>
+        <button className={`circle xp-done ${amountOk && !busy ? "on" : ""}`} aria-label="Save changes" disabled={busy || !amountOk} onClick={() => save()}><Icon name="check" /></button>
       </div>
 
       <div className="xp-hero">
-        {t ? (
           <label className="xp-amount num">
             <span aria-hidden="true">{formatMoney(0, f.currency).replace(/[\d.,\s]+/, "")}</span>
             <input inputMode="decimal" value={f.amount} aria-label="Amount" onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d.]/g, "") })} style={{ width: `${Math.max(1, f.amount.length) + 0.3}ch` }} />
           </label>
-        ) : (
-          <button className="xp-amount num" onClick={() => setMode("amount")} aria-label="Change amount">{shown}</button>
-        )}
-        <input className="xp-name" value={f.merchant} onChange={set("merchant")} autoFocus={!t} aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"}
+        <input className="xp-name" value={f.merchant} onChange={set("merchant")} aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"}
           placeholder={cash ? "Cash withdrawal" : f.type === "transfer" ? "Like Mobile Suica top-up" : f.type === "income" ? "Who paid you" : "Where, like Lawson"} />
       </div>
 
       <div className="xp-pills">
         <Pill icon="calendar" label={`${dayLabel}${f.time ? ` · ${f.time}` : ""}`} className="xp-dates">
           <input type="date" className="xp-date" value={f.date} aria-label="Date" onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} />
-          <input type="time" className="xp-date" value={f.time} aria-label={`Time${t?.tz ? ` (${t.tz})` : ""}`} onChange={set("time")} />
+          <input type="time" className="xp-date" value={f.time} aria-label={`Time${t.tz ? ` (${t.tz})` : ""}`} onChange={set("time")} />
         </Pill>
         <PillSelect icon={cash || f.type === "transfer" ? "swap" : "card"} label="Account" value={f.accountId} onChange={(accountId) => setF({ ...f, accountId })} options={acctOptions} />
         {f.type === "transfer" && (
@@ -272,11 +207,10 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
         )}
         <PillSelect icon="globe" label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
       </div>
-      {t?.dateInferred && <Notice>The bank message had no date, so the day it was imported was used. Check it.</Notice>}
+      {t.dateInferred && <Notice>The bank message had no date, so the day it was imported was used. Check it.</Notice>}
 
       {f.type !== "income" && !cash && (
         <>
-          {!t && !f.categoryId && <p className="xp-hint">Folio picks the category from the merchant. Tap one to choose yourself.</p>}
           <CategoryChips label="Category" categories={cats} selected={f.categoryId ? [Number(f.categoryId)] : []} onChange={(ids) => setF({ ...f, categoryId: ids[0] ? String(ids[0]) : "" })} />
         </>
       )}
@@ -297,13 +231,13 @@ export function TxnSheet({ txn, onClose }: { txn: Txn | "new" | "new-income" | "
   );
 }
 
-const addDay = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+export const addDay = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
 // ---------------------------------------------------------------- SMS import
 const STATUS: Record<string, [string, string]> = { new: ["verified", "New"], duplicate: ["", "Duplicate"], ignored: ["", "Ignored"], balance: ["estimate", "Balance only"] };
 
-/** Bank messages in. Opened from "Add expense" it is the first step, with manual entry offered below. */
-export function ImportSheet({ initialText, onClose, onManual }: { initialText?: string; onClose: () => void; onManual?: () => void }) {
+/** Bank messages in: paste them, choose a file, or set up automatic logging. */
+export function ImportSheet({ initialText, onClose }: { initialText?: string; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { refresh, user, setUser } = useApp();
   const [mode, setMode] = useState<"paste" | "file" | "auto">("paste");
@@ -337,61 +271,51 @@ export function ImportSheet({ initialText, onClose, onManual }: { initialText?: 
   }
 
   return (
-    <Sheet closeRef={sheet.ref} title={onManual ? "Add expense" : "Import bank messages"} onClose={onClose}>
-      <Segmented label="Import method" value={mode} onChange={setMode} options={[{ value: "paste", label: "Paste" }, { value: "file", label: "File" }, { value: "auto", label: "Automatic" }]} />
+    <Sheet closeRef={sheet.ref} title="Import bank messages" onClose={onClose} variant="plain" layer="import">
+      <div className="cs-top">
+        <button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="x" /></button>
+        <PillSelect label="Import method" chevron="updown" value={mode} onChange={setMode} options={[{ value: "paste", label: "Paste messages" }, { value: "file", label: "From a file" }, { value: "auto", label: "Automatic" }]} />
+        <span style={{ width: 44 }} aria-hidden="true" />
+      </div>
       {mode === "paste" && (
-        <>
-          <textarea className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={onManual ? "Paste the bank SMS for this expense. Folio reads the amount, place and card." : "Paste one or more bank SMS messages, one per line."} aria-label="Bank messages" autoFocus />
-          <div className="between">
-            <span className="caption faint">Only what you paste is read.</span>
-            <button className="btn plain small" onClick={() => setText(SAMPLE_MESSAGES.join("\n"))}>Use example messages</button>
-          </div>
-        </>
+        <div className="im-box">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste your bank messages here" aria-label="Bank messages" autoFocus rows={items ? 3 : 6} />
+          {!text && <p>Folio reads the amount, shop and card from each one. Only what you paste is read.</p>}
+          {!text && <button className="xp-chip" onClick={() => setText(SAMPLE_MESSAGES.join("\n"))}><Icon name="spark" />Try an example</button>}
+          {text && <button className="im-clear" aria-label="Clear the messages" onClick={() => setText("")}><Icon name="x" /></button>}
+        </div>
       )}
       {mode === "file" && (
-        <>
-          <label className="btn gray block" style={{ cursor: "pointer" }}>
-            <Icon name="tray" />{file ? file.name : "Choose a file"}
-            <input type="file" className="sr" accept=".txt,.csv,.json,.xml,text/plain,application/json,text/xml" onChange={async (e) => { const fl = e.target.files?.[0]; if (fl) setFile({ name: fl.name, content: await fl.text() }); }} />
-          </label>
-          <p className="caption faint">Plain text (one message per line), a JSON list, or an XML export from an Android SMS backup app.</p>
-        </>
+        <label className="im-box im-file">
+          <span className="td-lead"><Icon name="tray" /></span>
+          <b>{file ? file.name : "Choose a file"}</b>
+          <p>Plain text with one message per line, a JSON list, or an XML export from an Android SMS backup app.</p>
+          <input type="file" className="sr" accept=".txt,.csv,.json,.xml,text/plain,application/json,text/xml" onChange={async (e) => { const fl = e.target.files?.[0]; if (fl) setFile({ name: fl.name, content: await fl.text() }); }} />
+        </label>
       )}
       {mode === "auto" && <Automation onDone={() => sheet.dismiss()} />}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert" style={{ textAlign: "center" }}>{error}</p>}
       {mode !== "auto" && items && (
         <>
-          <div className="section-label" style={{ paddingBottom: 0 }}>{items.length} message{items.length === 1 ? "" : "s"} · {fresh} new</div>
-          <div className="list">
+          <div className="day-head between"><span>{items.length} message{items.length === 1 ? "" : "s"}</span><span>{fresh} new</span></div>
+          <div className="panel" style={{ padding: "6px 10px" }}>
             {items.map((it, i) => {
-              const p = it.parsed, [cls, label] = STATUS[it.status];
+              const p = it.parsed, [cls, label] = STATUS[it.status], name = p.merchant?.name ?? (p.class === "balance" ? "Balance update" : p.class === "transaction" ? "Unknown shop" : "Not a transaction");
               return (
-                <div className="cell" key={i} style={{ alignItems: "flex-start", opacity: it.status === "new" || it.status === "balance" ? 1 : 0.6 }}>
-                  <div className="grow">
-                    <div className="row" style={{ gap: 8 }}>
-                      <span className="headline truncate">{p.merchant?.name ?? (p.class === "balance" ? "Balance notification" : p.class === "transaction" ? "Unknown merchant" : "Not a transaction")}</span>
-                      <span className={`badge ${cls}`}>{label}</span>
-                    </div>
-                    {p.class === "transaction" && <div className="footnote muted">{it.category}{it.account ? ` · ${it.account}` : ""}</div>}
-                    <div className="caption faint">
-                      {it.reason ?? [p.date && fmtDate(p.date), p.time && `${p.time.slice(0, 5)}${p.tz ? ` ${p.tz}` : ""}`, p.type === "transfer" && "top-up, not spending"].filter(Boolean).join(" · ")}
-                      {p.balanceMinor != null && it.status !== "duplicate" && ` · balance ${formatMoney(p.balanceMinor, p.balanceCurrency)}`}
-                    </div>
-                  </div>
-                  {p.amountMinor != null && <span className="tx-amount">{formatMoney(p.amountMinor, p.currency)}</span>}
+                <div className="tx" key={i} style={{ opacity: it.status === "new" || it.status === "balance" ? 1 : 0.55 }}>
+                  <MerchantLogo merchant={name} className="ic" fallback={<span className="ic"><Icon name={p.class === "transaction" ? (p.type === "transfer" ? "swap" : "bag") : "chat"} /></span>} />
+                  <span className="t"><b>{name}</b><small>{it.reason ?? ([it.category, p.date && fmtDate(p.date), p.type === "transfer" && "not spending"].filter(Boolean).join(" · ") || "Bank message")}</small>
+                    {p.balanceMinor != null && it.status !== "duplicate" && <small>Balance {formatMoney(p.balanceMinor, p.balanceCurrency)}</small>}</span>
+                  <span className="a">{p.amountMinor != null && <b>{formatMoney(p.amountMinor, p.currency)}</b>}<small className={cls === "estimate" ? "pending" : ""}>{label}</small></span>
                 </div>
               );
             })}
           </div>
-          <button className="btn primary block" disabled={busy || (!fresh && !balances)} onClick={run}>
-            {fresh ? `Import ${fresh} transaction${fresh === 1 ? "" : "s"}` : balances ? "Update balance" : "Nothing new to import"}
-          </button>
         </>
       )}
-      {onManual && (
-        <div className="import-manual">
-          <span className="caption faint">No message for this one?</span>
-          <button className="btn gray block" onClick={() => { sheet.dismiss(); onManual(); }}><Icon name="pencil" />Enter it manually</button>
+      {mode !== "auto" && (
+        <div className="ad-bar">
+          <button className="cs-transfer" disabled={busy || (!fresh && !balances)} onClick={run}><Icon name="check" />{fresh ? `Import ${fresh} transaction${fresh === 1 ? "" : "s"}` : balances ? "Update balance" : items ? "Nothing new to import" : "Import"}</button>
         </div>
       )}
     </Sheet>

@@ -32,7 +32,7 @@ export function notifyPrefs(raw: string | null | undefined): NotifyPrefs {
 
 /** First-run setup answers, as stored. Unknown keys are dropped. */
 /** problems: what the person said gets in the way (asked before sign-up); spendMinor: their rough monthly spending. */
-export interface Profile { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; setupStep?: number; setupDone?: boolean }
+export interface Profile { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; setupStep?: number; setupDone?: boolean; gesturesSeen?: boolean }
 export function parseProfile(raw: string | null | undefined): Profile {
   try { const p = raw ? JSON.parse(raw) : {}; return p && typeof p === "object" ? p : {}; } catch { return {}; }
 }
@@ -41,7 +41,7 @@ export function parseProfile(raw: string | null | undefined): Profile {
  * Rate limiter for credential endpoints, kept in the database so it holds across
  * serverless instances and cold starts.
  */
-async function limit(key: string, max: number, windowMs: number) {
+export async function limit(key: string, max: number, windowMs: number) {
   const t = Date.now();
   await run("DELETE FROM rate_hits WHERE key = ? AND at < ?", key, t - windowMs);
   // Keys that are never used again (one per email tried) would otherwise stay for ever.
@@ -80,12 +80,17 @@ export async function startSession(res: Response, userId: number, req?: Request)
   res.append("Set-Cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${PROD ? "; Secure" : ""}`);
 }
 
+/** The person who runs this Folio: sees the heat map. Set FOLIO_OWNER_EMAIL (GROWW_OWNER_EMAIL also counts). */
+export const isOwner = (u: User) => {
+  const e = (process.env.FOLIO_OWNER_EMAIL || process.env.GROWW_OWNER_EMAIL || "").trim().toLowerCase();
+  return !!e && u.email.toLowerCase() === e;
+};
 export function publicUser(u: User) {
   return {
     id: u.id, email: u.email, name: u.name, baseCurrency: u.base_currency, monthlyBudgetMinor: u.monthly_budget_minor,
     alertThreshold: u.alert_threshold, lastReviewedAt: u.last_reviewed_at,
     hasMarketKey: !!credsFor(u), marketSource: credsFor(u)?.kind ?? null, hasIngestToken: !!u.ingest_token_hash, onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
-    accent: u.accent ?? "teal", profile: parseProfile(u.profile), notify: notifyPrefs(u.notify),
+    owner: isOwner(u), accent: u.accent ?? "teal", profile: parseProfile(u.profile), notify: notifyPrefs(u.notify),
     marketSymbols: ((): string[] => { try { const v = JSON.parse(u.market_symbols ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })(),
   };
 }
