@@ -23,6 +23,7 @@ test("repeats: most-used shops first with the last price, and the last card", as
   assert.deepEqual((await A("GET", "/quick")).body, { accountId: null, repeats: [] });
   const card = (await A("POST", "/accounts", { kind: "card", bank: "Test Bank", name: "Card", currency: "JPY" })).body.account.id;
   for (const [merchant, amount, d] of [["Lawson", "300", 9], ["Lawson", "412", 1], ["Uniqlo", "2980", 2], ["Old Shop", "50", 90]] as const) await A("POST", "/transactions", { merchant, amount, date: ago(d), accountId: card });
+  await A("POST", "/transactions", { merchant: "Expense", amount: "70", date: today() }); // saved without a shop: nothing to repeat
   const q = (await A("GET", "/quick")).body;
   assert.equal(q.accountId, card);
   assert.deepEqual(q.repeats.map((r: any) => [r.merchant, r.amountMinor]), [["Lawson", 412], ["Uniqlo", 2980]], "latest price; nothing older than 60 days");
@@ -36,11 +37,14 @@ test("the bell: over budget, things to check, late income, a card due soon; new 
   const due = new Date(Date.now() + 2 * 864e5).getUTCDate();
   await C("POST", "/accounts", { kind: "card", bank: "Axis Bank", name: "Card", currency: "JPY", dueDay: due });
   await C("POST", "/transactions", { merchant: "Uniqlo", amount: "1500", date: today() });
-  const src = (await C("POST", "/income/sources", { kind: "salary", name: "Shop job", currency: "JPY", amount: "50000", recurrence: "none", expectedDate: ago(3), firstDate: ago(3) })).body;
+  const src = (await C("POST", "/income/sources", { kind: "part-time", name: "Shop job", currency: "JPY", amount: "50000", recurrence: "none", expectedDate: ago(3), firstDate: ago(3) })).body;
   let r = (await C("GET", "/notifications")).body;
   assert.equal(r.alerts[0].title, "¥500 over budget"); assert.equal(r.alerts[0].tone, "over");
   assert.ok(r.alerts.some((a: any) => /Axis bill due/.test(a.title)), JSON.stringify(r.alerts));
-  if (src?.source) assert.ok(r.alerts.some((a: any) => /Still waiting on Shop job/.test(a.title)), JSON.stringify(r.alerts));
+  assert.ok(src.id ?? src.source?.id, JSON.stringify(src));
+  await C("POST", "/income/payments", { sourceId: src.id ?? src.source.id, expectedDate: ago(3), expected: "50000" });
+  r = (await C("GET", "/notifications")).body;
+  assert.ok(r.alerts.some((a: any) => /Still waiting on Shop job/.test(a.title)), JSON.stringify(r.alerts));
   assert.equal(r.newCount, 1); assert.equal(r.recent[0].merchant, "Uniqlo");
   await C("POST", "/review");
   r = (await C("GET", "/notifications")).body;

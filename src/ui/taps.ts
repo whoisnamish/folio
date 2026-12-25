@@ -19,6 +19,8 @@ export const TAP_GRID = { cols: 20, row: 24 };
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/^[^a-z]+/, "").slice(0, 40);
 const nameOf = (t: Element): string => {
+  const tab = t.closest(".dock [role=tab]"); // the bar's own fixed words: Home, Activity…
+  if (tab) return slug(`tab-${tab.textContent ?? ""}`);
   const c = t.closest<HTMLElement>("[data-tap], button, a, select, input, textarea, label, [role=button], [role=menuitem]");
   if (!c) return "nothing"; // a tap on something that isn't a control: people expected it to do something
   return slug(c.dataset.tap ?? "") || slug([...c.classList].find((x) => !/^(lq-|rise|d\d|row|grow|on$)/.test(x)) ?? "") || c.tagName.toLowerCase();

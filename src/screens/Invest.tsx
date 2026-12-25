@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES } from "../../shared/money.ts";
-import { pct, plain, relTime, signed } from "../format.ts";
+import { formatMoney, pct, plain, relTime, signed } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "@/components/liquid-glass/glass-button-group";
 import { Empty, Field, Notice, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
@@ -12,6 +12,7 @@ import { CountUp } from "../ui/motion.tsx";
 import { handOff, useHideAmounts } from "../ui/prefs.ts";
 import TradingViewWidget from "@/components/TradingViewWidget";
 import { MarketSheet } from "./MarketSheet.tsx";
+import { MarketStock } from "./Market.tsx";
 
 const RANGES = ["1D", "1W", "1M", "3M", "1Y", "ALL"] as const;
 type Range = (typeof RANGES)[number];
@@ -26,7 +27,6 @@ export function Invest() {
   const { data, error, loading } = useLoad(() => api(`/portfolio?range=${range}${force ? "&refresh=1" : ""}`), [version, range, force]);
   const [edit, setEdit] = useState<any | "new" | null>(null);
   const [stock, setStock] = useState<string | null>(null);
-  const [live, setLive] = useState(false);
   const [side, setSide] = useState<"up" | "down">("up");
   const [syncing, setSyncing] = useState(false);
   const [hide] = useHideAmounts();
@@ -45,9 +45,9 @@ export function Invest() {
     <header className="top-bar" data-tour="invest">
       <h1 className="page-title">Invest</h1>
       <div className="row" style={{ gap: 8 }}>
-        <GlassButtonGroup aria-label="Investments">
+        <GlassButtonGroup size="lg" aria-label="Investments">
           {data?.hasKey && <GlassButtonGroupItem reveal="Sync from Groww" onClick={sync} disabled={syncing}><Icon name="refresh" style={syncing || loading ? { opacity: 0.4 } : undefined} /></GlassButtonGroupItem>}
-          <GlassButtonGroupItem onClick={() => setLive(true)}><Icon name="trend" />Live price</GlassButtonGroupItem>
+          <GlassButtonGroupItem data-tap="market" onClick={() => go("market")}><Icon name="search" />Market</GlassButtonGroupItem>
           <GlassButtonGroupSeparator />
           <GlassButtonGroupItem reveal="Add holding" onClick={() => setEdit("new")}><Icon name="plus" /></GlassButtonGroupItem>
         </GlassButtonGroup>
@@ -68,19 +68,23 @@ export function Invest() {
   return (
     <div className="screen stack" style={{ gap: 20 }}>
       {head}
-      {!data.hasKey && (
+      {!data.hasKey && data.holdings.length > 0 && (
         <button className="upgrade" onClick={connect}>
           <span className="ic"><Icon name="trend" /></span>
-          <span className="grow"><b>Connect Groww</b><small>Live prices and your demat holdings, from your own Groww API key</small></span>
+          <span className="grow"><b>Connect Groww</b><small>Bring in your demat holdings automatically, with your own Groww key</small></span>
           <Icon name="chevron" width={18} height={18} />
         </button>
       )}
       {data.notice && data.hasKey && <Notice kind="warning">{data.notice}</Notice>}
 
       {data.holdings.length === 0 ? (
-        <div className="card"><Empty icon="trend" title="No holdings yet">
-          <p className="subhead">{data.hasKey ? "Sync your demat holdings from Groww, or add a share by hand." : "Add the shares you own, or connect Groww to import them."}</p>
-          <div className="row" style={{ gap: 8, justifyContent: "center" }}>{data.hasKey && <button className="btn primary small" onClick={sync}>Sync from Groww</button>}<button className="btn tinted small" onClick={() => setEdit("new")}>Add holding</button></div>
+        <div className="card"><Empty icon="trend" title="Nothing invested yet">
+          <p className="subhead"><Spare /></p>
+          <div className="row" style={{ gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+            <button className="btn primary small" onClick={() => go("market")}>See the market</button>
+            <button className="btn tinted small" onClick={() => setEdit("new")}>Add a share I own</button>
+            {data.hasKey ? <button className="btn tinted small" onClick={sync}>Sync from Groww</button> : <button className="btn plain small" onClick={connect}>Connect Groww</button>}
+          </div>
         </Empty></div>
       ) : (<>
         <section className="inv-hero rise" aria-label="Portfolio value">
@@ -94,7 +98,8 @@ export function Invest() {
         </section>
 
         {hist.length > 1 && <LineChart key={range} points={hist.map((p) => ({ t: p.t, v: p.value }))} range={range} hide={hide} />}
-        <RangePills value={range} onChange={setRange} id="pf-range" />
+        <RangePills value={range} onChange={setRange} id="pf-range" only={data.hasKey ? undefined : ["1W", "1M", "3M", "1Y"]} />
+        {data.source === "nse" && <p className="mk-foot" style={{ marginTop: -8 }}>Prices from NSE, a few minutes behind. For information only, not investment advice.</p>}
 
         {priced.length > 0 && <section aria-label="Top movers" className="rise">
           <div className="sec-head"><h2>Top movers</h2>
@@ -115,7 +120,7 @@ export function Invest() {
           <div className="sec-head"><h2>Holdings</h2>{data.hasKey ? <button onClick={() => { haptic("light"); setForce((n) => n + 1); }} disabled={loading}><Icon name="refresh" width={14} height={14} style={{ verticalAlign: -2, marginRight: 4 }} />{loading ? "Updating…" : data.fetchedAt ? `Updated ${relTime(data.fetchedAt)} · refresh` : "Refresh prices"}</button> : null}</div>
           <div className="list rows2">
             {data.holdings.map((h: any) => (
-              <button className="r" key={h.id} onClick={() => (h.currency === "INR" && data.hasKey ? setStock(h.symbol) : setEdit(h))}>
+              <button className="r" key={h.id} onClick={() => (h.currency === "INR" && (data.hasKey || h.price != null) ? setStock(h.symbol) : setEdit(h))}>
                 <span className="stock-logo">{initials(h.symbol)}</span>
                 <span className="rt">{h.symbol}<small>{h.quantity} shares · avg {plain(h.avgPrice, h.currency)}{h.plan ? ` · ${h.plan}` : ""}</small></span>
                 <span style={{ textAlign: "right" }}>
@@ -125,7 +130,7 @@ export function Invest() {
               </button>
             ))}
           </div>
-          {others.length > 0 && <p className="footnote muted" style={{ padding: "8px 4px" }}>Holdings outside India are shown at cost: Groww prices NSE and BSE shares only.</p>}
+          {others.length > 0 && <p className="footnote muted" style={{ padding: "8px 4px" }}>Holdings outside India are shown at cost: only shares on NSE and BSE are priced.</p>}
         </section>
       </>)}
       <section aria-label="Market watch" className="rise">
@@ -135,23 +140,30 @@ export function Invest() {
           : <div className="card"><Empty icon="trend" title="Watch your markets"><p className="footnote muted">Paste a TradingView link to a stock, index or crypto and its live chart shows here.</p><button className="btn tinted small" onClick={() => setMarket(true)}>Add a TradingView link</button></Empty></div>}
       </section>
       {market && <MarketSheet onClose={() => setMarket(false)} />}
-      {live && <LiveSheet suggestions={(data?.holdings ?? []).filter((h: any) => h.currency === "INR").map((h: any) => h.symbol)} onClose={() => setLive(false)} onPick={(sym) => { setLive(false); setTimeout(() => setStock(sym), 280); }} />}
-      {stock && <StockSheet symbol={stock} onClose={() => setStock(null)} onEdit={(h) => { setStock(null); setEdit(h); }} />}
+      {stock && !data.hasKey && <MarketStock symbol={stock} holding={data.holdings.find((h: any) => h.symbol === stock)} onClose={() => setStock(null)} onEdit={() => { const h = data.holdings.find((x: any) => x.symbol === stock); setStock(null); setEdit(h); }} />}
+      {stock && data.hasKey && <StockSheet symbol={stock} onClose={() => setStock(null)} onEdit={(h) => { setStock(null); setEdit(h); }} />}
       {edit && <HoldingSheet holding={edit} onClose={() => setEdit(null)} />}
     </div>
   );
 }
 
-export function RangePills({ value, onChange, id }: { value: Range; onChange: (r: Range) => void; id: string }) {
+/** Money left in this month's budget, said plainly. What to do with it is up to them. */
+function Spare() {
+  const { data } = useLoad(() => api("/budget"), []);
+  const s = data?.summary, left = s?.budget ? s.budget - s.spent : 0;
+  return <>{left > 0 ? <>You have {formatMoney(left, s.currency)} left in this month's budget. </> : null}Shares you own show here with today's price. Have a look at the market to see how it moves.</>;
+}
+
+export function RangePills({ value, onChange, id, only }: { value: Range; onChange: (r: Range) => void; id: string; only?: Range[] }) {
   return (
     <div className="range" role="group" aria-label="Chart range">
-      {RANGES.map((r) => <button key={r} aria-pressed={value === r} onClick={() => onChange(r)}>{value === r && <motion.span layoutId={id} className="knob" />}<span>{r === "ALL" ? "All" : r}</span></button>)}
+      {(only ?? RANGES).map((r) => <button key={r} aria-pressed={value === r} onClick={() => onChange(r)}>{value === r && <motion.span layoutId={id} className="knob" />}<span>{r === "ALL" ? "All" : r}</span></button>)}
     </div>
   );
 }
 
 /** Area line chart with a press-and-drag scrubber (pointer events, updated once per frame). */
-function LineChart({ points, range, hide }: { points: { t: number; v: number }[]; range: Range; hide: boolean }) {
+export function LineChart({ points, range, hide }: { points: { t: number; v: number }[]; range: Range; hide: boolean }) {
   const W = 400, H = 170, pad = 8;
   const { d, area, xs, ys } = useMemo(() => {
     const min = Math.min(...points.map((p) => p.v)), max = Math.max(...points.map((p) => p.v)), span = max - min || 1;
@@ -230,7 +242,7 @@ function StockSheet({ symbol, onClose, onEdit }: { symbol: string; onClose: () =
 }
 
 /** Add to Invest: type an amount in rupees; Folio records the shares it buys at today's price. */
-function BuySheet({ symbol, price, holding, onClose }: { symbol: string; price: number; holding: any; onClose: () => void }) {
+export function BuySheet({ symbol, price, holding, onClose }: { symbol: string; price: number; holding: any; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { refresh } = useApp();
   const [amt, setAmt] = useState("");
@@ -290,31 +302,10 @@ function HoldingSheet({ holding, onClose }: { holding: any | "new"; onClose: () 
       </div>
       <Field label="Your plan"><input className="input" list="holding-plans" value={f.plan} onChange={set("plan")} placeholder="e.g. Long-term keep, Watch, Buy more" maxLength={60} /></Field>
       <datalist id="holding-plans"><option value="Long-term keep" /><option value="Watch" /><option value="Buy more" /><option value="Sell at target" /></datalist>
-      <p className="footnote muted">Use the NSE trading symbol (BSE: prefix with BSE:). Groww prices Indian shares; others are shown at cost.</p>
+      <p className="footnote muted">Use the NSE symbol, like INFY. Shares on NSE get today's price; others are shown at cost.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {h && <button className="btn danger block" onClick={remove}><Icon name="trash" />Remove holding</button>}
     </Sheet>
   );
 }
 
-/** Live price: any NSE share, straight from Groww at this moment. */
-function LiveSheet({ suggestions, onClose, onPick }: { suggestions: string[]; onClose: () => void; onPick: (symbol: string) => void }) {
-  const sheet = useSheetClose(onClose);
-  const [q, setQ] = useState("");
-  const sym = q.trim().toUpperCase();
-  const ok = /^[A-Z0-9:&.\-]{1,24}$/.test(sym);
-  return (
-    <Sheet closeRef={sheet.ref} title="Live price" onClose={onClose} cancelLabel="Close">
-      <p className="subhead muted">Type an NSE symbol to see its price from Groww right now, with today's change and chart.</p>
-      <form className="row" onSubmit={(e) => { e.preventDefault(); if (ok) onPick(sym); }}>
-        <div className="search grow"><Icon name="search" /><input className="input" autoFocus autoCapitalize="characters" placeholder="e.g. RELIANCE, INFY, TCS" value={q} onChange={(e) => setQ(e.target.value)} aria-label="NSE symbol" /></div>
-        <button className="btn primary" disabled={!ok}>Show</button>
-      </form>
-      {suggestions.length > 0 && <>
-        <span className="footnote muted">Your holdings</span>
-        <div className="chips">{suggestions.map((s) => <button key={s} className="chip" onClick={() => onPick(s)}>{s}</button>)}</div>
-      </>}
-      <p className="caption faint">Prices come from your Groww connection. Use the exchange prefix for BSE, e.g. BSE:RELIANCE.</p>
-    </Sheet>
-  );
-}

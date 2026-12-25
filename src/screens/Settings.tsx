@@ -78,7 +78,7 @@ export function Settings() {
           <div className="group-label">Account</div>
           <div className="list rows2">
             <Row icon="user" title="Personal info" sub={user.email} onClick={() => setSheet("profile")} />
-            <Row icon="inbox" title="Inbox" sub="Alerts and notifications" onClick={() => setSheet("notify")} />
+            <Row icon="inbox" title="Notifications" sub="Choose what Folio tells you about" onClick={() => setSheet("notify")} />
             <Row icon="doc" title="Statements" sub="Monthly statements to view and download" onClick={() => go("statements")} />
             <Row icon="card" title="Accounts and cards" value={`${accounts.length}`} onClick={() => setSheet("accounts")} />
           </div>
@@ -121,7 +121,7 @@ export function Settings() {
       </div>
       </div>
 
-      {sheet === "notify" && <SimpleSheet title="Inbox" onClose={() => setSheet(null)}><Notifications /></SimpleSheet>}
+      {sheet === "notify" && <SimpleSheet title="Notifications" onClose={() => setSheet(null)}><Notifications /></SimpleSheet>}
       {sheet === "privacy" && <SimpleSheet title="Privacy" onClose={() => setSheet(null)}>
         <p className="subhead">Passwords are hashed with scrypt, API keys are encrypted at rest, and every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV.</p>
         <p className="subhead">Exchange rates come from the European Central Bank via Frankfurter; share prices from Groww using your own key. Nothing about you is sent to either.</p>

@@ -46,7 +46,7 @@ export function Statements() {
     <div className="screen statements" style={{ gap: 16 }}>
       <header className="top-bar">
         <div className="row" style={{ gap: 10 }}><button className="circle-btn phone-only" aria-label="Back to Activity" onClick={() => go("activity")}><Icon name="back" /></button><h1 className="page-title">Statements</h1></div>
-        <GlassActionButton size="sm" material="tinted" className="bg-[var(--green-900)] text-white" icon={<Icon name="download" />} onAction={download} pendingLabel="Preparing…" successLabel="Downloaded" errorLabel="Couldn’t make it. Try again" resetAfter={2200} disabled={!st && !sAll}>Download PDF</GlassActionButton>
+        <GlassActionButton size="md" material="tinted" className="bg-[var(--green-900)] text-white" icon={<Icon name="download" />} onAction={download} pendingLabel="Preparing…" successLabel="Downloaded" errorLabel="Couldn’t make it. Try again" resetAfter={2200} disabled={!st && !sAll}>Download PDF</GlassActionButton>
       </header>
 
       <div className="st-controls">

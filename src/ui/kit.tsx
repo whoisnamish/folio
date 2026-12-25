@@ -361,7 +361,10 @@ export function Provenance({ kind }: { kind: "verified" | "estimate" | "ai" | "n
 type ToastAction = { label: string; onClick: () => void };
 let pushToast: (m: string, action?: ToastAction, ms?: number) => void = () => {};
 /** A short status message. With an action (e.g. Undo) it stays a little longer. */
-export const toast = (m: string, action?: ToastAction, ms?: number) => pushToast(m, action, ms);
+export const toast = (m: string, action?: ToastAction, ms?: number) => (glass ?? pushToast)(m, action, ms);
+/** The liquid-glass toaster takes over once it has loaded (ui/GlassNews.tsx); until then, and without it, the plain one shows. */
+let glass: typeof pushToast | null = null;
+export const setGlassToaster = (f: typeof pushToast | null) => { glass = f; };
 export function ToastHost() {
   const [msg, setMsg] = useState<{ text: string; action?: ToastAction; key: number } | null>(null);
   useEffect(() => {

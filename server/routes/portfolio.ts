@@ -4,6 +4,7 @@ import { h, bad, idOf } from "./core.js";
 import { HttpError, type User } from "../auth.js";
 import { CURRENCIES } from "../../shared/money.js";
 import { candles, credsFor, holdings as growwHoldings, isRange, MarketError, quote, type Range } from "../services/groww.js";
+import { nseHistory, nseQuote } from "../services/nse.js";
 import { liveRates, previousRates } from "../services/fxlive.js";
 
 export const portfolio = Router();
@@ -24,9 +25,9 @@ export async function portfolioView(user: User, force = false, range: Range = "1
   const rows = await all<any>("SELECT * FROM holdings WHERE user_id = ? ORDER BY symbol", user.id);
   const holdings: HoldingView[] = [];
   const histories = new Map<string, { t: number; close: number }[]>();
-  let notice: string | null = creds ? null : rows.length ? "Connect Groww in Settings to load live prices." : null;
+  let notice: string | null = null;
   let fetchedAt: string | null = null;
-  for (const r of rows) {
+  const priceOne = async (r: any): Promise<HoldingView> => {
     const v: HoldingView = {
       id: r.id, symbol: r.symbol, name: r.name, quantity: r.quantity, avgPrice: r.avg_price, currency: r.currency, cost: round(r.quantity * r.avg_price), plan: r.plan ?? null,
       price: null, priceDate: null, previousClose: null, dayChange: null, dayChangePct: null, value: null, gain: null, gainPct: null, stale: false, error: null, allocationPct: null,
@@ -46,9 +47,26 @@ export async function portfolioView(user: User, force = false, range: Range = "1
         v.error = e instanceof MarketError ? e.message : "Price unavailable.";
         if (e instanceof MarketError && e.code !== "not_found") notice = e.message;
       }
-    } else if (creds && r.currency !== "INR") v.error = "Groww prices Indian shares only.";
-    holdings.push(v);
-  }
+    } else if (r.currency !== "INR") v.error = "Only Indian shares are priced.";
+    else if (/^BSE[:_]|\.(BO|BSE)$/i.test(r.symbol)) v.error = "BSE prices need a Groww key.";
+    else {
+      // No Groww key: NSE's public data, a few minutes behind.
+      const symbol = String(r.symbol).toUpperCase().replace(/^NSE[:_]|\.(NS|NSE)$/g, "");
+      try {
+        const months = { "1W": 1, "1M": 1, "3M": 3, "1Y": 12 }[range as string];
+        const past = months ? nseHistory(symbol, months).catch(() => []) : null; // asked for alongside the price
+        const q = await nseQuote(symbol);
+        v.price = q.data.last; v.stale = q.stale; v.priceDate = q.fetchedAt;
+        if (!fetchedAt || q.fetchedAt < fetchedAt) fetchedAt = q.fetchedAt;
+        v.value = round(r.quantity * v.price); v.gain = round(v.value - v.cost); v.gainPct = v.cost ? round((v.gain / v.cost) * 100) : null;
+        if (q.data.prevClose != null) { v.previousClose = q.data.prevClose; v.dayChange = round(r.quantity * (q.data.dayChange ?? 0)); v.dayChangePct = q.data.dayChangePct != null ? round(q.data.dayChangePct) : null; }
+        if (past) { const pts = await past; if (pts.length > 1) histories.set(r.symbol, range === "1W" ? pts.slice(-6) : pts); }
+      } catch (e: any) { v.error = e?.message ?? "Price unavailable."; }
+    }
+    return v;
+  };
+  // Groww one at a time, as its limits prefer; NSE is already held to three at once.
+  if (creds) for (const r of rows) holdings.push(await priceOne(r)); else holdings.push(...await Promise.all(rows.map(priceOne)));
   // Totals are per currency: values in different currencies are not added together.
   const totals = [...new Set(holdings.map((x) => x.currency))].map((currency) => {
     const hs = holdings.filter((x) => x.currency === currency), priced = hs.filter((x) => x.value != null);
@@ -74,7 +92,7 @@ export async function portfolioView(user: User, force = false, range: Range = "1
   const by = (f: (x: HoldingView) => number | null, dir: 1 | -1) => [...priced].filter((x) => (f(x) ?? 0) * dir > 0).sort((a, b) => dir * ((f(b) ?? 0) - (f(a) ?? 0))).slice(0, 3)
     .map((x) => ({ symbol: x.symbol, name: x.name, currency: x.currency, dayChange: x.dayChange, dayChangePct: x.dayChangePct, gain: x.gain, gainPct: x.gainPct }));
   return {
-    holdings, totals, notice, hasKey: !!creds, source: creds?.kind ?? null, fetchedAt, range,
+    holdings, totals, notice, hasKey: !!creds, source: creds?.kind ?? (rows.length ? "nse" : null), fetchedAt, range,
     contributors: { dayUp: by((x) => x.dayChange, 1), dayDown: by((x) => x.dayChange, -1), totalUp: by((x) => x.gain, 1), totalDown: by((x) => x.gain, -1) },
     movers: priced.filter((x) => Math.abs(x.dayChangePct ?? 0) >= 3).map((x) => ({ symbol: x.symbol, name: x.name, dayChangePct: x.dayChangePct })),
   };

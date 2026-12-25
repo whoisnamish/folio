@@ -318,7 +318,7 @@ function BalancesPanel({ accounts, base, rates, hide, className = "" }: { accoun
 /* ================================ Phone: Home ================================ */
 
 function Cash() {
-  const { user, go, openTxn, openImport, openAccount, openCard, version } = useApp();
+  const { user, go, openTxn, openImport, openAccount, openCard, openSearch, version } = useApp();
   const d = useHomeData();
   const [frontId, setFrontId] = useState<number | null>(null);
   const data = d.home.data;
@@ -327,6 +327,7 @@ function Cash() {
     <header className="m-top">
       <span className="brand"><LogoMark size={30} /><b>Folio</b></span>
       <div className="r">
+        <button className="circle" data-tap="search" aria-label="Search" onClick={openSearch}><Icon name="search" /></button>
         <NewBell version={version} />
         <button className="avatar" data-tap="profile" aria-label="Profile and settings" onClick={() => go("settings")}>{initial(first)}</button>
       </div>

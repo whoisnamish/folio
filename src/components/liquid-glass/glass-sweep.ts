@@ -1,7 +1,7 @@
 import { drawDom } from './dom-snapshot'
 import { clamp, getGlassEngine, surfaceColorOf } from './engine'
 import { GATHER, leanPage, warmLean, type PageLean } from './glass-gather'
-import { COVER_ZONE, defaultStyle, duration, makeParticles, newFront, particleAt, rimLumps, waveFront, type Palette, type Rect, type RGB, type WaveStyle, type WaveType } from './glass-wave-model'
+import { COVER_ZONE, defaultStyle, duration, lightStyle, makeParticles, newFront, particleAt, rimLumps, waveFront, type Palette, type Rect, type RGB, type WaveStyle, type WaveType } from './glass-wave-model'
 import { WaveRenderer, type DotBuffer } from './glass-wave-renderer'
 
 /**
@@ -336,7 +336,7 @@ function bandOf(): Band | null {
   if (band !== undefined) return band
   band = null
   const canvas = document.createElement('canvas')
-  const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true })
+  const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true, depth: false, stencil: false })
   if (!gl) return null
   const compile = (type: number, source: string) => {
     const shader = gl.createShader(type)
@@ -456,7 +456,12 @@ let wave: Wave | null | undefined
 const PHONE = 393 * 852
 /** The most pixels a picture of the page is taken at. */
 const MOST = 9_000_000
-/** The wave leaves at once: the page has leaned in and been struck already. */
+/**
+ * The wave gathers first, as his does (`anticipation`): the page is drawn towards where it will
+ * leave from (what was pressed, for a ring; an edge of the screen, where light gathers and
+ * particles run in), and then it leaves. Only a ring that a slide has pulled the page in for
+ * (`pullPage`) leaves at once: that page has leaned in and been struck already.
+ */
 const AT_ONCE: SweepWave = { anticipation: 0, pull: 0, inhale: 0, gatherGlow: 0, gatherDots: 0 }
 
 /** The wave's canvas, its renderer and its two pictures of the page, made on the first sweep. `null`: no WebGL2. */
@@ -523,6 +528,27 @@ function paletteOf(colors: readonly string[] | null, pal: (typeof SWEEP)['palett
   return { colors: [0, 1, 2, 3, 4, 5, 6].map((i) => at(i / 7)), ahead: blend(at(0.2), [255, 255, 255], 0.45), behind: blend(at(0.7), [0, 0, 0], 0.3) }
 }
 
+let swatch: CanvasRenderingContext2D | null = null
+/**
+ * Whether a colour is a light surface: Distortion Waves' own rule (onLightSurface in its
+ * capture.ts). The colour is read off a canvas of one pixel that is never in the page: nothing
+ * in the DOM is touched as a turn begins.
+ */
+function onLight(css: string): boolean {
+  if (!swatch) {
+    const made = document.createElement('canvas')
+    made.width = made.height = 1
+    swatch = made.getContext('2d', { willReadFrequently: true })
+  }
+  if (!swatch) return false
+  swatch.clearRect(0, 0, 1, 1)
+  swatch.fillStyle = css
+  swatch.fillRect(0, 0, 1, 1)
+  const [r, g, b] = swatch.getImageData(0, 0, 1, 1).data
+  const lin = (x: number) => ((x /= 255) <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) > 0.3
+}
+
 type WaveTurn = Pick<SweepOptions, 'keep' | 'under' | 'span' | 'above' | 'work' | 'change'> & {
   point: { x: number; y: number }
   S: typeof SWEEP
@@ -552,7 +578,11 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
 
   // (A lean that a scroll ended on the way has left the page: the sweep starts one of its own, flat.)
   const held = taken?.lean.canvas.isConnected ? taken : null
-  let lean: PageLean | null = held ? held.lean : leanAround(point, span, keep, above)
+  // The wave brings its own way in (it gathers: see AT_ONCE), a ring as a front from an edge: the
+  // page is not leaned in or struck first, in a picture of its own, and nothing waits for a lean.
+  // Only a page a slide has already pulled in keeps its lean, and is struck from there.
+  const plain = !held
+  let lean: PageLean | null = held ? held.lean : plain ? null : leanAround(point, span, keep, above)
   const leanFrom = held?.gather ?? 0
   const hazeFrom = held?.haze ?? 0
   const sunk = sinking(keep, point, S.sink, leanFrom)
@@ -568,14 +598,18 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
   const k = clamp(Math.sqrt((W * H) / PHONE), 0.6, 2.2)
   const vw = W / k
   const vh = H / k
-  const style = defaultStyle(type)
-  const into = style as unknown as Record<string, number>
-  for (const [key, v] of Object.entries({ ...AT_ONCE, ...S.wave })) if (typeof v === 'number' && Number.isFinite(v)) into[key] = v
-  style.palette = paletteOf(colors, S.palette)
-  style.cornerRadius = 0
+  const base = defaultStyle(type)
+  const into = base as unknown as Record<string, number>
+  for (const [key, v] of Object.entries({ ...(ring && !plain ? AT_ONCE : null), ...S.wave })) if (typeof v === 'number' && Number.isFinite(v)) into[key] = v
+  base.palette = paletteOf(colors, S.palette)
+  base.cornerRadius = 0
   // The hairline and the particles grow with the square root of the scale: a screen twice the size wants a firmer line, not one twice as thick.
-  style.hairlineWidth /= Math.sqrt(k)
-  style.particleSize /= Math.sqrt(k)
+  base.hairlineWidth /= Math.sqrt(k)
+  base.particleSize /= Math.sqrt(k)
+  // On a light page the wave takes his look for a light surface (lightStyle, and uLight in the
+  // shader), by his rule: the luminance of the page's own colour, read as the wave leaves.
+  const light = onLight(surfaceColorOf(document.body))
+  const style = light ? lightStyle(base) : base
   const total = duration(style)
   const particles = makeParticles(style)
   const dots: DotBuffer = { data: new Float32Array(particles.length * 3), count: 0 }
@@ -590,11 +624,13 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
   let css: Rect
   if (ring) css = over && over.width > 0 ? { x: over.left, y: over.top, w: over.width, h: over.height } : { x: px - 29 * k, y: py - 29 * k, w: 58 * k, h: 58 * k }
   else if (type === 'horizontal') {
-    const long = Math.min(H * 0.5, 240 * k)
-    css = { x: -20 * k, y: py - long / 2, w: 40 * k, h: long }
+    // From a side it leaves along the whole of that edge, top to bottom.
+    const long = H - 48 * k
+    css = { x: -20 * k, y: (H - long) / 2, w: 40 * k, h: long }
   } else {
-    const long = Math.min(W - 48 * k, 345 * k)
-    css = { x: px - long / 2, y: H - 20 * k, w: long, h: 40 * k }
+    // From the top or the bottom too: the whole of that edge, side to side.
+    const long = W - 48 * k
+    css = { x: (W - long) / 2, y: H - 20 * k, w: long, h: 40 * k }
   }
   const src: Rect = { x: css.x / k, y: css.y / k, w: css.w / k, h: css.h / k }
 
@@ -620,8 +656,9 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     renderer.setScreen(picture, vw, vh, style.blur, slot)
     return true
   }
-  canvas.width = PW
-  canvas.height = PH
+  // (A size written again, even the same one, throws the canvas's memory away and makes it anew.)
+  if (canvas.width !== PW) canvas.width = PW
+  if (canvas.height !== PH) canvas.height = PH
   // As large as the window, scrollbars included (see the band).
   canvas.style.width = `${W}px`
   canvas.style.height = `${H}px`
@@ -767,7 +804,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     giveBack()
   }
   // (The page is given the time it takes to lean in, however soon the work is done.)
-  Promise.all([work, wait(S.gather)]).then(after).then(
+  Promise.all([work, wait(plain ? 0 : S.gather)]).then(after).then(
     () => {
       readyAt = performance.now()
       snapFrom = now.gather
@@ -784,6 +821,11 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     if (!playing) return false
     const time = performance.now()
     let { gather, haze } = now
+    if (plain && phase === 'snap') {
+      turn()
+      return true
+    }
+    if (plain && phase === 'waiting') return true
     if (phase === 'waiting' || phase === 'snap') {
       // (Over the beat as well: the page must not stand still while the blow waits.)
       const pull = clamp((time - began) / (S.gather + S.beat))
@@ -814,7 +856,8 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
       const since = time - runAt
       const p = clamp(since / (total * 1000))
       // The wave leaves and the page is let go: what the blow drew in springs back as the front opens.
-      const go = Math.max(0, 1 - since / Math.max(1, S.letGo)) ** 2
+      // (A ring out of a slide leaves at once: its `anticipation` is 0. A wave that gathers first has no lean to let go.)
+      const go = Math.max(0, 1 - Math.max(0, since - style.anticipation * 1000) / Math.max(1, S.letGo)) ** 2
       gather = breakFrom * go
       haze = Math.min(1, breakFrom) * go
       if (p >= 1) {
@@ -844,7 +887,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
       dots.count = count
       renderer.setSize(vw, vh)
       renderer.setBlur(style.blur)
-      renderer.render(front, style, rimLumps(p * total, vw, vh, 0, style.rimPulse), dots, { floor: 0, gain: 1, round: true, same: !two, release: two ? release : 0 })
+      renderer.render(front, style, rimLumps(p * total, vw, vh, 0, style.rimPulse), dots, { floor: 0, gain: 1, round: true, same: !two, light, release: two ? release : 0 })
     }
     now = { gather, haze }
     lean?.lean(gather, haze)
@@ -937,7 +980,21 @@ const canSweep = () => typeof document !== 'undefined' && !document.hidden && ty
  * unseen) would have the picture taken again every 120 ms.
  */
 const leanAround = (at: { x: number; y: number }, span: number | undefined, keep: Element | undefined, above?: number) =>
-  leanPage(at, { span: span ?? Math.min(innerWidth, innerHeight), keep, above, skip: keep && ((element) => element === keep) })
+  leanPage(at, { span: span ?? Math.min(innerWidth, innerHeight), keep, soft: roomOf(keep), above, skip: keep && ((element) => element === keep) })
+
+/**
+ * The room a box marked `data-sweep-keep` leaves around its control: its narrowest padding, in
+ * CSS px. The picture of the leaning page fades out over it, from the box's edge inwards, so the
+ * light a thumb that ended in success casts past its edge (its halo reaches some 70 px) fades
+ * with it: a box cannot always be that roomy (a line of text stands right above the slide), and
+ * the picture's edge would cut the light off on a line, plain on a dark page. The control itself
+ * (no box) has no room, and its picture ends at its edge as before.
+ */
+const roomOf = (keep: Element | undefined) => {
+  if (!keep?.hasAttribute('data-sweep-keep')) return 0
+  const style = getComputedStyle(keep)
+  return Math.max(0, Math.min(parseFloat(style.paddingTop), parseFloat(style.paddingRight), parseFloat(style.paddingBottom), parseFloat(style.paddingLeft)) || 0)
+}
 
 /**
  * What was pressed goes in with the page (`SWEEP.sink`): it is left out of the page's picture, so
@@ -993,8 +1050,9 @@ export type SweepOptions = {
    */
   tune?: Partial<typeof SWEEP>
   /**
-   * What the page waits on. It leans in for as long as this takes (`SWEEP.gather` ms at the
-   * least, so that the lean is seen however soon the work is done), and the band leaves when it settles.
+   * What the page waits on, as it is: the wave gathers and leaves when it settles. (Where the
+   * page leans in first, after a slide's pull or under the band, it leans for as long as this
+   * takes, `SWEEP.gather` ms at the least, so that the lean is seen however soon the work is done.)
    */
   work: Promise<unknown>
   /** Turns the page. It runs inside the view transition, so what it returns is waited for (200 ms at most). */
@@ -1099,8 +1157,10 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   /** The band's front has left the screen from here on: nothing of the old page is left. */
   const gone = ((ring ? reach : 1 + S.curve + zone / along) - travel.start) / (travel.end - travel.start)
 
-  canvas.width = Math.round(W * dpr)
-  canvas.height = Math.round(H * dpr)
+  const pw = Math.round(W * dpr)
+  const ph = Math.round(H * dpr)
+  if (canvas.width !== pw) canvas.width = pw
+  if (canvas.height !== ph) canvas.height = ph
   // As large as the window, scrollbars included (`100%` of a fixed box leaves a classic scrollbar
   // out): a band squeezed into less would stand a few pixels off everything measured on the page.
   canvas.style.width = `${W}px`
@@ -1376,6 +1436,9 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   return true
 }
 
+/** The slide an element is in (its range input has `role="slider"`, the slide around it `data-glass-value`), or the element itself. */
+const slideOf = (el: Element) => el.closest('[data-glass-value]') ?? el
+
 /**
  * What a sweep from a control is given: the point the page leans in towards, what is left as it
  * is, and how far the lean reaches. The page leans in towards where the band comes from, so that
@@ -1392,9 +1455,10 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
  * itself up there (a marquee) would stand still in a picture, and have it taken again and again.
  * `from` is where the band will come from, when it is not `SWEEP.from`.
  */
-export function sweepFrom(control: Element, from: SweepFrom = SWEEP.from): Pick<SweepOptions, 'at' | 'keep' | 'under' | 'span' | 'above' | 'from'> {
+export function sweepFrom(pressed: Element, from: SweepFrom = SWEEP.from): Pick<SweepOptions, 'at' | 'keep' | 'under' | 'span' | 'above' | 'from'> {
+  const control = slideOf(pressed)
   const box = control.getBoundingClientRect()
-  const ended = from === 'center' && control.matches('[role="slider"]')
+  const ended = from === 'center' && control.matches('[data-glass-value], [role="slider"]')
   const middle = { x: ended ? box.right - box.height / 2 : box.left + box.width / 2, y: box.top + box.height / 2 }
   let above = 0
   for (const marked of document.querySelectorAll('[data-sweep-above]')) above = Math.max(above, marked.getBoundingClientRect().bottom)
@@ -1422,12 +1486,20 @@ export function warmSweep(control?: Element, from: SweepFrom = SWEEP.from): () =
   let timer = 0
   let idle = 0
   let stopped = false
+  /** The first picture may lack the page's icons, which it is the first to ask for: it is made once more when they are there. */
+  let again = true
+  const lean = () => {
+    if (!control?.isConnected) return
+    const { at, keep, span, above } = sweepFrom(control, from)
+    warmLean(at, { span: span ?? Math.min(innerWidth, innerHeight), keep, soft: roomOf(keep), above, skip: keep && ((element) => element === keep) }, () => {
+      if (!again || stopped) return
+      again = false
+      steps.push(lean)
+      later()
+    })
+  }
   const steps: (() => void)[] = [
-    () => {
-      if (!control?.isConnected) return
-      const { at, keep, span, above } = sweepFrom(control, from)
-      warmLean(at, { span: span ?? Math.min(innerWidth, innerHeight), keep, above, skip: keep && ((element) => element === keep) })
-    },
+    lean,
     () => void (SWEEP.look === 'wave' && waveOf() ? null : bandOf()),
   ]
   const next = () => {
@@ -1455,13 +1527,15 @@ export function warmSweep(control?: Element, from: SweepFrom = SWEEP.from): () =
 /**
  * The page leans in as a slide is pulled, before its sweep: `SWEEP.drag` of the way by the end of
  * the track, back with the thumb when it is let go early. The `sweepPage` that the slide's
- * `onConfirm` calls takes the lean from where the slide left it. `slider` is the slide itself
- * (`role="slider"`): how far along it is, is read from its `aria-valuenow`. `from` is where the
+ * `onConfirm` calls takes the lean from where the slide left it. `slide` is the slide itself, or its input
+ * (`[data-glass-value]`): how far along it is, is read from that attribute, in per cent (from the
+ * `aria-valuenow` of a slide of your own with `role="slider"`). `from` is where the
  * band will come from, when it is not `SWEEP.from`. Returns what stops it. Nothing leans where no
  * sweep would play. What the lean and the sweep make the first time is made ahead, once the page
  * has been there for `SWEEP.warm` ms (see `warmSweep`): a press before that makes it as it goes.
  */
-export function pullPage(slider: Element, from: SweepFrom = SWEEP.from): () => void {
+export function pullPage(slide: Element, from: SweepFrom = SWEEP.from): () => void {
+  const slider = slideOf(slide)
   /** A finger or a key is down on the slide. */
   let down = false
   let watching = false
@@ -1484,7 +1558,7 @@ export function pullPage(slider: Element, from: SweepFrom = SWEEP.from): () => v
     // The sweep has taken the lean: it is no longer this one's to move.
     if (mine && pulled !== mine) mine = null
     else {
-      const along = clamp(Number(slider.getAttribute('aria-valuenow')) / 100 || 0)
+      const along = clamp(Number(slider.getAttribute('data-glass-value') ?? slider.getAttribute('aria-valuenow')) / 100 || 0)
       // The picture of the page is taken as the thumb first moves, not on the press.
       if (!mine && along > 0 && SWEEP.drag > 0) {
         const { at, keep, span, above } = sweepFrom(slider, from)
@@ -1519,7 +1593,7 @@ export function pullPage(slider: Element, from: SweepFrom = SWEEP.from): () => v
   }
   const lift = () => void (down = false)
   const on = ['pointerdown', 'keydown'] as const
-  const off = ['pointerup', 'pointercancel', 'keyup', 'blur'] as const
+  const off = ['pointerup', 'pointercancel', 'keyup', 'focusout'] as const
   for (const type of on) slider.addEventListener(type, press)
   for (const type of off) slider.addEventListener(type, lift)
   return () => {

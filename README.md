@@ -127,3 +127,11 @@ bash scripts/sign-shortcuts.sh
 ```
 
 Commit and push the two signed files in `public/shortcuts/`. Automation then shows an **Add shortcut** button that copies the user's link and opens the shortcut.
+
+## Market data from NSE
+
+Indices, movers, share prices and charts come from NSE's two public MCP servers (`server/services/nse.ts`), called by Folio's server for signed-in people only. Live answers are kept for a minute, end-of-day ones for six hours; when NSE can't be reached the last good answer is shown with its time. BSE isn't covered. Check NSE's terms before showing its data without a login.
+
+## Heat map
+
+Taps are counted anonymously: screen, control and a spot on a grid, never amounts, shops, text or who. Anyone can switch it off under Profile > Privacy. The owner (`FOLIO_OWNER_EMAIL`) sees it over the live app from Profile > Heat map. `npm run build && npm run heatmap` runs everyday tasks and checks the size of every control before release.

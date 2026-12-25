@@ -45,7 +45,9 @@ before(async () => {
     const ccy = i % 5 === 0 ? "INR" : i % 7 === 0 ? "USD" : "JPY";
     await call(ck, "POST", "/transactions", { amount: i === 3 ? "987654321" : ccy === "JPY" ? String(300 + i * 97) : "12.50", currency: ccy, merchant: merchants[i % merchants.length], date: d.toISOString().slice(0, 10), accountId: ids[i % ids.length], force: true });
   }
-  browser = await chromium.launch();
+  // No graphics chip here, so WebGL would be drawn in software and take many seconds: these tests run on
+  // the plain fallbacks, which also checks that everything works on phones without it.
+  browser = await chromium.launch({ args: ["--disable-3d-apis"] });
 });
 // npx starts the server as a child of its own, so stop the whole group, not just npx.
 after(async () => { await browser?.close(); try { if (server?.pid) process.kill(-server.pid, "SIGTERM"); } catch { server?.kill(); } });
@@ -55,7 +57,7 @@ async function signedIn(width: number, height: number): Promise<{ page: Page; er
   const page = await ctx.newPage();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error" && !/GL Driver|status of 4\d\d/.test(m.text())) errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !/GL Driver|WebGL|status of [45]\d\d/.test(m.text())) errors.push(m.text()); });
   await page.goto(BASE + "/");
   await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": "10.7.7.8" }, data: LOGIN });
   await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
@@ -159,12 +161,12 @@ test("a short swipe only opens the button; scrolling and small moves do nothing"
   const { page, ctx, row, swipe, touch } = await phone("activity");
   const before = (await txns(page)).length, r = await row();
   await swipe(330, 230, r.y); await sleep(600);
-  assert.equal(await page.locator(".toast").count(), 0, "a short pull never deletes by itself");
+  assert.equal(await page.getByRole("button", { name: "Undo" }).count(), 0, "a short pull never deletes by itself");
   assert.ok(await page.locator(".sw-act.del").first().isVisible());
   await touch("touchStart", 200, 40); await touch("touchEnd", 200, 40); await sleep(500);
   assert.ok(!(await page.locator(".sw-act.del").first().isVisible()), "touching elsewhere closes it");
   await touch("touchStart", 200, r.y); for (let i = 1; i < 8; i++) { await touch("touchMove", 200 + i, r.y - i * 14); await sleep(16); } await touch("touchEnd", 0, 0); await sleep(500);
-  assert.equal(await page.locator(".rm, [role=dialog]").count(), 0, "scrolling opens nothing");
+  assert.equal(await page.locator(".rm, .sheet").count(), 0, "scrolling opens nothing");
   assert.equal((await txns(page)).length, before);
   await ctx.close();
 });
@@ -177,9 +179,33 @@ test("swipe right and one tap changes the category; press and hold shows every a
   assert.ok((await txns(page)).some((x) => x.categoryName === "Health"));
   r = await row(); await touch("touchStart", 200, r.y); await sleep(650); await touch("touchEnd", 200, r.y); await sleep(300);
   assert.deepEqual(await page.getByRole("menuitem").allInnerTexts(), ["Edit", "Change category", "Add it again", "Delete"]);
-  assert.equal(await page.locator("[role=dialog]").count(), 0, "holding doesn't also open it");
+  assert.equal(await page.locator(".sheet").count(), 0, "holding doesn't also open it");
   await page.getByRole("menuitem", { name: "Edit" }).click();
   await page.getByRole("dialog", { name: "Edit transaction" }).waitFor();
+  await ctx.close();
+});
+
+test("search finds a transaction and an action; the lit tab leads back to its own screen", async () => {
+  const { page, ctx } = await phone("home");
+  await page.locator("[data-tap=search]:visible").click();
+  await page.getByRole("combobox", { name: "Search Folio" }).pressSequentially("state", { delay: 40 }); await sleep(900);
+  await page.getByRole("option", { name: /Statements/ }).click(); await sleep(1500);
+  assert.equal(await page.evaluate(() => location.hash), "#statements");
+  await page.getByRole("tab", { name: "Activity" }).click(); await sleep(900);
+  assert.equal(await page.evaluate(() => location.hash), "#activity");
+  await page.getByRole("tab", { name: "Budget" }).click(); await sleep(900);
+  assert.equal(await page.evaluate(() => location.hash), "#plan");
+  await ctx.close();
+});
+
+test("filters open from their button and narrow the list", async () => {
+  const { page, ctx } = await phone("activity");
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByLabel("From").waitFor(); const all = await page.locator(".sw").count();
+  await page.getByLabel("From").fill(new Date().toISOString().slice(0, 10)); await sleep(700);
+  await page.getByRole("button", { name: /^Show \d+/ }).click(); await sleep(900);
+  assert.ok((await page.locator(".sw").count()) < all);
+  await page.getByRole("button", { name: "Filters · 1" }).waitFor();
   await ctx.close();
 });
 

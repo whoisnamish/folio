@@ -18,6 +18,8 @@ export interface AppCtx {
   openCard: (a: Account) => void;
   /** The bell: what needs attention and what was added lately. */
   openBell: () => void;
+  /** Search across transactions, cards, shares and actions. */
+  openSearch: () => void;
   openImport: (text?: string) => void;
   /** The add screen: amount first, everything on one page. */
   addExpense: () => void;

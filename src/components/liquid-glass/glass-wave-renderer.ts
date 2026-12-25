@@ -79,6 +79,7 @@ uniform float uPulse;
 uniform float uHairW;
 uniform float uHairO;
 uniform float uHairWhite;
+uniform float uLight;
 uniform vec3 uLumps[${LUMPS}];
 out vec4 outColor;
 
@@ -344,16 +345,18 @@ void main() {
   }
   float flow = 0.62 + (ring ? turn / (2.0 * PI) : along * 0.2) + time * 0.13 + d * 0.0015 + (ring ? 0.0 : 0.05 * sin(w.q.y * 0.009 + time));
   vec3 lab = paletteAt(flow);
-  lab = mix(lab, uAhead, 0.5 * exp(-pow((d - 30.0) / 50.0, 2.0)));
-  lab = mix(lab, uBehind, 0.5 * exp(-pow((d + 84.0) / 72.0, 2.0)));
+  lab = mix(lab, uAhead, 0.5 * exp(-pow(abs((d - 30.0) / 50.0), 2.0)));
+  lab = mix(lab, uBehind, 0.5 * exp(-pow(abs((d + 84.0) / 72.0), 2.0)));
   lab.yz *= 1.22;
-  lab = mix(lab, vec3(0.99, 0.0, 0.0), 0.7 * exp(-pow((d + 8.0) / 26.0, 2.0)));
+  // the near-white core just behind the front: a glow on a dark screen, a milky ring on a light one
+  lab = mix(lab, vec3(0.99, 0.0, 0.0), 0.7 * (1.0 - uLight) * exp(-pow(abs((d + 8.0) / 26.0), 2.0)));
   vec3 rimLab = paletteAt(aroundA / (2.0 * PI) + time * (0.12 + 0.25 * uPulse) + inset * 0.0012);
   rimLab.yz *= 1.1;
   lab = mix(lab, rimLab, rimA / (rimA + bandA + 1e-4));
   vec3 rgb = oklabToSRGB(lab);
   if (hairA > 0.0) {
-    vec3 hair = mix(oklabToSRGB(rimLab), vec3(1.0), uHairWhite * (0.5 + 0.5 * shimmer));
+    // the edge line leans to white on a dark surface, to near-black on a light one
+    vec3 hair = mix(oklabToSRGB(rimLab), mix(vec3(1.0), vec3(0.05), uLight), uHairWhite * (0.5 + 0.5 * shimmer));
     rgb = (rgb * a * (1.0 - hairA) + hair * hairA) / total;
   }
   float noise = dither(gl_FragCoord.xy) * 2.0 / 255.0;
@@ -380,6 +383,7 @@ precision highp float;
 in float vA;
 uniform float uScale;
 uniform float uPoint;
+uniform float uLight;
 out vec4 outColor;
 void main() {
   float a = fract(vA);
@@ -387,7 +391,8 @@ void main() {
   float r = length(gl_PointCoord - 0.5) * uPoint;
   float edge = size * uScale * 0.5;
   float cov = clamp(edge - r + 0.5, 0.0, 1.0);
-  outColor = vec4(vec3(1.0) * a * cov, a * cov);
+  // white particles on a dark surface, near-black on a light one
+  outColor = vec4(mix(vec3(1.0), vec3(0.05), uLight) * a * cov, a * cov);
 }`
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string) {
@@ -463,6 +468,10 @@ export interface FrameOptions {
   /** One screen on both sides of the wave, whatever was given for the
       revealed one. Default false. */
   same?: boolean
+  /** Drawn on a light surface: the edge line and the particles near-black
+      rather than white, and no near-white core behind the front. Pair it with
+      `lightStyle`. Default false. */
+  light?: boolean
   /** Ours: how far behind the front the canvas lets go of the revealed screen, in points (the
       page under it is that screen already). Default 0: it keeps all of it. */
   release?: number
@@ -627,12 +636,18 @@ export class WaveRenderer {
     return small
   }
 
-  /** A scratch target per size, kept for the next blur. */
+  /** A scratch target per size, kept for the next blur: the two a screen needs, near and far (ours:
+      a page whose window is resized would keep a pair for every size it has had). */
   private scratches = new Map<string, Target>()
   private scratch(w: number, h: number) {
     const key = `${w}x${h}`
     let t = this.scratches.get(key)
     if (!t) {
+      for (const [old, target] of this.scratches) {
+        if (this.scratches.size < 2) break
+        this.drop(target)
+        this.scratches.delete(old)
+      }
       t = this.target(w, h)
       this.scratches.set(key, t)
     }
@@ -662,7 +677,7 @@ export class WaveRenderer {
     } else {
       gl.bindTexture(gl.TEXTURE_2D, s.sharp)
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source)
       gl.generateMipmap(gl.TEXTURE_2D)
     }
     s.near = this.blurred(s.sharp, s.w, s.h, NEAR, s.near)
@@ -851,6 +866,7 @@ export class WaveRenderer {
     gl.uniform1f(m.loc('uHairW'), style.hairlineWidth)
     gl.uniform1f(m.loc('uHairO'), style.hairlineOpacity)
     gl.uniform1f(m.loc('uHairWhite'), style.hairlineWhite)
+    gl.uniform1f(m.loc('uLight'), options.light ? 1 : 0)
     gl.uniform3fv(m.loc('uLumps'), lumps)
     this.quadDraw(m)
 
@@ -862,6 +878,7 @@ export class WaveRenderer {
       gl.uniform2f(d.loc('uSize'), this.sizePt.w, this.sizePt.h)
       const scale = pw / this.sizePt.w
       gl.uniform1f(d.loc('uScale'), scale)
+      gl.uniform1f(d.loc('uLight'), options.light ? 1 : 0)
       // Big enough for the largest dot, with a pixel to spare for its edge.
       gl.uniform1f(d.loc('uPoint'), Math.ceil((style.particleSize + 1) * scale) + 2)
       gl.bindBuffer(gl.ARRAY_BUFFER, this.dots)

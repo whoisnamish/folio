@@ -8,6 +8,7 @@ import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } fro
 import { Empty, Field, Skeleton, toast, useLoad } from "../ui/kit.tsx";
 import { TxRow } from "../ui/parts.tsx";
 import { LiquidPill } from "../ui/Liquid.tsx";
+import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
 import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 import { motion } from "motion/react";
 import { fromMinor } from "../../shared/money.ts";
@@ -28,7 +29,6 @@ export function Activity() {
     const on = () => { const nq = takeHandoff("q"), na = takeHandoff("account"), nt = takeHandoff("type"); if (nq != null) setQ(nq); if (na != null) setF((x) => ({ ...x, account: na })); if (nt != null) setType(nt); };
     window.addEventListener("folio:handoff", on); return () => window.removeEventListener("folio:handoff", on);
   }, []);
-  const [showFilters, setShowFilters] = useState(false);
   const active = Object.values(f).filter(Boolean).length;
   const query = useMemo(() => {
     const p = new URLSearchParams();
@@ -69,7 +69,7 @@ export function Activity() {
       <header className="top-bar">
         <h1 className="page-title">{title}</h1>
         <div className="row" style={{ gap: 8 }}>
-          <GlassButtonGroup aria-label="Activity">
+          <GlassButtonGroup size="lg" aria-label="Activity">
             <GlassButtonGroupItem data-tap="statements" onClick={() => go("statements")}><Icon name="doc" />Statements</GlassButtonGroupItem>
             <GlassButtonGroupSeparator />
             <GlassButtonGroupItem reveal="Export CSV" onClick={exportCsv} disabled={!data?.transactions.length}><Icon name="download" /></GlassButtonGroupItem>
@@ -80,19 +80,17 @@ export function Activity() {
       {newCount > 0 && (
         <div className="notice" style={{ alignItems: "center" }}>
           <Icon name="bell" /><span className="grow">{newCount} new since your last visit</span>
-          <GlassActionButton size="sm" material="tinted" className="bg-[var(--green-900)] text-white" onAction={async () => { const r = await api("/review", { method: "POST" }); setUser(r.user); refresh(); toast("Marked as reviewed"); }} pendingLabel="Marking…" errorLabel="Try again">Mark reviewed</GlassActionButton>
+          <GlassActionButton size="md" material="tinted" className="bg-[var(--green-900)] text-white" onAction={async () => { const r = await api("/review", { method: "POST" }); setUser(r.user); refresh(); toast("Marked as reviewed"); }} pendingLabel="Marking…" errorLabel="Try again">Mark reviewed</GlassActionButton>
         </div>
       )}
       <div className="row">
         <div className="search grow"><Icon name="search" /><input className="input" type="search" placeholder="Search merchant, category or note" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
-        <button className="btn small gray" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filters{active ? ` · ${active}` : ""}</button>
-      </div>
-      <div className="chips lq-chips" role="group" aria-label="Type">
-        <LiquidPill item=".chip" active='[aria-pressed="true"]' />
-        {TYPES.map(([v, label]) => <button key={v} className="chip" aria-pressed={type === v} onClick={() => setType(v)}>{label}</button>)}
-      </div>
-      {showFilters && (
-        <div className="card stack">
+        {/* Unfolds out of its button and folds back into it. */}
+        <GlassPopover>
+          <GlassPopoverTrigger className="fl-btn" data-tap="filters">Filters{active ? ` · ${active}` : ""}</GlassPopoverTrigger>
+          <GlassPopoverContent over="edge" align="end" className="fl-pop">
+            <GlassPopoverTitle className="sr">Filters</GlassPopoverTitle>
+            <div className="stack fl-form" style={{ gap: 12 }}>
           <div className="form-row">
             <Field label="Category"><select className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">Any</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
             <Field label="Account"><select className="input" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}><option value="">Any</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` ••${a.last4}` : ""}</option>)}</select></Field>
@@ -101,9 +99,18 @@ export function Activity() {
             <Field label="From"><input className="input" type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
             <Field label="To"><input className="input" type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
           </div>
-          {active > 0 && <button className="btn plain small" onClick={() => setF({ category: "", account: "", from: "", to: "" })}>Clear filters</button>}
-        </div>
-      )}
+              <div className="row" style={{ gap: 8 }}>
+                {active > 0 && <GlassPopoverClose onClick={() => setF({ category: "", account: "", from: "", to: "" })}>Clear</GlassPopoverClose>}
+                <GlassPopoverClose variant="solid" className="grow">{data ? `Show ${data.transactions.length}` : "Done"}</GlassPopoverClose>
+              </div>
+            </div>
+          </GlassPopoverContent>
+        </GlassPopover>
+      </div>
+      <div className="chips lq-chips" role="group" aria-label="Type">
+        <LiquidPill item=".chip" active='[aria-pressed="true"]' />
+        {TYPES.map(([v, label]) => <button key={v} className="chip" aria-pressed={type === v} onClick={() => setType(v)}>{label}</button>)}
+      </div>
       {error && <p className="error">{error}</p>}
       {!data && !error && <Skeleton h={300} />}
       {data && days.length === 0 && (
