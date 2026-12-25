@@ -1,4 +1,5 @@
-import { Btn, Select, TextInput } from "../ui/controls.tsx";
+import { Btn, DateField, Select, Slider, TextInput } from "../ui/controls.tsx";
+import { useDark } from "../ui/prefs.ts";
 import { useState } from "react";
 import { api, type Category, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -177,7 +178,7 @@ function BudgetSheet({ onClose }: { onClose: () => void }) {
   const { user, setUser, refresh } = useApp();
   const [budget, setBudget] = useState(user.monthlyBudgetMinor != null ? String(fromMinor(user.monthlyBudgetMinor, user.baseCurrency)) : "");
   const [th, setTh] = useState(user.alertThreshold);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""), dark = useDark();
   async function save() {
     try { const r = await api("/me", { method: "PATCH", body: { monthlyBudget: budget === "" ? null : budget, alertThreshold: th } }); setUser(r.user); refresh(); toast("Budget saved"); sheet.dismiss(); }
     catch (e: any) { setError(e.message); }
@@ -185,7 +186,7 @@ function BudgetSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet closeRef={sheet.ref} title="Monthly budget" onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</Btn>}>
       <Field label={`Fixed budget each month (${user.baseCurrency})`}><TextInput className="input num" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No budget" autoFocus /></Field>
-      <Field label={`Warn me when I have used ${th}%`}><input type="range" min={50} max={100} step={5} value={th} onChange={(e) => setTh(Number(e.target.value))} style={{ accentColor: "var(--accent)", height: 44 }} /></Field>
+      <Field label={`Warn me when I have used ${th}%`}><Slider label="Warn me at this much of the budget" min={50} max={100} step={5} value={th} onChange={setTh} theme={dark ? "dark" : "light"} color={dark ? "#2a9a6c" : "#0f3b34"} /></Field>
       <p className="footnote muted">Alerts appear on Home and here when you approach or pass the monthly budget or any category budget.</p>
       {error && <p className="error" role="alert">{error}</p>}
     </Sheet>
@@ -258,20 +259,20 @@ function Income() {
       <div className="stack" style={{ gap: 16 }} data-tour="income">
       {data.totals.map((t: any) => (
         <div className="grid-2" key={t.currency}>
-          <div className="card stack" style={{ gap: 6 }}>
-            <div className="row" style={{ gap: 8 }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s7)", width: 30, height: 30 }}><Icon name="cap" /></span><span className="headline">Scholarships</span></div>
+          {!!(t.scholarshipReceived || t.scholarshipOutstanding || data.totals.length === 1) && <div className="card stack" style={{ gap: 6 }}>
+            <div className="row" style={{ gap: 8 }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s7)", width: 30, height: 30 }}><Icon name="cap" /></span><span className="headline">Scholarships{data.totals.length > 1 ? ` in ${t.currency}` : ""}</span></div>
             <div className="between" style={{ alignItems: "flex-end" }}>
               <div><div className="footnote muted">Received</div><div className="hero" style={{ fontSize: 32, lineHeight: "38px" }}>{formatMoney(t.scholarshipReceived, t.currency)}</div></div>
               <div style={{ textAlign: "right" }}><div className="footnote muted">Still expected</div><div className="headline num">{formatMoney(t.scholarshipOutstanding, t.currency)}</div></div>
             </div>
-          </div>
-          <div className="card stack" style={{ gap: 6 }}>
-            <div className="row" style={{ gap: 8 }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s3)", width: 30, height: 30 }}><Icon name="in" /></span><span className="headline">Other income</span></div>
+          </div>}
+          {!!(t.otherReceived || t.otherOutstanding || data.totals.length === 1) && <div className="card stack" style={{ gap: 6 }}>
+            <div className="row" style={{ gap: 8 }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s3)", width: 30, height: 30 }}><Icon name="in" /></span><span className="headline">Other income{data.totals.length > 1 ? ` in ${t.currency}` : ""}</span></div>
             <div className="between" style={{ alignItems: "flex-end" }}>
               <div><div className="footnote muted">Received</div><div className="hero" style={{ fontSize: 32, lineHeight: "38px" }}>{formatMoney(t.otherReceived, t.currency)}</div></div>
               <div style={{ textAlign: "right" }}><div className="footnote muted">Still expected</div><div className="headline num">{formatMoney(t.otherOutstanding, t.currency)}</div></div>
             </div>
-          </div>
+          </div>}
         </div>
       ))}
       {data.sources.length === 0 && loose.length === 0 && (
@@ -351,7 +352,7 @@ function SourceSheet({ onClose }: { onClose: () => void }) {
       </div>
       <div className="form-row">
         <Select label="Repeats" value={f.recurrence} onChange={set("recurrence")}><option value="none">One-off</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></Select>
-        <Field label="First expected date"><TextInput className="input" type="date" value={f.firstDate} onChange={set("firstDate")} /></Field>
+        <DateField label="First expected date" clear value={f.firstDate} onChange={(firstDate) => setF({ ...f, firstDate })} />
       </div>
       {f.recurrence !== "none" && <Field label="Number of payments to schedule"><TextInput className="input num" inputMode="numeric" value={f.occurrences} onChange={set("occurrences")} /></Field>}
       <p className="footnote muted">With an amount and a first date, Folio lists the payments you expect. None of them count as received until you mark them.</p>
@@ -376,11 +377,11 @@ function PaymentSheet({ source, payment, onClose }: { source: any; payment: any 
     <Sheet closeRef={sheet.ref} title={source.name} onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={() => save()}>Save</Btn>}>
       <div className="form-row">
         <Field label={`Expected (${source.currency})`}><TextInput className="input num" inputMode="decimal" value={f.expected} onChange={set("expected")} placeholder="0" /></Field>
-        <Field label="Expected date"><TextInput className="input" type="date" value={f.expectedDate} onChange={set("expectedDate")} /></Field>
+        <DateField label="Expected date" clear value={f.expectedDate} onChange={(expectedDate) => setF({ ...f, expectedDate })} />
       </div>
       <div className="form-row">
         <Field label={`Received (${source.currency})`}><TextInput className="input num" inputMode="decimal" value={f.received} onChange={set("received")} placeholder="Nothing yet" /></Field>
-        <Field label="Received date"><TextInput className="input" type="date" value={f.receivedDate} onChange={set("receivedDate")} /></Field>
+        <DateField label="Received date" clear value={f.receivedDate} onChange={(receivedDate) => setF({ ...f, receivedDate })} />
       </div>
       {payment && payment.outstandingMinor > 0 && <Btn className="btn tinted block" onClick={() => save({ ...f, received: f.expected, receivedDate: f.receivedDate || todayIso() })}><Icon name="check" />Mark full amount received{f.receivedDate ? "" : " today"}</Btn>}
       <Field label="Note"><TextInput className="input" value={f.note} onChange={set("note")} placeholder="Optional" /></Field>

@@ -225,3 +225,6 @@ textarea.ob-input { height: 96px; padding: 14px 16px; resize: none; line-height:
 .ob-engrave { width: min(250px, 70%); }
 .ob-step.is-plan { gap: 14px; }
 .ob-plan div { padding: 8px 12px 8px 10px; }
+
+/* The budget choices carry their amount: as wide as they need. */
+.ob-chips .ob-chip { max-width: 100%; }

@@ -10,6 +10,7 @@ import { Amt } from "../ui/parts.tsx";
 import { handOff, takeHandoff, useHideAmounts } from "../ui/prefs.ts";
 import { effect } from "./CardSheet.tsx";
 
+const isCredit = (a: Account) => /credit/i.test(a.cardType ?? "");
 const ord = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 const monthNow = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 
@@ -87,13 +88,12 @@ export function Cards() {
         </div>
 
         <div className="cf-stats rise d1">
-          <button onClick={() => openCard(a)}><small>Balance</small><b>{a.balanceMinor != null ? <Amt roll minor={a.balanceMinor} ccy={a.currency} hide={hide} /> : "—"}</b><span>{cardLine(a)}</span></button>
+          <button onClick={() => openCard(a)}><small>{isCredit(a) ? "You owe" : "Balance"}</small><b>{a.balanceMinor != null ? <Amt roll minor={a.balanceMinor} ccy={a.currency} hide={hide} /> : "—"}</b><span>{cardLine(a)}</span></button>
           <button onClick={() => openCard(a)}><small>Used in {fmtMonth(month).split(" ")[0]}</small><b><Amt roll minor={stats.used} ccy={a.currency} hide={hide} /></b><span>{stats.count} transaction{stats.count === 1 ? "" : "s"}</span></button>
-          <button onClick={() => openCard(a)}><small>Money in</small><b className="pos"><Amt roll minor={stats.moneyIn} ccy={a.currency} hide={hide} /></b><span>This month</span></button>
+          <button onClick={() => openCard(a)}><small>{isCredit(a) ? "Paid back" : "Money in"}</small><b className="pos"><Amt roll minor={stats.moneyIn} ccy={a.currency} hide={hide} /></b><span>This month</span></button>
         </div>
 
         <nav className="card-ctrls rise d2" aria-label="Card actions">
-          <button className="g-action" onClick={() => openCard(a)}><span className="g-btn"><Icon name="sliders" /></span>Details</button>
           <button className="g-action" onClick={() => { handOff("account", String(a.id)); go("activity"); }}><span className="g-btn"><Icon name="list" /></span>History</button>
           <button className="g-action" onClick={newTxn}><span className="g-btn"><Icon name="plus" /></span>Expense</button>
           <button className="g-action" aria-pressed={hide} onClick={() => setHide(!hide)}><span className="g-btn"><Icon name={hide ? "eyeOff" : "eye"} /></span>{hide ? "Show" : "Hide"}</button>
@@ -105,7 +105,7 @@ export function Cards() {
             <span className="rt">Card details<small>{[a.statementDay ? `Closes on the ${ord(a.statementDay)}${a.dueDay ? ` · due on the ${ord(a.dueDay)}` : ""}` : "Statement day not set", a.last4 ? `ending ${a.last4}` : null].filter(Boolean).join(" · ")}</small></span>
             <Icon name="chevron" className="chev" />
           </button>
-          {a.lastTopup && <div className="r"><span className="ri"><Icon name="in" /></span><span className="rt">Last top-up<small>{fmtDate(a.lastTopup, { day: "numeric", month: "long" })}</small></span></div>}
+          {a.lastTopup && !isCredit(a) && <div className="r"><span className="ri"><Icon name="in" /></span><span className="rt">Last top-up<small>{fmtDate(a.lastTopup, { day: "numeric", month: "long" })}</small></span></div>}
         </div>
 
       </>)}

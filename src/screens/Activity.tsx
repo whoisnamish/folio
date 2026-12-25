@@ -1,4 +1,4 @@
-import { Btn, HeadBtn, IconBtn, Select, TextInput } from "../ui/controls.tsx";
+import { Btn, HeadBtn, IconBtn, Select, TextInput, DateField } from "../ui/controls.tsx";
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { takeHandoff } from "../ui/prefs.ts";
 import { api, type Txn } from "../api.ts";
@@ -38,7 +38,7 @@ export function Activity() {
   // Typing asks once it pauses, not for every letter.
   const [asked, setAsked] = useState(query);
   useEffect(() => { const t = setTimeout(() => startTransition(() => setAsked(query)), q ? 180 : 0); return () => clearTimeout(t); }, [query]);
-  const { data, error } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${asked}`).then((r) => ({ ...r, asked })), [asked, version]);
+  const { data, error } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${asked}`).then((r) => ({ ...r, asked })), [asked, version], { saved: asked ? undefined : "/transactions?" });
   const days = useMemo(() => {
     const map = new Map<string, Txn[]>();
     for (const t of data?.transactions ?? []) { const day = map.get(t.date); if (day) day.push(t); else map.set(t.date, [t]); }
@@ -48,7 +48,7 @@ export function Activity() {
   const shownDays = days.map(([d, ts]) => [d, ts.filter((t) => !gone(t.id))] as const).filter(([, ts]) => ts.length);
   // Only what fits a couple of screens is drawn; the rest follows as the end comes near.
   const [limit, setLimit] = useState(FIRST), end = useRef<HTMLDivElement>(null);
-  useEffect(() => setLimit(FIRST), [data?.asked]);
+  useEffect(() => setLimit(FIRST), [data?.asked ?? ""]);
   const more = shownDays.reduce((n, [, ts]) => n + ts.length, 0) > limit;
   useEffect(() => {
     if (!more || !end.current) return;
@@ -69,8 +69,8 @@ export function Activity() {
     try { rows = (await api<{ transactions: Txn[] }>(`/transactions?${query}${query ? "&" : ""}all=1`)).transactions; } catch (e: any) { toast(e.message); return; }
     // A name starting with = or + would run as a formula in a spreadsheet; the mark keeps it as text.
     const esc = (v: unknown) => `"${String(v ?? "").replace(/^(?=[-=+@\t])/, "'").replace(/"/g, '""')}"`;
-    const lines = [["Date", "Time", "Type", "Merchant", "Category", "Account", "Amount", "Currency", "Note"].join(",")]
-      .concat(rows.map((t) => [t.date, t.time ?? "", t.type, t.merchant, t.categoryName ?? "", t.accountName ?? "", String(fromMinor(t.amountMinor, t.currency)), t.currency, t.note ?? ""].map(esc).join(",")));
+    const lines = [["Date", "Time", "Type", "Merchant", "Category", "Account", "To account", "Amount", "Currency", "In or out", "Note"].join(",")]
+      .concat(rows.map((t) => [t.date, t.time ?? "", t.type, t.merchant, t.type === "income" ? "Income" : t.categoryName ?? "", t.accountName ?? "", t.transferName ?? "", String(fromMinor(t.amountMinor, t.currency)), t.currency, t.type === "expense" ? "Out" : t.type === "transfer" ? "Between accounts" : "In", t.note ?? ""].map(esc).join(",")));
     const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv" }));
     Object.assign(document.createElement("a"), { href: url, download: `folio-statement-${todayIso()}.csv` }).click();
     URL.revokeObjectURL(url);
@@ -80,7 +80,7 @@ export function Activity() {
   return (
     <div className="screen" style={{ gap: 16 }}>
       <header className="top-bar">
-        <h1 className="page-title">{title}</h1>
+        <h1 className="page-title">{f.account && accounts.find((a) => String(a.id) === f.account)?.name || title}</h1>
         <div className="row" style={{ gap: 8 }}>
           <IconBtn icon="tray" className="wide-only" label="Import messages" onClick={() => openImport()} />
           <IconBtn icon="download" label="Export CSV" onClick={exportCsv} disabled={!data?.transactions.length} />
@@ -100,12 +100,12 @@ export function Activity() {
             <Select label="Account" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}><option value="">Any</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` ••${a.last4}` : ""}</option>)}</Select>
           </div>
           <div className="form-row">
-            <Field label="From"><TextInput className="input" type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
-            <Field label="To"><TextInput className="input" type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
+            <DateField label="From" clear value={f.from} onChange={(from) => setF({ ...f, from })} />
+            <DateField label="To" clear value={f.to} onChange={(to) => setF({ ...f, to })} />
           </div>
               <div className="row" style={{ gap: 8 }}>
                 {active > 0 && <GlassPopoverClose onClick={() => setF({ category: "", account: "", from: "", to: "" })}>Clear</GlassPopoverClose>}
-                <GlassPopoverClose variant="solid" className="grow">{data ? `Show ${data.transactions.length}` : "Done"}</GlassPopoverClose>
+                <GlassPopoverClose variant="solid" className="grow">{data ? `Show ${data.transactions.length}${data.transactions.length >= 500 ? "+" : ""}` : "Done"}</GlassPopoverClose>
               </div>
             </div>
           </GlassPopoverContent>
@@ -125,7 +125,7 @@ export function Activity() {
         </div>
       )}
       {/* New results cross-fade in; while a new filter loads, the old list dims instead of jumping. */}
-      <motion.div key={data?.asked ?? ""} className="stack-days" initial={{ opacity: 0, y: 6 }} animate={{ opacity: data && data.asked !== query ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
+      <motion.div key={data?.asked ?? ""} className="stack-days" initial={{ opacity: 0, y: 6 }} animate={{ opacity: data && (data.asked ?? "") !== query ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
       {drawn.map(([date, ts, whole], i) => (
         <section key={date}>
           <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{capped && i === shownDays.length - 1 ? "" : dayTotal(whole)}</span></div>

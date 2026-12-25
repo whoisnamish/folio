@@ -33,8 +33,10 @@ export function deleteTxn(t: Txn, refresh: () => void) {
   const run = async () => {
     if (!pending.delete(id)) return;
     clearTimeout(timer);
+    let r: Response;
+    // No connection: it stays hidden and written down, and goes as soon as there is one.
+    try { r = await send(id); } catch { toast("Deleted here. It will finish when you're back online."); return; }
     try {
-      const r = await send(id);
       owe(id, false); // answered, one way or the other
       if (!r.ok && r.status !== 404) throw new Error((await r.json().catch(() => null))?.error ?? "Couldn't delete it. Try again.");
       refresh();
@@ -57,7 +59,7 @@ export const openCategory = (t: Txn) => ask({ kind: "category", t });
 
 /** Mounted once in the app: the press-and-hold menu and the category picker, both from the glass library. */
 export function TxnActionsHost({ refresh }: { refresh: () => void }) {
-  useEffect(() => { void finishOwed(refresh); }, []);
+  useEffect(() => { const go = () => void finishOwed(refresh); go(); addEventListener("online", go); return () => removeEventListener("online", go); }, []);
   const [menu, setMenu] = useState<Extract<Ask, { kind: "menu" }> | null>(null);
   const [cat, setCat] = useState<Txn | null>(null);
   useEffect(() => { ask = (a) => { bringGlass(); a.kind === "menu" ? setMenu(a) : setCat(a.t); }; return () => { ask = () => {}; }; }, []);

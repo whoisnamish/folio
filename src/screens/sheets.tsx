@@ -1,4 +1,4 @@
-import { Btn, IconBtn, Select, SwitchRow, TextInput } from "../ui/controls.tsx";
+import { Btn, IconBtn, Select, SwitchRow, TextInput, DateField } from "../ui/controls.tsx";
 import { haptic } from "../ui/haptics.ts";
 import { deleteTxn } from "../ui/txnActions.tsx";
 import { useEffect, useRef, useState } from "react";
@@ -390,7 +390,7 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
               <Select label="Payment due day" value={f.dueDay} onChange={set("dueDay")}><option value="">Not set</option>{DAYS.map((d) => <option key={d} value={d}>{d}</option>)}</Select>
             </div>
           )}
-          {showTopup && <Field label="Last top-up"><TextInput className="input" type="date" value={f.lastTopup} onChange={set("lastTopup")} /></Field>}
+          {showTopup && <DateField label="Last top-up" clear value={f.lastTopup} onChange={(lastTopup) => setF({ ...f, lastTopup })} />}
           <p className="caption faint" style={{ margin: 0 }}>
             {f.cardLine === "auto" ? "Automatic shows the billing cycle once a statement day is set, the last top-up for prepaid and forex cards, and otherwise when the balance was last updated."
               : showCycle ? "The cycle closes on the statement day each month; the payment is due on the due day after it."

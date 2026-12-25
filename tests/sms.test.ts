@@ -216,3 +216,17 @@ test("names read like a person wrote them: Bus, Train, GU, no company or city", 
   is("G U Co Ltd, Springfield, Somewhere", "GU"); is("G U", "GU");
   assert.equal(identifyMerchant("MARKS, SPENCER").name.includes("Spencer") || /SPENCER/i.test(identifyMerchant("MARKS, SPENCER").name), true, "a two-part name keeps both");
 });
+
+test("a Japanese card notice in a paste never swallows the other banks' messages", () => {
+  const jp = "【楽天カード】カード利用のお知らせ\n利用日: 2026/12/20\n\n利用先: AMAZON.CO.JP\n\n利用金額: 648円";
+  const hdfc = "Rs.450.00 debited from A/c XX3302 on 20-12-26 to VPA kirana@okaxis (UPI Ref 912345678901). -HDFC Bank";
+  const atm = "Your SMBC account ending 3302: withdrawal of JPY 20,000 at Seven Bank ATM on 2026/12/19.\nAvl Bal: JPY 80,000";
+  const otp = "123456 is your OTP for a payment of JPY 5,000. Do not share.";
+  const inn = "MUFG: Transfer received JPY 330,000 from Example Studio on 2026/12/18 to account ending 5518.";
+  for (const gap of ["\n\n", "\n"]) for (const order of [[jp, hdfc, atm, otp, inn], [hdfc, jp, atm, inn, otp], [hdfc, atm, otp, inn, jp], [jp, jp.replace("648", "900"), hdfc]]) {
+    const got = splitMessages(order.join(gap));
+    assert.equal(got.length, order.length, JSON.stringify(got));
+    const card = got.map((m) => parseSms(m, "2026-12-25")).filter((p) => p.amountMinor === 648);
+    if (order.includes(jp)) assert.equal(card.length, 1);
+  }
+});

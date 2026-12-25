@@ -101,12 +101,14 @@ portfolio.get("/fx/live", h(async (req, res) => {
   res.json(req.query.change === "1" ? { ...latest, previous: await previousRates(base, to, latest.date) } : latest);
 }));
 
+/** "1,250" and "1,25,000" are how people write prices. */
+const typed = (v: unknown) => Number(String(v ?? "").replace(/[,\s₹$]/g, "") || NaN);
 function holdingFields(b: any, prev?: any) {
   const symbol = b.symbol !== undefined ? String(b.symbol).trim().toUpperCase() : prev?.symbol;
   if (!/^[A-Z0-9:&.\-]{1,24}$/.test(symbol ?? "")) bad("Enter a valid NSE symbol, for example RELIANCE.");
-  const quantity = b.quantity !== undefined ? Number(b.quantity) : prev?.quantity;
+  const quantity = b.quantity !== undefined ? typed(b.quantity) : prev?.quantity;
   if (b.avgPrice !== undefined && !String(b.avgPrice ?? "").trim()) bad("Enter your average purchase price.");
-  const avgPrice = b.avgPrice !== undefined ? Number(b.avgPrice) : prev?.avg_price;
+  const avgPrice = b.avgPrice !== undefined ? typed(b.avgPrice) : prev?.avg_price;
   if (!(quantity > 0) || !isFinite(quantity)) bad("Enter a quantity greater than zero.");
   if (!(avgPrice >= 0) || !isFinite(avgPrice)) bad("Enter your average purchase price.");
   if (quantity > 1e9 || avgPrice > 1e9) bad("That number is too large.");
@@ -129,7 +131,7 @@ async function onNse(f: { symbol: string; currency: string }) {
   const symbol = nseSymbol(f.symbol);
   const wait = new Promise<null>((r) => setTimeout(() => r(null), 4000).unref?.());
   const said = await Promise.race([nseQuote(symbol).then(() => null, (e) => e), wait]);
-  if (said instanceof HttpError && said.status === 404) bad(`NSE has no share called ${symbol}. Check the symbol.`);
+  if (said instanceof HttpError && (said.status === 404 || (said.status === 422 && /not found/i.test(said.message)))) bad(`NSE has no share called ${symbol}. Check the symbol.`);
 }
 portfolio.post("/holdings", h(async (req, res) => {
   const f = holdingFields(req.body);

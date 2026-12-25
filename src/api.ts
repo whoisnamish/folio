@@ -41,7 +41,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     }
   } else r = await send(path, method, opts.body);
   if (r!.status === 401 || (method !== "GET" && (path.startsWith("/auth") || (path === "/me" && method === "DELETE")))) wipe();
-  else if (r!.ok && method === "GET") keep(path, r!.data);
+  else if (r!.ok && (method === "GET" || (path === "/me" && r!.data?.user))) keep(path, r!.data);
   if (!r!.ok) {
     if (r!.status === 401 && !path.startsWith("/auth")) window.dispatchEvent(new Event("folio:signed-out"));
     throw new ApiError(r!.data.error ?? "Something went wrong.", r!.status, r!.data);

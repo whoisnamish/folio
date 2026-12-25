@@ -1,6 +1,6 @@
 import { startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
-import { fromCopy, saved } from "./saved.ts";
+import { fromCopy, saved, WHO } from "./saved.ts";
 import { api, type Account, type Category, type Txn, type User } from "./api.ts";
 import { Ctx, type Tab } from "./ctx.ts";
 import { Icon } from "./ui/Icon.tsx";
@@ -165,7 +165,7 @@ export function App() {
   }, [user?.id]);
   const finishSetup = useCallback(({ tour: wantsTour, importNow }: { tour: boolean; importNow: boolean }) => {
     const firstRun = setup === "first";
-    setSetup(null);
+    setSetup(null); setVersion((v) => v + 1); // Home was drawn before the answers were given
     goRef.current("home");
     if (wantsTour) setTimeout(() => setTour({ mode: firstRun ? "first" : "replay", start: 1 }), 350);
     else if (firstRun) api("/me", { method: "PATCH", body: { onboarded: true, tourStep: 0 } }).then((r) => setUser(r.user)).catch(() => {});
@@ -198,13 +198,37 @@ export function App() {
     const shared = new URLSearchParams(location.search).get("share_text");
     if (shared) { setImporting({ text: shared }); history.replaceState(null, "", location.pathname + location.hash); }
   }, [user]);
+  // One person's things never stay for the next: cleared on signing out, and every other tab starts again when the person changes.
+  const who = useRef<number | null>(null); who.current = user?.id ?? null;
+  useEffect(() => {
+    if (user === null) { setAccounts([]); setCategories([]); }
+    if (user) try { localStorage.setItem(WHO, String(user.id)); } catch { /* storage off */ }
+    const on = (e: StorageEvent) => { if (e.key === WHO && (localStorage.getItem(WHO) ?? "") !== String(who.current ?? "")) location.reload(); };
+    addEventListener("storage", on); return () => removeEventListener("storage", on);
+  }, [user?.id, user === null]);
   useEffect(() => {
     if (!user) return;
-    api("/accounts").then((r) => setAccounts((old) => (JSON.stringify(old) === JSON.stringify(r.accounts) ? old : r.accounts))).catch(() => {});
-    api("/categories").then((r) => setCategories((old) => (JSON.stringify(old) === JSON.stringify(r.categories) ? old : r.categories))).catch(() => {});
+    let mine = true;
+    api("/accounts").then((r) => mine && setAccounts((old) => (JSON.stringify(old) === JSON.stringify(r.accounts) ? old : r.accounts))).catch(() => {});
+    api("/categories").then((r) => mine && setCategories((old) => (JSON.stringify(old) === JSON.stringify(r.categories) ? old : r.categories))).catch(() => {});
+    return () => { mine = false; };
   }, [user?.id, version]);
 
   const fresh = useRef(Date.now());
+  // Opened from the keyboard, a pop-up or menu takes the focus, so the next Tab moves inside it and not behind it.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " " && e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+      const from = document.activeElement; if (from?.matches("input, textarea")) return;
+      setTimeout(() => {
+        const now = document.activeElement;
+        if (now && now !== from && now !== document.body) return; // it has gone somewhere by itself
+        const open = [...document.querySelectorAll<HTMLElement>("[data-glass-popup], .add-pop, .rm")].filter((x) => x.offsetHeight > 0 && !x.contains(from)).pop();
+        open?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"], [role="option"][aria-selected="true"], [role="menuitem"], [role="menuitemradio"], [role="option"], button:not([disabled]), input, [tabindex="0"]')?.focus({ preventScroll: true });
+      }, 380);
+    };
+    addEventListener("keydown", on); return () => removeEventListener("keydown", on);
+  }, []);
   const refresh = useCallback(() => { fresh.current = Date.now(); setVersion((v) => v + 1); }, []);
   // Coming back to Folio, or back online, shows what other devices and shortcuts added meanwhile.
   useEffect(() => {

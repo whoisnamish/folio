@@ -77,7 +77,7 @@ export async function monthSummary(user: User, month: string) {
   const cur = thisMonth();
   const elapsed = month < cur ? dim : month === cur ? Number(today().slice(8)) : 0;
   const budget = user.monthly_budget_minor;
-  const cats = await all<any>("SELECT id,name,icon,slot,kind,budget_minor FROM categories WHERE user_id = ? AND kind = 'expense'", user.id);
+  const cats = await all<any>("SELECT id,key,name,icon,slot,kind,budget_minor FROM categories WHERE user_id = ? AND kind = 'expense'", user.id);
   const categories = cats
     .map((c) => {
       const spent = s.byCategory.get(c.id) ?? 0;
@@ -104,6 +104,9 @@ export async function monthSummary(user: User, month: string) {
   check("Monthly budget", s.total, budget);
   for (const c of categories) check(c.name, c.spent, c.budget);
 
+  // Rent, bills and fees come once a month: the month-end estimate counts them once and carries on only the rest.
+  const once = cats.filter((c) => ["housing", "bills", "education"].includes(c.key)).reduce((n, c) => n + Math.max(0, s.byCategory.get(c.id) ?? 0), 0);
+
   const daily: { date: string; spent: number; cumulative: number }[] = [];
   let run = 0;
   for (let d = 1; d <= dim; d++) {
@@ -117,8 +120,8 @@ export async function monthSummary(user: User, month: string) {
     month, currency: user.base_currency, spent: s.total, count: s.count, estimatedPortion: s.estimated,
     budget, remaining: budget != null ? budget - s.total : null, pctUsed: budget ? Math.round((s.total / budget) * 100) : null,
     daysElapsed: elapsed, daysInMonth: dim, dailyAverage: elapsed ? Math.round(s.total / elapsed) : 0,
-    /** Straight-line projection for the current month — an estimate, labelled as such in the UI. */
-    projected: month === cur && elapsed ? Math.round((s.total / elapsed) * dim) : null,
+    /** What is already paid once, plus the rest at the same daily pace — an estimate, labelled as such in the UI. */
+    projected: month === cur && elapsed ? Math.round(once + ((s.total - once) / elapsed) * dim) : null,
     categories, merchants: s.merchants.slice(0, 8), daily, unconverted: s.unconverted, transfers, alerts,
   };
 }

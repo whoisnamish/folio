@@ -138,3 +138,8 @@ button.fab:not([data-glass-host]) { background: var(--ctl); box-shadow: var(--li
 
 /* The phone can take the graphics away while Folio is in the background. Until glass draws again, the bar and the + are solid, never see-through. */
 .dock [data-glass-host]:not([data-glass-ready]), .bell[data-glass-host]:not([data-glass-ready]) { background: var(--ctl); box-shadow: var(--lift); }
+/* Without graphics the search list has nothing of its own behind it. */
+.gs [data-glass-host][data-state="open"]:not([data-glass-ready]) { background: var(--ctl); box-shadow: var(--lift); border-radius: 24px; }
+.sel-load { display: grid; } .date-pop ::selection { background: transparent; }
+/* ---- a date in a form */
+.date-box { display: flex; align-items: center; justify-content: flex-start; width: 100%; height: 48px; padding: 0 18px; border-radius: 999px; font: 500 16px var(--font); color: var(--ink); white-space: nowrap; } .fl-form .date-box { padding: 0 14px; font-size: 15px; } .date-pop { width: min(300px, calc(100vw - 36px)); }

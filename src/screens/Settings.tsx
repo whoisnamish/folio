@@ -28,7 +28,7 @@ export function Settings() {
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 
-  async function signOut() { await api("/auth/logout", { method: "POST" }); setUser(null); }
+  async function signOut() { try { await api("/auth/logout", { method: "POST" }); setUser(null); } catch (e: any) { toast(e.status === 0 ? "You need a connection to sign out." : e.message); } }
   async function exportData() {
     const data = await api("/export");
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -71,7 +71,7 @@ export function Settings() {
 
       {at("notify") && <SimpleSheet title="Notifications" onClose={() => setSheet(null)}><Notifications /></SimpleSheet>}
       {at("privacy") && <SimpleSheet title="Privacy and data" onClose={() => setSheet(null)}>
-        <p className="subhead">Passwords are hashed with scrypt, and every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV. Bank messages you paste are read in the app; card numbers in them are masked before the text is stored.</p>
+        <p className="subhead">Your password is scrambled before it is saved, so nobody can read it, not even Folio. Every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV. Bank messages you paste are read in the app; card numbers in them are masked before the text is stored.</p>
         <p className="subhead">Exchange rates come from the European Central Bank via Frankfurter; share prices from NSE. Nothing about you is sent to either.</p>
         <Btn className="btn block" onClick={exportData}><Icon name="download" />Download my data</Btn>
         <Btn className="btn danger block" onClick={() => { setSheet(null); setTimeout(deleteAccount, 280); }}><Icon name="trash" />Delete my account</Btn>
@@ -266,7 +266,7 @@ function Notifications() {
         </div>
         <div className="card stack notif-test" style={{ gap: 10 }}>
           <div className="headline">Test notifications</div>
-          <p className="subhead muted" style={{ margin: 0 }}>Sends a test to every device with notifications on, and shows what {isIOS() ? "Apple" : "the push service"} answered for each.</p>
+          <p className="subhead muted" style={{ margin: 0 }}>Sends a test to every device with notifications on, and shows what {isIOS() ? "Apple" : "your browser"} said about each.</p>
           <div className="duo">
             <Btn className="btn primary" disabled={testing} onClick={runTest}><Icon name="send" />{testing ? "Sending…" : "Send a test"}</Btn>
             {state === "on" && <Btn className="btn gray" onClick={runLocal}><Icon name="bell" />Show one here</Btn>}

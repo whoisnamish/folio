@@ -37,12 +37,12 @@ export function Market() {
   const [tools, setTools] = useState(false);
   const all: any[] = useMemo(() => Object.values(idx.data?.data?.indices ?? {}).flat(), [idx.data]);
   const main = MAIN.map((n) => all.find((i) => i.indexName === n)).filter(Boolean);
-  const rows: any[] = mv.data?.data?.[side] ?? [];
+  const rows: any[] = (mv.data?.data?.[side] ?? []).filter((s: any) => (side === "gainers" ? s.perChange > 0 : s.perChange < 0));
   return (
     <div className="screen stack mk" style={{ gap: 20 }}>
       <header className="top-bar">
         <div className="row" style={{ gap: 10 }}><IconBtn icon="back" label="Back to Invest" onClick={() => go("invest")} /><h1 className="page-title">Market</h1></div>
-        {idx.data && <span className="mk-time">{idx.data.stale ? "Last saved, " : ""}{nseAt(main[0]?.timeVal) || at(idx.data.fetchedAt)}</span>}
+        {idx.data && <span className="mk-time">{idx.data.stale || idx.data.updating ? "Last saved, " : ""}{nseAt(main[0]?.timeVal) || at(idx.data.fetchedAt)}</span>}
       </header>
       <div className="search"><TextInput className="input" type="search" placeholder="Search a share, like Infosys" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search shares" autoCapitalize="off" autoCorrect="off" /></div>
       {q.trim() ? <Search q={q.trim()} onPick={setStock} /> : <>
@@ -57,7 +57,7 @@ export function Market() {
           <div className="sec-head"><h2>Nifty 50 movers</h2><div style={{ width: 190 }}><Segmented label="Movers" value={side} onChange={setSide} options={[{ value: "gainers", label: "Gainers" }, { value: "losers", label: "Losers" }]} /></div></div>
           {!mv.data && !mv.error && <Skeleton h={300} />}
           {mv.data && <div className="panel" style={{ padding: "6px 10px" }}>{rows.map((s) => <StockRow key={s.symbol} symbol={s.symbol} price={s.ltp} change={s.perChange} onClick={() => setStock(s.symbol)} />)}{rows.length === 0 && <Empty icon="trend" title={side === "gainers" ? "Nothing is up" : "Nothing is down"} />}</div>}
-          {mv.data && <p className="mk-foot">{mv.data.stale ? "Last saved copy. " : ""}Checked {at(mv.data.data.gainersUpdatedAt ?? mv.data.fetchedAt)}. The market is open Monday to Friday, 9:15 to 15:30 IST; outside that these are the last trading day's.</p>}
+          {mv.data && <p className="mk-foot">{mv.data.stale || mv.data.updating ? "Last saved copy. " : ""}Checked {at(mv.data.data.gainersUpdatedAt ?? mv.data.fetchedAt)}. The market is open Monday to Friday, 9:15 to 15:30 IST; outside that these are the last trading day's.</p>}
         </section>}
         {mv.error && !idx.error && <p className="error">{mv.error}</p>}
         <button className="upgrade mk-all" onClick={() => setTools(true)}><span className="ic"><Icon name="grid" /></span><span className="grow"><b>All NSE data</b><small>Dividends, volatility, comparisons, volumes and more</small></span><Icon name="chevron" width={18} height={18} /></button>
@@ -115,7 +115,7 @@ export function MarketStock({ symbol, holding, onEdit, onClose }: { symbol: stri
       {q && <>
         <div className="mk-hero"><small>{NSE_NAMES[symbol] ?? "NSE"}</small><b className="num">{plain(q.last, "INR")}</b>
           <span className={`num ${cls(q.dayChange)}`}><Arrow n={q.dayChange} />{signed(q.dayChange ?? 0, "INR")} ({pct(q.dayChangePct)})</span>
-          <em>{data.stale ? "Last saved price, " : ""}{at(data.fetchedAt)}</em></div>
+          <em>{data.stale || data.updating ? "Last saved price, " : ""}{at(data.fetchedAt)}</em></div>
         <div style={{ opacity: loading ? 0.5 : 1, transition: "opacity 160ms" }}>{data.points.length > 1 ? <LineChart key={data.points.length} points={data.points.map((p: any) => ({ t: p.t, v: p.close }))} range={range} hide={false} /> : <p className="footnote muted" style={{ textAlign: "center" }}>No chart for this share.</p>}</div>
         <Segmented label="Chart range" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: r }))} />
         {spot != null && <div className="mk-range"><div className="between"><span>52-week low<b className="num">{plain(q.low52, "INR")}</b></span><span style={{ textAlign: "right" }}>52-week high<b className="num">{plain(q.high52, "INR")}</b></span></div><div className="mk-bar"><i style={{ left: `${spot}%` }} /></div></div>}

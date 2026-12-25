@@ -99,13 +99,14 @@ export function Purchases({ ccy, delay = 0, compact = false }: { ccy: string; de
 /** Budget left this month, a daily limit, and how far through the month it is. */
 /** `left` and `daily` (major units) personalise it; otherwise an example. */
 export function BudgetCard({ ccy, delay = 0, compact = false, left, daily }: { ccy: string; delay?: number; compact?: boolean; left?: number; daily?: number }) {
+  const now = new Date(), days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
   const to = left ?? ex(61579, ccy), from = left ? Math.round(left * 1.05) : ex(64579, ccy);
   return (
     <motion.div className="sc-card" aria-hidden="true" {...card(delay)}>
-      <div className="sc-head"><span>December budget</span><small>On track</small></div>
+      <div className="sc-head"><span>{now.toLocaleDateString("en-GB", { month: "long" })} budget</span><small>On track</small></div>
       <div className="sc-big"><Rolling from={from} to={to} ccy={ccy} delay={(delay + 0.9) * 1000} /> <span className="unit">left</span></div>
       <div className="sc-bar"><motion.i initial={{ width: 0 }} animate={{ width: "23%" }} transition={{ ...SPRING, delay: delay + 0.35 }} /><s style={{ left: "37%" }} /></div>
-      {!compact && <small className="sc-foot">About {money(daily ?? ex(3078, ccy), ccy)} a day for 20 days</small>}
+      {!compact && <small className="sc-foot">About {money(daily ?? Math.round(to / days), ccy)} a day{daily ? "" : days === 1 ? " for today" : ` for ${days} days`}</small>}
     </motion.div>
   );
 }

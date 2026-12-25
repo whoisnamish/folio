@@ -14,8 +14,10 @@ import { handOff, useHideAmounts } from "../ui/prefs.ts";
 import TradingViewWidget from "@/components/TradingViewWidget";
 import { MarketSheet } from "./MarketSheet.tsx";
 import { MarketStock } from "./Market.tsx";
+import { NSE_NAMES } from "../../shared/nseNames.ts";
 
 const RANGES = ["1W", "1M", "3M", "1Y"] as const;
+const PAST: Record<string, string> = { "1W": "past week", "1M": "past month", "3M": "past 3 months", "1Y": "past year" };
 type Range = (typeof RANGES)[number];
 const cls = (n: number | null | undefined) => (n == null || n === 0 ? "muted" : n > 0 ? "pos" : "neg");
 const MASK = "••••••";
@@ -54,10 +56,11 @@ export function Invest() {
   const others = data.totals.filter((t: any) => t.currency !== "INR");
   const indian = data.holdings.filter((h: any) => h.currency === "INR"), live = indian.filter((h: any) => h.price != null);
   const paid = inr ? null : data.totals.find((t: any) => t.currency === "INR") ?? data.totals[0]; // no price to go by: what was paid
+  const asOf = data.fetchedAt ? ` from ${new Date(data.fetchedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "";
   const foot = !indian.length ? "Only shares on NSE and BSE get a price; these are shown at what you paid."
     : !live.length ? "NSE can't be reached right now, so this is what you paid. Prices come back by themselves."
-    : data.updating ? "Last saved prices. Getting the latest from NSE."
-    : live.some((h: any) => h.stale) ? "NSE can't be reached right now, so these are the last prices saved."
+    : data.updating ? `Saved prices${asOf}. Getting the latest from NSE.`
+    : live.some((h: any) => h.stale) ? `NSE can't be reached right now, so these are the prices saved${asOf}.`
     : live.length < indian.length ? "Prices from NSE, a few minutes behind. Shares without a price are left out of the total."
     : "Prices from NSE, a few minutes behind.";
 
@@ -81,8 +84,9 @@ export function Invest() {
           {inr && <div className={`chg ${(rangeChg ?? inr.dayChange ?? 0) >= 0 ? "up" : "down"}`}>
             <span className="pill num">{pct(rangePct ?? inr.dayChangePct)}</span>
             <span className={`num ${cls(rangeChg ?? inr.dayChange)}`}>{hide ? "" : signed(rangeChg ?? inr.dayChange ?? 0, "INR")}</span>
-            <span className="muted" style={{ fontWeight: 500 }}>{`past ${range.toLowerCase().replace("w", " week").replace("m", " month").replace("y", " year")}`}</span>
+            <span className="muted" style={{ fontWeight: 500 }}>{rangeChg == null ? "today" : PAST[range] ?? `past ${range}`}</span>
           </div>}
+          {inr && !hide && inr.gain != null && <p className="footnote muted num" style={{ marginTop: 6 }}>Total gain <b className={cls(inr.gain)}>{signed(inr.gain, "INR")} ({pct(inr.gainPct)})</b>{rangeChg != null && inr.dayChange != null && <> · Today <b className={cls(inr.dayChange)}>{signed(inr.dayChange, "INR")}</b></>}</p>}
         </section>
 
         {hist.length > 1 && <LineChart key={range} points={hist.map((p) => ({ t: p.t, v: p.value }))} range={range} hide={hide} />}
@@ -186,32 +190,32 @@ export function LineChart({ points, range, hide }: { points: { t: number; v: num
 export function BuySheet({ symbol, price, holding, onClose }: { symbol: string; price: number; holding: any; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { refresh } = useApp();
-  const [amt, setAmt] = useState("");
+  const [count, setCount] = useState("");
   const [busy, setBusy] = useState(false);
-  const n = Number(amt || 0), shares = Math.floor((n / price) * 10000) / 10000;
-  const key = (k: string) => setAmt((a) => (k === "del" ? a.slice(0, -1) : k === "." ? (a.includes(".") ? a : (a || "0") + ".") : (a + k).replace(/^0(\d)/, "$1").slice(0, 9)));
+  const shares = Number(count || 0), cost = shares * price; // whole shares: NSE doesn't sell parts of one
+  const key = (k: string) => setCount((a) => (k === "del" ? a.slice(0, -1) : (a + k).replace(/^0+/, "").slice(0, 7)));
   async function save() {
     if (!(shares > 0)) return;
     setBusy(true);
     try {
       if (holding) {
-        const q = holding.quantity + shares, avg = (holding.quantity * holding.avgPrice + n) / q;
+        const q = holding.quantity + shares, avg = (holding.quantity * holding.avgPrice + cost) / q;
         await api(`/holdings/${holding.id}`, { method: "PATCH", body: { quantity: Math.round(q * 10000) / 10000, avgPrice: Math.round(avg * 100) / 100 } });
-      } else await api("/holdings", { method: "POST", body: { symbol, name: symbol, quantity: shares, avgPrice: price, currency: "INR" } });
-      refresh(); toast(`Recorded ${shares} ${symbol}`); sheet.dismiss();
+      } else await api("/holdings", { method: "POST", body: { symbol, name: NSE_NAMES[symbol] ?? symbol, quantity: shares, avgPrice: price, currency: "INR" } });
+      refresh(); toast(`Added ${shares} ${symbol}`); sheet.dismiss();
     } catch (e: any) { toast(e.message); } finally { setBusy(false); }
   }
   return (
     <Sheet closeRef={sheet.ref} title="Add to Invest" onClose={onClose}>
       <div className="kp-amount">
-        <div className="big-num num">₹{amt ? Number(amt).toLocaleString("en-IN", { maximumFractionDigits: 2 }) + (amt.endsWith(".") ? "." : "") : "0"}</div>
-        <div className="s num">{shares > 0 ? `≈ ${shares} ${symbol} at ${plain(price, "INR")}` : `${symbol} at ${plain(price, "INR")}`}</div>
+        <div className="big-num num">{shares.toLocaleString("en-IN")}</div>
+        <div className="s num">{shares > 0 ? `${shares === 1 ? "share" : "shares"} of ${symbol}, ${plain(cost, "INR")} at today's price` : `How many shares of ${symbol}? ${plain(price, "INR")} each today`}</div>
       </div>
-      <div className="quick-amts">{[1000, 5000, 10000].map((v) => <button key={v} onClick={() => setAmt(String(v))}>₹{v.toLocaleString("en-IN")}</button>)}</div>
+      <div className="quick-amts">{[1, 5, 10, 50].map((v) => <button key={v} onClick={() => setCount(String(v))}>{v}</button>)}</div>
       <div className="pad">
-        {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map((k) => <button key={k} onClick={() => key(k)} aria-label={k === "del" ? "Delete" : k}>{k === "del" ? <Icon name="back" /> : k}</button>)}
+        {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].map((k) => !k ? <span key="gap" /> : <button key={k} onClick={() => key(k)} aria-label={k === "del" ? "Delete" : k}>{k === "del" ? <Icon name="back" /> : k}</button>)}
       </div>
-      <Btn className="btn primary block" disabled={!(shares > 0) || busy} onClick={save}>{busy ? "Saving…" : shares > 0 ? `Record buy of ₹${n.toLocaleString("en-IN")}` : "Enter an amount"}</Btn>
+      <Btn className="btn primary block" disabled={!(shares > 0) || busy} onClick={save}>{busy ? "Saving…" : shares > 0 ? `Add ${shares} ${shares === 1 ? "share" : "shares"}` : "Enter how many"}</Btn>
     </Sheet>
   );
 }
@@ -227,8 +231,10 @@ function HoldingSheet({ holding, onClose }: { holding: any | "new"; onClose: () 
     try { await api(h ? `/holdings/${h.id}` : "/holdings", { method: h ? "PATCH" : "POST", body: { ...f, name: f.name || f.symbol } }); refresh(); toast("Holding saved"); sheet.dismiss(); } catch (e: any) { setError(e.message); }
   }
   async function remove() {
-    if (!(await confirmAction({ title: `Remove ${h.symbol}?`, message: "Your quantity and purchase price for this holding will be deleted.", confirm: "Remove Holding", destructive: true }))) return;
-    await api(`/holdings/${h.id}`, { method: "DELETE" }); refresh(); toast("Holding removed"); sheet.dismiss();
+    try { await api(`/holdings/${h.id}`, { method: "DELETE" }); } catch (e: any) { return setError(e.message); }
+    refresh(); sheet.dismiss();
+    const { symbol, name, quantity, avgPrice, currency, plan } = h;
+    toast(`Removed ${symbol}`, { label: "Undo", onClick: () => { api("/holdings", { method: "POST", body: { symbol, name, quantity, avgPrice, currency, plan } }).then(refresh, (e) => toast(e.message)); } }, 5000, "delete");
   }
   return (
     <Sheet closeRef={sheet.ref} title={h ? h.symbol : "New holding"} onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</Btn>}>

@@ -433,10 +433,11 @@ export const rideRoute = (s: string) => { const m = s.match(RIDE); return m ? `$
 /** Everyday words people type for themselves ("Cafeteria lunch", "Rent"). Only asked when no shop matches, and the name stays as written. */
 const w = (words: string, other = "") => new RegExp(`\\b(?:${words})\\b${other ? `|${other}` : ""}`, "i");
 const WORDS: [RegExp, string][] = [
-  [w("(?:electric(?:ity)?|water|gas|phone|mobile|internet|wi-?fi) ?(?:bill|recharge)|electricity|internet|broadband|wi-?fi|utilit(?:y|ies)|recharge", "電気代|水道代|ガス代"), "bills"],
+  [w("(?:electric(?:ity)?|water|gas|phone|mobile|internet|wi-?fi) ?(?:bill|recharge)|electricity|internet|broadband|wi-?fi|utilit(?:y|ies)|recharge", "電気代|水道代|ガス代|国民健康保険|住民税|年金"), "bills"],
+  [w("(?:health|car|home|life|travel) insurance|insurance premium|national pension|resident tax|postage|courier|parcel|web hosting|domain renewal", "宅配便|保険料|切手"), "bills"],
   [w("taxi|cab|rent-? ?a-? ?car|car rental|fuel|petrol|diesel|gas station|parking|toll|ferry|(?:auto)?rickshaw|bus (?:fare|ticket|pass)|train (?:fare|ticket|pass)", "タクシー|駐車場|レンタカー"), "transport"],
   [w("rent|landlord|hostel fees?|dorm(?:itory)? fees?", "家賃"), "housing"],
-  [w("tuition|textbooks?|exam fees?|school fees?|course fees?|stationery", "学費|教科書"), "education"],
+  [w("(?:swimming|music|dance|language|driving|cram) (?:school|lessons?)|tuition|textbooks?|exam fees?|school fees?|course fees?|stationery", "学費|教科書"), "education"],
   [w("doctor|dentist|medicines?|pharmacy|chemist|hospital|clinic", "病院|薬局|歯科"), "health"],
   [w("grocer(?:y|ies)|supermarket|vegetables|convenience store|konbini", "スーパー|コンビニ|八百屋"), "groceries"],
   [w("gakushoku|cafeteria|canteen|izakaya|restaurant|breakfast|brunch|lunch|dinner|supper|snacks?|coffee|caf[eé]|ramen|udon|soba|sushi|bento|pizza|burger|kebab|biryani|bakery|ice ?cream", "学食|食堂|居酒屋|朝食|昼食|昼ごはん|ランチ|夕食|晩ごはん|ラーメン|カフェ|喫茶"), "food"],

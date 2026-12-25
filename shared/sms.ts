@@ -307,10 +307,20 @@ export function splitMessages(text: string): string[] {
   if (!t) return [];
   // A Japanese card notice runs over many lines, often with blank ones between: a new one begins at its next date of use.
   if (/ご?利用(?:日|先|金額)|カードご利用/.test(t)) {
-    const out: string[] = [], starts = /ご?利用日|カードご利用\s*[:：]/;
-    for (const line of t.split("\n").map((l) => l.trim()).filter(Boolean)) {
-      const cur = out[out.length - 1];
-      if (cur === undefined || (starts.test(line) && starts.test(cur)) || (OPENER.test(line) && findAmounts(cur).length > 0)) out.push(line); else out[out.length - 1] += " " + line;
+    const out: string[] = [], starts = /ご?利用日|カードご利用\s*[:：]/, japanese = /[ぁ-んァ-ヶ一-龠]/;
+    // Another bank's message in the same paste, in English: a sentence about money, never a line of the notice (a shop's name, a link).
+    const english = (l: string) => !/利用|[ぁ-ん]{3}/.test(l) && (l.match(/[A-Za-z]{2,}/g)?.length ?? 0) >= 5 && (findAmounts(l).length > 0 || OPENER.test(l) || /\bOTP\b|passcode/i.test(l))
+      && /\b(debited|credited|spent|withdr\w+|transfer\w*|received|deposit\w*|sent|paid|payment|purchase|using|a\/c|account|card|otp|passcode)\b/i.test(l);
+    let gap = false, inEnglish = false;
+    for (const line of t.split("\n").map((l) => l.trim())) {
+      if (!line) { gap = true; continue; }
+      const cur = out[out.length - 1], en = english(line) && !CONTINUATION.test(line);
+      const begins = cur === undefined
+        || (en && (!inEnglish || gap || findAmounts(cur).length > 0))
+        || (inEnglish && (gap || (japanese.test(line) && /利用|【|カード/.test(line))))
+        || (starts.test(line) && starts.test(cur)) || (OPENER.test(line) && findAmounts(cur).length > 0);
+      if (begins) { out.push(line); inEnglish = en; } else out[out.length - 1] += " " + line;
+      gap = false;
     }
     return out.map(normaliseSms);
   }

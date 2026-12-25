@@ -47,6 +47,15 @@ test("a bad symbol is a clear error, not an empty price", async () => {
   const r = await call("live", "cm_get_stock_quote", { symbol: "ZZZZ" });
   assert.equal(r.status, 422); assert.match(r.body.error, /ZZZZ.*not found/);
 });
+test("a holding NSE has never heard of is refused, and prices can be typed with commas", async () => {
+  const bad = await post("/holdings", { symbol: "ZZZZ", name: "Nobody", quantity: 1, avgPrice: 10, currency: "INR" });
+  assert.equal(bad.status, 400); assert.match(bad.body.error, /no share called ZZZZ/);
+  assert.equal((await post("/holdings", { symbol: "COMMA", name: "Comma", quantity: "1,000", avgPrice: "1,25,000.50", currency: "USD" })).status, 201);
+  const h = (await get("/portfolio")).body.holdings.find((x: any) => x.symbol === "COMMA");
+  assert.deepEqual([h.quantity, h.avgPrice], [1000, 125000.5]);
+  assert.equal((await post("/holdings", { symbol: "BLANK", name: "Blank", quantity: " ", avgPrice: "1", currency: "USD" })).status, 400);
+  const { run } = await import("../server/db.js"); await run("DELETE FROM holdings WHERE symbol = 'COMMA'");
+});
 test("answers are shared for a minute, and at most three calls run at once", async () => {
   calls = []; most = 0;
   await Promise.all([1, 2, 3].map(() => call("live", "cm_get_stock_quote", { symbol: "TCS" })));

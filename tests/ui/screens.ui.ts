@@ -248,7 +248,7 @@ test("filters open from their button and narrow the list", async () => {
   const { page, ctx } = await phone("activity");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("From").waitFor(); const all = await page.locator(".sw").count();
-  await page.getByLabel("From").fill(new Date().toISOString().slice(0, 10)); await sleep(700);
+  await page.getByRole("button", { name: /^From/ }).click(); await sleep(900); await page.getByRole("button", { name: "Done" }).click(); await sleep(900); // the reels start on today
   await page.getByRole("button", { name: /^Show \d+/ }).click(); await sleep(900);
   assert.ok((await page.locator(".sw").count()) < all);
   await page.getByRole("button", { name: "Filters · 1" }).waitFor();
@@ -285,5 +285,30 @@ test("sign-in: a wrong password says so; forgot password is offered", async () =
   await page.getByRole("button", { name: /Send reset link/ }).click();
   await page.waitForTimeout(1500);
   assert.match(await page.locator("body").innerText(), /Check your/);
+  await ctx.close();
+});
+
+test("two people on one phone never see each other's cards, and an offline delete finishes later", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const a = await ctx.newPage(), H = { "X-Folio": "1" }, call = (m: "post" | "patch" | "get", u: string, data?: unknown) => a.request[m](`${BASE}/api${u}`, { headers: H, data }).then((r) => r.json());
+  await a.goto(BASE);
+  const join = async (name: string) => { await call("post", "/auth/register", { email: `${name}@example.com`, name, password: "correct horse battery", baseCurrency: "JPY" }); await call("patch", "/me", { onboarded: true, profile: { setupDone: true, gesturesSeen: true } }); };
+  await join("Second"); await call("post", "/auth/logout");
+  await join("First"); await call("post", "/accounts", { kind: "card", bank: "Rakuten Bank", name: "Private Card", last4: "4821", cardType: "Debit Card", currency: "JPY", balance: "100" });
+  const id = (await call("post", "/transactions", { amount: "300", currency: "JPY", merchant: "Lawson", date: new Date().toISOString().slice(0, 10) })).transaction.id;
+  const b = await ctx.newPage();
+  for (const p of [a, b]) { await p.goto(BASE + "/#cards"); await p.reload(); await p.getByRole("heading", { name: "Private Card" }).waitFor(); }
+  // Offline: the delete stays written down, and goes when the connection is back.
+  await ctx.setOffline(true);
+  await a.evaluate((i) => localStorage.setItem("folio-owed-deletes", JSON.stringify([i])), id); await sleep(300);
+  await ctx.setOffline(false); await sleep(1500);
+  assert.equal((await call("get", "/transactions")).transactions.length, 0);
+  // First signs out here; Second signs in. The other tab follows, and nothing of First's is left.
+  await a.goto(BASE + "/#settings"); await a.getByRole("button", { name: "Sign out" }).first().click(); await sleep(1500);
+  assert.equal(await b.getByText("Private Card").count(), 0, "the other tab let go too");
+  await call("post", "/auth/login", { email: "Second@example.com", password: "correct horse battery" });
+  await a.reload(); await sleep(4500); // the other tab starts again by itself
+  for (const p of [a, b]) { assert.equal(await p.getByText("Private Card").count(), 0); assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("folio-copy") ?? "null")?.data["/me"]?.user.name ?? "Second"), "Second"); }
+  assert.ok(!(await a.evaluate(() => JSON.stringify(localStorage))).includes("Private Card"));
   await ctx.close();
 });

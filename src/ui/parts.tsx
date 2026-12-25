@@ -93,11 +93,11 @@ const added = { id: 0, at: 0 };
 export function markAdded(id: number) { added.id = id; added.at = Date.now(); }
 const justAdded = (id: number) => added.id === id && Date.now() - added.at < 6000;
 
-/** A transaction's picture: the shop's logo, else the category's icon in its colour, else the shop's initial. Never a question mark. */
+/** A transaction's picture: the shop's logo, else the category's icon in its colour, else a shop. Never a question mark. */
 export function TxnMark({ t, className = "ic", children }: { t: Txn; className?: string; children?: React.ReactNode }) {
   const ride = t.merchant === "Bus" ? "bus" : t.merchant === "Train" ? "train" : null, known = t.categoryKey && t.categoryKey !== "uncategorised";
   const tint = t.type === "income" || t.type === "refund" ? "var(--positive)" : ride ? "#3d8bff" : slotColor(t.categorySlot);
-  return <MerchantLogo merchant={t.merchant} className={className} fallback={<span className={`${className} mark`} style={{ ["--tint" as any]: tint }}>{ride || t.type !== "expense" || known ? <Icon name={ride ?? txnIcon(t)} /> : t.merchant === "Expense" ? <Icon name="wallet" /> : <b>{[...t.merchant][0]?.toUpperCase()}</b>}{children}</span>}>{children}</MerchantLogo>;
+  return <MerchantLogo merchant={t.merchant} className={className} fallback={<span className={`${className} mark`} style={{ ["--tint" as any]: tint }}>{ride || t.type !== "expense" || known ? <Icon name={ride ?? txnIcon(t)} /> : t.merchant === "Expense" ? <Icon name="wallet" /> : <Icon name="shop" />}{children}</span>}>{children}</MerchantLogo>;
 }
 
 /** Tap opens it; swipe left deletes, swipe right changes the category, press and hold shows every action. `still` is a plain copy. */
@@ -134,7 +134,7 @@ export function TxRow({ t, onClick, hide = false, still = false }: { t: Txn; onC
 export function Odometer({ text }: { text: string }) {
   const chars = [...text];
   return (
-    <span className="odo-wrap" aria-label={text}>
+    <span className="odo-wrap" role="img" aria-label={text}>
       {chars.map((ch, i) => {
         const key = chars.length - i;
         if (!/\d/.test(ch)) return <span key={`c${key}`} aria-hidden="true">{ch}</span>;

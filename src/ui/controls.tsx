@@ -72,10 +72,16 @@ export function Select({ label, value, onChange, children, className = "", searc
   });
   const v = String(value) || NONE;
   return (
-    <Suspense fallback={<span className={`sel ${className}`}><span className="sel-wait">{options.find((o) => o.value === v)?.label}</span></span>}>
+    <Suspense fallback={<span className={`sel sel-load ${className}`}><label>{label}</label><span className="sel-wait">{options.find((o) => o.value === v)?.label}</span></span>}>
       <GlassSelect label={label} value={v} options={options} search={search ?? (options.length > 12 ? "Search" : undefined)} tempo="quick" className={`sel ${className}`} onValueChange={(x: string | null) => onChange({ target: { value: !x || x === NONE ? "" : x } })} />
     </Suspense>
   );
+}
+const DateBox = lazyGlass<any>(() => import("./DateBox.tsx").then((m) => m.default));
+export interface DateProps { label: string; value: string; onChange: (v: string) => void; clear?: boolean }
+/** A date with its label above it. `clear` lets it be left open. */
+export function DateField(p: DateProps) {
+  return <div className="field"><span>{p.label}</span><Suspense fallback={<span className="date-box bg-[var(--ctl)]" />}><DateBox {...p} /></Suspense></div>;
 }
 /** An on/off row: the words, then the library's switch. */
 export function SwitchRow({ children, sub, checked, onChange }: { children: string; sub?: string; checked: boolean; onChange: (on: boolean) => void }) {
