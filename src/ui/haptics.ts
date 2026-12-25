@@ -37,6 +37,11 @@ export const hapticsOn = () => { try { return localStorage.getItem(KEY) !== "0";
 export const setHapticsOn = (on: boolean) => { try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* private mode */ } };
 
 let label: HTMLLabelElement | null = null;
+// The hidden switch is tapped by code. Nothing else may hear that tap: to an open window it would look like a tap
+// outside, and close it. (The switch still flips: only the news of it is stopped. First in line, on the window itself.)
+if (typeof window !== "undefined") for (const e of ["click", "input", "change", "focusin", "focusout", "pointerdown", "mousedown"]) {
+  addEventListener(e, (ev) => { if (label && ev.target instanceof Node && label.contains(ev.target)) ev.stopImmediatePropagation(); }, true);
+}
 function tick() {
   if (!label) {
     label = document.createElement("label");

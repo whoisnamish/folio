@@ -132,6 +132,32 @@ test("adding an expense by hand takes two taps plus the amount, with no shop nee
   await ctx.close();
 });
 
+test("on an iPhone (no vibration, haptics by a hidden switch) the + window stays open, and a hold menu stays after the finger lifts", async () => {
+  const { page, ctx, row, touch } = await phone("activity");
+  await ctx.addInitScript(() => { Object.defineProperty(Navigator.prototype, "vibrate", { value: undefined, configurable: true }); });
+  await page.reload(); await page.locator(".sw").first().waitFor(); await sleep(2500);
+  await page.getByRole("button", { name: "Add a transaction" }).click(); await page.locator(".ad-keys").waitFor(); await sleep(500);
+  for (const k of ["1", "2", "8", "4"]) await page.locator(".ad-keys").getByRole("button", { name: k, exact: true }).click();
+  await sleep(500);
+  assert.ok(await page.getByRole("button", { name: "Save ¥1,284" }).isVisible(), "still open, with every digit");
+  await page.keyboard.press("Escape"); await sleep(700);
+  const r = await row(); await touch("touchStart", 150, r.y); await sleep(650); await touch("touchEnd", 150, r.y); await sleep(700);
+  assert.equal(await page.getByRole("menuitem").count(), 4, "the menu waits for a choice");
+  await page.touchscreen.tap(40, 40); await sleep(500);
+  assert.equal(await page.locator(".rm").count(), 0, "a tap elsewhere puts it all away");
+  await ctx.close();
+});
+
+test("losing the connection never blanks the app", async () => {
+  const { page, ctx } = await phone("home"); await sleep(3000); await ctx.setOffline(true);
+  for (const name of ["Activity", "Budget", "Invest", "Home"]) {
+    await page.locator(".dock").getByRole("tab", { name }).click(); await sleep(700);
+    assert.ok(await page.locator(".dock").isVisible(), `${name}: the bar is still there`);
+    assert.ok((await page.locator(".screen").innerText()).trim().length > 5, `${name}: and so is the page`);
+  }
+  await ctx.close();
+});
+
 test("buying the same thing again takes two taps and no typing", async () => {
   const { page, ctx, taps } = await phone("activity");
   const before = (await txns(page)).length;

@@ -2,7 +2,7 @@ import { Btn, IconBtn, TextInput } from "./controls.tsx";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { project, reducedMotion, rubberband, spring, springSamples, SPRING, VelocityTracker, type SpringHandle } from "./spring.ts";
-import { bringGlass, lazyGlass } from "./calm.ts";
+import { bringGlass, lazyGlass, STILL } from "./calm.ts";
 import { Icon } from "./Icon.tsx";
 
 /** Load data, re-running when `deps` change. Keeps the previous data visible while refreshing. */
@@ -129,7 +129,16 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
     // doesn't eat the opening frames (which read as a stutter at the start of the motion).
     let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { if (!drag.current && !closing.current) animateTo(0); }); });
     const prev = opener.current?.isConnected ? opener.current : null;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { close(); return; }
+      const el = ref.current; if (e.key !== "Tab" || !el) return;
+      // Tab goes round inside the sheet. A menu or dialog open above it keeps its own.
+      const at = document.activeElement; if (at && at !== document.body && !el.contains(at)) return;
+      const all = [...el.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex="0"]')].filter((x) => !(x as HTMLButtonElement).disabled && x.tabIndex >= 0 && x.getClientRects().length);
+      if (!all.length) return;
+      const first = all[0], last = all[all.length - 1];
+      if (e.shiftKey ? at === first || at === el : at === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    };
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     ref.current?.focus({ preventScroll: true });
@@ -307,7 +316,7 @@ export function useMedia(q: string) {
 export function Ring({ pct, size = 128, tone = "", children }: { pct: number; size?: number; tone?: string; children?: ReactNode }) {
   const r = 44, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, pct));
   return (
-    <div className={`ring ${tone}`} style={{ width: size, height: size }} role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100} aria-valuetext={`${Math.round(pct)}%`}>
+    <div className={`ring ${tone}`} style={{ width: size, height: size }} role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100} aria-label="Budget used" aria-valuetext={`${Math.round(pct)}%`}>
       <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r={r} className="track" /><circle cx="50" cy="50" r={r} className="bar" strokeDasharray={`${(v / 100) * c} ${c}`} transform="rotate(-90 50 50)" /></svg>
       <div className="ring-c">{children}</div>
     </div>
@@ -322,6 +331,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
       {options.map((o) => <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>{o.label}</button>)}
     </div>
   );
+  if (STILL) return plain;
   const T = GlassTabs as any;
   return <Suspense fallback={plain}><T aria-label={label} value={value} onValueChange={onChange} options={options} surface="liquid" className="seg-glass" /></Suspense>;
 }

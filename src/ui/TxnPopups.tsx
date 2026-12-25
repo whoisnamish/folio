@@ -19,7 +19,7 @@ export function RowMenu({ t, at, hide, onGone }: { t: Txn; at: HoldAt; hide: boo
   const { openTxn, refresh } = useApp();
   const [open, setOpen] = useState(false);
   // Closed for one frame, so the glass has a place to grow from.
-  useEffect(() => { const r = requestAnimationFrame(() => setOpen(true)); return () => cancelAnimationFrame(r); }, []);
+  useEffect(() => { let r = requestAnimationFrame(() => { r = requestAnimationFrame(() => setOpen(true)); }); return () => cancelAnimationFrame(r); }, []);
   // While it's up the page stands still: a finger that is still down can't drag it.
   useEffect(() => { const stop = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); }; document.addEventListener("touchmove", stop, { passive: false }); return () => document.removeEventListener("touchmove", stop); }, []);
   const [going, setGoing] = useState(false);
@@ -29,8 +29,13 @@ export function RowMenu({ t, at, hide, onGone }: { t: Txn; at: HoldAt; hide: boo
     setTimeout(() => { onGone(); f(); requestAnimationFrame(() => document.documentElement.classList.remove("hold-gone")); }, 130);
   };
   const gone = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(gone.current), []);
-  const change = (o: boolean) => { setOpen(o); if (!o) gone.current = setTimeout(onGone, 340); };
+  useEffect(() => () => { clearTimeout(gone.current); document.documentElement.classList.remove("hold-gone"); }, []);
+  const change = (o: boolean) => {
+    setOpen(o); if (o || going) return;
+    // Tapped away: the pane fades with its words, so no empty pane is left standing.
+    setGoing(true); document.documentElement.classList.add("hold-gone");
+    gone.current = setTimeout(() => { onGone(); requestAnimationFrame(() => document.documentElement.classList.remove("hold-gone")); }, 160);
+  };
   const up = at.rect.bottom > innerHeight - 270;
   const x = Math.max(28, Math.min(innerWidth - 28, at.x));
   return createPortal(

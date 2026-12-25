@@ -1,4 +1,4 @@
-import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { api, type Account, type Category, type Txn, type User } from "./api.ts";
 import { Ctx, type Tab } from "./ctx.ts";
@@ -15,8 +15,9 @@ import { handOff, usePref } from "./ui/prefs.ts";
 import { initial } from "./format.ts";
 import { applyIntro } from "./screens/intro.ts";
 import { Home } from "./screens/Home.tsx";
-import { LiquidPill, useLiquidGlass } from "./ui/Liquid.tsx";
-import { MotionConfig } from "motion/react";
+import { useLiquidGlass } from "./ui/glare.ts";
+import { keepTrying, later } from "./ui/later.ts";
+import { Catch } from "./ui/Catch.tsx";
 import type { Adding } from "./screens/AddSheet.tsx";
 import { bringGlass, lazyGlass } from "./ui/calm.ts";
 import { Avatar } from "./ui/controls.tsx";
@@ -24,29 +25,35 @@ import { TxnActionsHost } from "./ui/txnActions.tsx";
 
 /* Screens and sheets other than Home load on demand (and are fetched in the background after launch).
  * Home stays in the first download, so the app appears as fast as possible. */
+/** A screen that uses the animation library brings it along. */
+const withMotion = <P extends object>(load: () => Promise<ComponentType<P>>) => later<P>(async () => {
+  const [C, { MotionScope }] = await Promise.all([load(), import("./ui/MotionScope.tsx")]);
+  return (p: P) => <MotionScope><C {...p} /></MotionScope>;
+});
 /* Onboarding: only for people who aren't signed in. main.tsx starts downloading it at launch for them. */
-const Welcome = lazy(() => import("./screens/Welcome.tsx").then((m) => ({ default: m.Welcome })));
-const Tour = lazy(() => import("./screens/Tour.tsx").then((m) => ({ default: m.Tour })));
-const Setup = lazy(() => import("./screens/Setup.tsx").then((m) => ({ default: m.Setup })));
-const Activity = lazy(() => import("./screens/Activity.tsx").then((m) => ({ default: m.Activity })));
-const Plan = lazy(() => import("./screens/Plan.tsx").then((m) => ({ default: m.Plan })));
-const Invest = lazy(() => import("./screens/Invest.tsx").then((m) => ({ default: m.Invest })));
-const Statements = lazy(() => import("./screens/Statements.tsx").then((m) => ({ default: m.Statements })));
-const Settings = lazy(() => import("./screens/Settings.tsx").then((m) => ({ default: m.Settings })));
-const Cards = lazy(() => import("./screens/Cards.tsx").then((m) => ({ default: m.Cards })));
-const AccountSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.AccountSheet })));
-const ImportSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.ImportSheet })));
-const AddSheet = lazy(() => import("./screens/AddSheet.tsx").then((m) => ({ default: m.AddSheet })));
-const Lesson = lazy(() => import("./screens/Lesson.tsx").then((m) => ({ default: m.Lesson })));
-const Market = lazy(() => import("./screens/Market.tsx").then((m) => ({ default: m.Market })));
+const Welcome = withMotion(() => import("./screens/Welcome.tsx").then((m) => m.Welcome));
+const Tour = withMotion(() => import("./screens/Tour.tsx").then((m) => m.Tour));
+const Setup = withMotion(() => import("./screens/Setup.tsx").then((m) => m.Setup));
+const Activity = withMotion(() => import("./screens/Activity.tsx").then((m) => m.Activity));
+const Plan = withMotion(() => import("./screens/Plan.tsx").then((m) => m.Plan));
+const Invest = withMotion(() => import("./screens/Invest.tsx").then((m) => m.Invest));
+const Statements = withMotion(() => import("./screens/Statements.tsx").then((m) => m.Statements));
+const Settings = later(() => import("./screens/Settings.tsx").then((m) => m.Settings));
+const Cards = later(() => import("./screens/Cards.tsx").then((m) => m.Cards));
+const AccountSheet = later(() => import("./screens/sheets.tsx").then((m) => m.AccountSheet));
+const ImportSheet = later(() => import("./screens/sheets.tsx").then((m) => m.ImportSheet));
+const AddSheet = later(() => import("./screens/AddSheet.tsx").then((m) => m.AddSheet));
+const Lesson = withMotion(() => import("./screens/Lesson.tsx").then((m) => m.Lesson));
+const Market = later(() => import("./screens/Market.tsx").then((m) => m.Market));
 const GlassTabs = lazyGlass(() => import("./ui/GlassTabs.tsx").then((m) => m.default));
-const AddPopover = lazyGlass(() => import("./screens/AddSheet.tsx").then((m) => m.default));
 export const Bell = lazyGlass(() => import("./screens/Bell.tsx").then((m) => m.default));
-const GlassNews = lazy(() => import("./ui/GlassNews.tsx"));
-const TxnSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.TxnSheet })));
-const CardSheet = lazy(() => import("./screens/CardSheet.tsx").then((m) => ({ default: m.CardSheet })));
+const GlassNews = later(() => import("./ui/GlassNews.tsx").then((m) => m.default));
+const AddPopover = lazyGlass(() => import("./screens/AddSheet.tsx").then((m) => m.default));
+const LiquidPill = later(() => import("./ui/Liquid.tsx").then((m) => m.LiquidPill));
+const TxnSheet = later(() => import("./screens/sheets.tsx").then((m) => m.TxnSheet));
+const CardSheet = later(() => import("./screens/CardSheet.tsx").then((m) => m.CardSheet));
 /** Fetches the other screens' code once the app is idle, so moving between them never waits. */
-const preloadScreens = () => { for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/AddSheet.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx")]) f().catch(() => {}); };
+const preloadScreens = () => { for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/AddSheet.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx"), () => import("./screens/Search.tsx"), () => import("./ui/TxnPopups.tsx"), () => import("./screens/Market.tsx"), () => import("./ui/GlassTabs.tsx"), () => import("./screens/Bell.tsx"), () => import("./ui/PillMenu.tsx"), () => import("./ui/MotionScope.tsx")]) f().catch(() => {}); };
 
 const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market"];
 const tabFromHash = (): Tab => (ORDER.includes(location.hash.slice(1) as Tab) ? (location.hash.slice(1) as Tab) : "home");
@@ -64,6 +71,7 @@ const MAIN: { id: string; label: string; icon: string; tab: Tab; type?: string }
 const PILLS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Overview", icon: "home" }, { id: "activity", label: "Activity", icon: "doc" }, { id: "cards", label: "Wallets", icon: "card" }, { id: "settings", label: "Settings", icon: "gear" },
 ];
+const SCREENS = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings, market: Market };
 /** Phone tab bar, most used first. Icons only; each is named for screen readers. Cards open from Home, Profile is the avatar there, and adding is the + beside the bar. */
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "home" }, { id: "activity", label: "Activity", icon: "list" }, { id: "plan", label: "Budget", icon: "pie" }, { id: "invest", label: "Invest", icon: "trend" },
@@ -214,10 +222,12 @@ export function App() {
     openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openCard: setCard,
   }), [user, version, refresh, accounts, categories, go]);
 
+  // Opening something over the page (the +, a sheet) doesn't draw the page again: it only listens to what it uses.
+  const page = useMemo(() => { const Screen = SCREENS[tab]; return <Catch key={tab}><Screen /></Catch>; }, [tab]);
+
   if (user === undefined) return <><Sky />{veil}</>;
   if (!user) return <><Sky night />{veil}<Suspense fallback={null}><Welcome onDone={(u) => { applyIntro(u).then((v) => enter(() => { setUser(v); go("home"); })); }} /></Suspense><ToastHost /></>;
 
-  const Screen = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings, market: Market }[tab];
   const first = user.name.split(" ")[0];
   const openMain = (m: (typeof MAIN)[number]) => { if (m.type !== undefined) handOff("type", m.type); go(m.tab); setMainItem(m.id); };
   const activeMain = mainItem ?? MAIN.find((m) => m.tab === tab && m.type === undefined)?.id;
@@ -232,7 +242,6 @@ export function App() {
     <Sky />
     {veil}
     <Ctx.Provider value={ctx}>
-      <MotionConfig reducedMotion="user" transition={{ type: "spring", bounce: 0, duration: 0.28 }}>
       <div className={`app ${collapsed === "1" ? "side-collapsed" : ""}`}>
         <nav className="side d-only" aria-label="Main">
           <div className="side-top">
@@ -244,7 +253,7 @@ export function App() {
           </form>
           <div className="side-label"><span>Main</span></div>
           <div className="side-main">
-          <LiquidPill item=".side-link" className="side-lens" draggable={false} />
+          <Suspense fallback={null}><LiquidPill item=".side-link" className="side-lens" draggable={false} /></Suspense>
           {MAIN.map((m) => (
             <button key={m.id} className="side-link" aria-current={activeMain === m.id ? "page" : undefined} onClick={() => openMain(m)} title={m.label}>
               <Icon name={m.icon} /><span>{m.label}</span>
@@ -269,7 +278,7 @@ export function App() {
         <main className="main">
           <header className="topbar d-only">
             <nav className="pills" aria-label="Sections">
-              <LiquidPill item=".pill" />
+              <Suspense fallback={null}><LiquidPill item=".pill" /></Suspense>
               {PILLS.map((p) => p.id === "cards" ? (
                 <div key={p.id} style={{ position: "relative" }}>
                   <button className="pill" aria-current={tab === "cards" ? "page" : undefined} aria-haspopup="menu" aria-expanded={wallets} onClick={() => setWallets((w) => !w)}>
@@ -288,7 +297,7 @@ export function App() {
               <button className="ava-btn" aria-label="Profile and settings" onClick={() => go("settings")}><Avatar name={first} src={user.avatar} /></button>
             </div>
           </header>
-          <Suspense fallback={<div className="screen"><div className="skeleton" style={{ height: 320 }} /></div>}><Screen key={tab} /></Suspense>
+          <Suspense fallback={<div className="screen"><div className="skeleton" style={{ height: 320 }} /></div>}>{page}</Suspense>
         </main>
 
         <div className="dock">
@@ -312,7 +321,6 @@ export function App() {
       <TxnActionsHost />
       <ConfirmHost />
       <ToastHost />
-      </MotionConfig>
     </Ctx.Provider>
   </>);
 }

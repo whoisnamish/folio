@@ -8,7 +8,7 @@ const send = (path: string, method: string, body?: unknown): Promise<Raw> =>
     headers: { "Content-Type": "application/json", "X-Folio": "1" },
     credentials: "same-origin",
     body: body !== undefined ? JSON.stringify(body) : undefined,
-  }).then(async (res) => ({ ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) }));
+  }).catch(() => { throw new ApiError(navigator.onLine === false ? "You're offline. Try again when you're connected." : "Couldn't reach Folio. Check your connection and try again.", 0, {}); }).then(async (res) => ({ ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) }));
 
 /** GETs started before the app rendered (see prefetch), each handed out once. */
 const early = new Map<string, Promise<Raw>>();

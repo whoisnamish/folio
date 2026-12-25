@@ -12,7 +12,7 @@ import { Amt, Delta, Flag, MASK, Odometer, Squares, TxRow, convMinor, currencyNa
 import { pushState } from "../ui/push.ts";
 import { useHideAmounts, usePref } from "../ui/prefs.ts";
 import { Bell } from "../App.tsx";
-import { Search } from "./Search.tsx";
+import { keepTrying } from "../ui/later.ts";
 import { Avatar, Btn, IconBtn } from "../ui/controls.tsx";
 import { flushSync } from "react-dom";
 import { PillSelect } from "../ui/Pills.tsx";
@@ -31,6 +31,18 @@ export interface Overview {
   expected: { date: string; v: number; name: string; kind: string }[];
 }
 interface IncomeSource { id: number; kind: string; name: string; currency: string; receivedMinor: number; outstandingMinor: number; next: { expectedDate: string | null; outstandingMinor: number; status: string } | null }
+
+/** Search brings the glass engine with it, so it loads after Home is up (and at the latest when a finger lands on the magnifier). */
+type SearchView = typeof import("./Search.tsx").Search;
+let SearchNow: SearchView | null = null;
+const loadSearch = () => keepTrying(() => import("./Search.tsx")).then((m) => { SearchNow = m.Search; });
+/** Once it's here it opens in the same tap, which is what lets an iPhone bring its keyboard up. Before that, a plain field holds the place. */
+function SearchHere({ onClose }: { onClose: () => void }) {
+  const [, again] = useState(0);
+  useEffect(() => { if (SearchNow) return; let on = true; void loadSearch().then(() => { if (on) again(1); }); return () => { on = false; }; }, []);
+  if (SearchNow) return <SearchNow onClose={onClose} />;
+  return <><div className="gs-dim" onClick={onClose} aria-hidden="true" /><div className="gs"><span className="gi plain-gi gs-field bg-[var(--ctl)] text-[color:var(--ink)]"><Icon name="search" /><input autoFocus aria-label="Search Folio" placeholder="Search" /></span><button className="gs-close" onClick={onClose}>Cancel</button></div></>;
+}
 
 /** Shared by both layouts: data, display currency and the balance converted into it. */
 function useHomeData() {
@@ -318,10 +330,10 @@ function Cash() {
   const first = user.name.split(" ")[0];
   const top = (
     <header className={`m-top ${finding ? "finding" : ""}`}>
-      {finding && <Search onClose={() => setFinding(false)} />}
+      {finding && <SearchHere onClose={() => setFinding(false)} />}
       <span className="brand"><LogoMark size={30} /><b>Folio</b></span>
       <div className="r">
-        <IconBtn icon="search" label="Search" onClick={() => { flushSync(() => setFinding(true)); }} />
+        <IconBtn icon="search" label="Search" onPointerDown={() => { void loadSearch(); }} onClick={() => { flushSync(() => setFinding(true)); }} />
         <Suspense fallback={<span className="bell stand" />}><Bell version={version} /></Suspense>
         <button className="ava-btn" aria-label="Profile and settings" onClick={() => go("settings")}><Avatar name={first} src={user.avatar} /></button>
       </div>

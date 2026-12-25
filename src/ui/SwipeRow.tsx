@@ -19,7 +19,7 @@ export type HoldAt = { rect: DOMRect; x: number; y: number };
 export function SwipeRow({ children, left, right, onHold }: { children: ReactNode; left?: RowAction; right?: RowAction; onHold?: (at: HoldAt) => void }) {
   const box = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), del = useRef<HTMLButtonElement>(null), alt = useRef<HTMLButtonElement>(null);
   const x = useRef(0), w = useRef(360), run = useRef<{ stop: () => void } | null>(null);
-  const g = useRef<{ id: number; x0: number; y0: number; from: number; swiping: boolean; armed: boolean; v: VelocityTracker; hold: number } | null>(null);
+  const g = useRef<{ id: number; x0: number; y0: number; from: number; swiping: boolean; armed: boolean; v: VelocityTracker; t: number; hold: number } | null>(null);
   const ate = useRef(false), heldNow = useRef(false);
   /** A delete that is still sliding away: done at once if the app or the screen is left before it lands. */
   const owed = useRef<(() => void) | null>(null);
@@ -71,8 +71,9 @@ export function SwipeRow({ children, left, right, onHold }: { children: ReactNod
   useEffect(() => {
     const el = box.current; if (!el) return;
     const move = (e: TouchEvent) => { if (heldNow.current && e.cancelable) e.preventDefault(); };
-    const end = () => { if (heldNow.current) { heldNow.current = false; hapticOnLift("light"); } };
-    el.addEventListener("touchmove", move, { passive: false }); el.addEventListener("touchend", end); el.addEventListener("touchcancel", end);
+    // Lifting the finger isn't a tap on whatever the menu put under it.
+    const end = (e: TouchEvent) => { if (heldNow.current) { heldNow.current = false; if (e.cancelable) e.preventDefault(); hapticOnLift("light"); } };
+    el.addEventListener("touchmove", move, { passive: false }); el.addEventListener("touchend", end, { passive: false }); el.addEventListener("touchcancel", end);
     return () => { el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
   }, []);
   const hold = (cx: number, cy: number) => {
@@ -87,7 +88,7 @@ export function SwipeRow({ children, left, right, onHold }: { children: ReactNod
     run.current?.stop(); w.current = box.current?.offsetWidth ?? 360;
     const cx = e.clientX, cy = e.clientY;
     box.current?.setAttribute("data-press", "");
-    g.current = { id: e.pointerId, x0: cx, y0: cy, from: x.current, swiping: false, armed: false, v: new VelocityTracker(), hold: window.setTimeout(() => hold(cx, cy), HOLD_MS) };
+    g.current = { id: e.pointerId, x0: cx, y0: cy, from: x.current, swiping: false, armed: false, v: new VelocityTracker(), t: e.timeStamp, hold: window.setTimeout(() => hold(cx, cy), HOLD_MS) };
   };
   const move = (e: React.PointerEvent) => {
     const s = g.current; if (!s || e.pointerId !== s.id) return;
@@ -105,10 +106,12 @@ export function SwipeRow({ children, left, right, onHold }: { children: ReactNod
     const armed = Math.abs(v) > w.current * 0.52;
     if (armed !== s.armed) { s.armed = armed; box.current?.toggleAttribute("data-armed", armed); if (armed) haptic("light"); }
   };
-  const up = () => {
+  const up = (e: React.PointerEvent) => {
     const s = g.current; g.current = null; box.current?.removeAttribute("data-press");
     if (!s) return;
     clearTimeout(s.hold); box.current?.removeAttribute("data-armed");
+    // The page was busy and the timer came late: what counts is how long the finger was down.
+    if (!s.swiping && !x.current && onHold && e.type === "pointerup" && e.timeStamp - s.t >= HOLD_MS) return hold(s.x0, s.y0);
     if (!s.swiping) { if (x.current) { ate.current = true; close(); } return; }
     const vel = s.v.get(), side = x.current < 0 ? "left" : "right", aim = x.current + vel * 0.1;
     if (s.armed && Math.sign(vel || x.current) === Math.sign(x.current)) return act(side);

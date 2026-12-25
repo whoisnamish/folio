@@ -2,7 +2,8 @@
  * Adding a transaction, all on one screen: type the amount and save. The card used last is already
  * picked, the shops you buy from most are one tap to add again, and the shop itself is optional.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES, decimals, fromMinor } from "../../shared/money.ts";
@@ -11,7 +12,6 @@ import { Icon } from "../ui/Icon.tsx";
 import { haptic } from "../ui/haptics.ts";
 import { Segmented, Sheet, toast, useLoad, useMedia, useSheetClose } from "../ui/kit.tsx";
 import { Btn } from "../ui/controls.tsx";
-import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
 import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 import { Pill, PillSelect } from "../ui/Pills.tsx";
 import { markAdded, Odometer } from "../ui/parts.tsx";
@@ -20,20 +20,30 @@ import { addDay } from "./sheets.tsx";
 
 interface Repeat { merchant: string; amountMinor: number; currency: string; categoryId: number | null; accountId: number | null }
 export type Adding = { start: "expense" | "income" | "transfer"; copy?: Txn };
-/** On a computer it's a window; on a phone it unfolds out of the + (AddPopover). */
+/** Slides up as a small card and can be pulled down or tapped away, like every other sheet. */
 export function AddSheet({ start, copy, onClose }: Adding & { onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   return <Sheet closeRef={sheet.ref} title="New transaction" onClose={onClose} variant="plain" layer="add"><AddForm start={start} copy={copy} done={() => sheet.dismiss()} /></Sheet>;
 }
+
 /** The + itself: the library's popover, so the button opens into the form and folds back into the +. */
 export default function AddPopover({ adding, setAdding }: { adding: Adding | null; setAdding: (a: Adding | null) => void }) {
   const last = useRef<Adding>({ start: "expense" }); if (adding) last.current = adding;
+  // Pulled down past a third of its height, or flicked, it goes, as a sheet would. It follows the finger by transform alone.
+  const box = useRef<HTMLDivElement>(null), pull = useRef<{ y: number; t: number; d: number } | null>(null);
+  const start = (e: React.TouchEvent) => { pull.current = (e.target as Element).closest(".ad-keys, .ad-line, input") ? null : { y: e.touches[0].clientY, t: performance.now(), d: 0 }; };
+  const move = (e: React.TouchEvent) => { const g = pull.current, el = box.current; if (!g || !el) return; g.d = Math.max(0, e.touches[0].clientY - g.y); el.style.transition = "none"; el.style.transform = g.d > 8 ? `translate3d(0, ${g.d * 0.5}px, 0)` : ""; };
+  const end = () => {
+    const g = pull.current, el = box.current; pull.current = null; if (!g || !el) return;
+    el.style.transition = "transform 220ms cubic-bezier(0.23, 1, 0.32, 1)"; el.style.transform = "";
+    if (g.d > el.offsetHeight / 3 || (g.d > 40 && g.d / (performance.now() - g.t) > 0.5)) setAdding(null);
+  };
   return (
     <GlassPopover open={!!adding} onOpenChange={(o) => setAdding(o ? { start: "expense" } : null)} tempo="quick" from="bottom">
       <GlassPopoverTrigger className="fab bg-[var(--ctl)]" data-tour="add" aria-label="Add a transaction"><Icon name="plus" /></GlassPopoverTrigger>
       <GlassPopoverContent over="edge" side="top" align="end" className="pop add-pop">
         <GlassPopoverTitle className="sr">New transaction</GlassPopoverTitle>
-        <AddForm key={adding ? "on" : "off"} {...last.current} done={() => setAdding(null)} />
+        <div ref={box} style={{ touchAction: "pan-x" }} onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}><AddForm key={adding ? "on" : "off"} {...last.current} done={() => setAdding(null)} /></div>
       </GlassPopoverContent>
     </GlassPopover>
   );
@@ -51,6 +61,9 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
     merchant: copy?.merchant ?? "", date: todayIso(), time: "", categoryId: copy?.categoryId && !copiedCash ? copy.categoryId : 0,
     accountId: copy?.accountId ? String(copy.accountId) : handed.current ?? "", transferAccountId: copy?.transferAccountId ? String(copy.transferAccountId) : "", note: copy?.note ?? "",
   });
+  // The amount and the keypad come with the window; the pills under them follow once it has stopped moving.
+  const [rest, setRest] = useState(false);
+  useEffect(() => { const t = setTimeout(() => startTransition(() => setRest(true)), 260); return () => clearTimeout(t); }, []);
   const [note, setNote] = useState(!!copy?.note);
   const [typing, setTyping] = useState(false); // the phone's keyboard is up: the keypad steps aside
   const [error, setError] = useState("");
@@ -141,7 +154,7 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
         <input className="xp-name" value={f.merchant} maxLength={80} onChange={(e) => setF({ ...f, merchant: e.target.value })} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={blur} enterKeyHint="done"
           aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"} placeholder={cash ? "Cash withdrawal" : f.type === "transfer" ? "What for?" : f.type === "income" ? "Who paid you?" : "Where?"} />
       </div>
-      {f.type === "expense" && repeats.length > 0 && (
+      {rest && f.type === "expense" && repeats.length > 0 && (
         <div className="ad-line" role="group" aria-label={amountOk ? "Shops you use" : "Add again"} data-no-pull>
           {repeats.map((r) => (
             <button key={r.merchant} className="ad-rep" aria-pressed={f.merchant === r.merchant} onPointerDown={(e) => typing && e.preventDefault()} onClick={() => repeat(r)} aria-label={amountOk ? `At ${r.merchant}` : `Add ${r.merchant} ${formatMoney(r.amountMinor, r.currency)} again`}>
@@ -151,7 +164,7 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
           ))}
         </div>
       )}
-      <div className="ad-line ad-meta" data-no-pull>
+      {!rest ? <div className="ad-line" aria-hidden="true" /> : <div className="ad-line ad-meta ad-in" data-no-pull>
         <PillSelect icon={f.type === "transfer" ? "swap" : "card"} label="Account" value={f.accountId} onChange={(accountId) => { chose.current = true; setF({ ...f, accountId }); }}
           options={[{ value: "", label: f.type === "transfer" ? "From…" : f.type === "income" || f.type === "refund" ? "Into…" : "No card" }, ...acct]} />
         {f.type === "transfer" && <PillSelect icon="wallet" label="To" value={f.transferAccountId} onChange={(transferAccountId) => setF({ ...f, transferAccountId })} options={[{ value: "", label: "To…" }, ...acct.filter((a) => a.value !== f.accountId)]} />}
@@ -160,7 +173,7 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
         <PillSelect icon="globe" label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency, amount: decimals(currency) ? f.amount : f.amount.split(".")[0] })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
         <button type="button" className="xp-pill" aria-expanded={note} onClick={() => setNote(!note)}><Icon name="note" />Note</button>
         <button type="button" className="xp-pill" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" />Paste a message</button>
-      </div>
+      </div>}
       {note && <input className="xp-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={blur} enterKeyHint="done" placeholder="Add a note" aria-label="Note" maxLength={300} />}
       <div className="ad-keys" role="group" aria-label="Amount keypad">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map((k) => (

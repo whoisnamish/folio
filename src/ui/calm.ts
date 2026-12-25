@@ -2,12 +2,13 @@
  * The glass engine is a big piece of code with shaders to compile. It loads once the first screen has
  * finished arriving, so opening Folio stays smooth; until then controls show their plain look.
  */
-import { lazy, startTransition, useEffect, useId, useState, type ComponentType } from "react";
+import { startTransition, useEffect, useId, useState, type ComponentType } from "react";
+import { later } from "./later.ts";
 let open: () => void = () => {};
 const calm = new Promise<void>((r) => { open = r; });
 /** The first screen has landed (or someone has already reached for a control): bring the glass in. */
 export const bringGlass = () => open();
-export const lazyGlass = <P,>(load: () => Promise<ComponentType<P>>) => lazy(() => calm.then(load).then((c) => ({ default: c })));
+export const lazyGlass = <P,>(load: () => Promise<ComponentType<P>>) => later<P>(() => calm.then(load));
 
 /**
  * Drawing a piece of glass costs a few milliseconds, and a screen has a dozen. Doing that while the screen
@@ -29,10 +30,13 @@ function step() {
   queue.splice(i, 1)[0].run();
   setTimeout(step, 40);
 }
+/** A phone keeps the still copy for the small controls inside a page: a dozen live pieces of glass is what made it lag. The tab bar, the +, the bell and what opens from them stay live. */
+export const STILL = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 /** False while the screen is still moving, then true for good. Put `wait` on the plain copy as `data-wait`. */
 export function useStill() {
   const wait = useId(), [still, setStill] = useState(false);
   useEffect(() => {
+    if (STILL) return;
     const t = setTimeout(() => { queue.push({ id: wait, run: () => startTransition(() => setStill(true)) }); if (!running) { running = true; step(); } }, 600);
     return () => { clearTimeout(t); queue = queue.filter((q) => q.id !== wait); };
   }, []);
