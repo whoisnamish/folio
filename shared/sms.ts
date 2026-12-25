@@ -324,7 +324,7 @@ export function splitMessages(text: string): string[] {
     const line = raw.trim();
     if (!line) continue;
     const cur = out[out.length - 1];
-    const starts = cur !== undefined && findAmounts(cur).length > 0 && !CONTINUATION.test(line) && (findAmounts(line).length > 0 || OPENER.test(line));
+    const starts = cur !== undefined && findAmounts(cur.slice(0, 1000)).length > 0 && !CONTINUATION.test(line) && (findAmounts(line).length > 0 || OPENER.test(line));
     if (cur === undefined || starts) out.push(line); else out[out.length - 1] += " " + line;
   }
   return out.map(normaliseSms).filter(Boolean);

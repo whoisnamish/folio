@@ -1,10 +1,59 @@
 /*
- * Folio service worker: shows push notifications (budget, payments, new transactions, daily summary)
- * even when Folio is closed, and opens the right screen when one is tapped. It caches nothing:
- * Folio always loads fresh from the server.
+ * Folio's service worker. Two jobs:
+ *   notifications: shows them, even when Folio is closed, and opens the right screen when one is tapped;
+ *   opening fast: keeps the app itself (its page and code) on the device, so opening it doesn't wait for the network.
+ * Money is never kept here: requests to /api always go to the server.
  */
-self.addEventListener("install", () => self.skipWaiting());
+const SHELL = "folio-shell", ASSETS = "folio-assets", MOST = 180;
+const page = () => fetch("/", { cache: "no-cache" });
+const parts = (html) => [...new Set(html.match(/\/assets\/[\w.-]+\.(?:js|css)/g) || [])];
+
+/** Fetches the newest page and its code together, and only then swaps it in: never a page whose code is missing. */
+async function update() {
+  const res = await page();
+  if (!res.ok) return;
+  const shell = await caches.open(SHELL), old = await shell.match("/"), html = await res.clone().text();
+  if (old && (await old.text()) === html) return;
+  const assets = await caches.open(ASSETS);
+  await Promise.all(parts(html).map(async (u) => { if (!(await assets.match(u))) await assets.add(u); }));
+  await shell.put("/", res);
+  const keys = await assets.keys(); // oldest first
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - MOST)).map((k) => assets.delete(k)));
+}
+
+self.addEventListener("install", (e) => {
+  self.skipWaiting();
+  // Where the browser can, requests to the server skip this file altogether: one sent as Folio closes must not wait for it.
+  if (e.addRoutes) e.waitUntil(e.addRoutes({ condition: { urlPattern: new URLPattern({ pathname: "/api/*" }) }, source: "network" }).catch(() => {}));
+  e.waitUntil(update().catch(() => {}));
+});
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+
+self.addEventListener("fetch", (e) => {
+  const r = e.request, url = new URL(r.url);
+  if (r.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api")) return;
+  if (r.mode === "navigate") {
+    if (url.pathname !== "/") return;
+    e.respondWith(caches.open(SHELL).then((c) => c.match("/")).then((hit) => {
+      if (!hit) return fetch(r);
+      e.waitUntil(update().catch(() => {})); // ready for the next time
+      return hit;
+    }));
+  } else if (url.pathname.startsWith("/assets/")) { // named after their contents, so a copy is never out of date
+    e.respondWith(caches.open(ASSETS).then(async (c) => {
+      const hit = await c.match(r); if (hit) return hit;
+      const res = await fetch(r);
+      if (res.ok && res.type === "basic") e.waitUntil(c.put(r, res.clone()).catch(() => {}));
+      return res;
+    }));
+  } else if (url.pathname === "/theme-init.js") {
+    e.respondWith(caches.open(SHELL).then(async (c) => {
+      const hit = await c.match(r), net = fetch(r).then((res) => { if (res.ok) e.waitUntil(c.put(r, res.clone())); return res; });
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net;
+    }));
+  }
+});
 
 self.addEventListener("push", (event) => {
   let data = {};

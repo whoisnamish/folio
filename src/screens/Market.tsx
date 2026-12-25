@@ -15,8 +15,8 @@ import { Icon } from "../ui/Icon.tsx";
 import { Empty, Segmented, Sheet, Skeleton, useLoad, useSheetClose } from "../ui/kit.tsx";
 import { BuySheet, LineChart } from "./Invest.tsx";
 
-interface Result { data: any; fetchedAt: string; stale: boolean }
-const call = (server: "live" | "history", tool: string, args: object = {}) => api<Result>("/nse/call", { method: "POST", body: { server, tool, args } });
+interface Result { data: any; fetchedAt: string; stale: boolean; updating?: boolean }
+const call = (server: "live" | "history", tool: string, args: object = {}, quick = false) => api<Result>("/nse/call", { method: "POST", body: { server, tool, args, quick } });
 const cls = (n: number | null | undefined) => (!n ? "muted" : n > 0 ? "pos" : "neg");
 const move = (n: number | null | undefined) => (!n ? "No change" : n > 0 ? "Up" : "Down");
 const num = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -28,8 +28,8 @@ const MAIN = ["NIFTY 50", "NIFTY BANK", "NIFTY NEXT 50", "NIFTY MIDCAP 100", "NI
 
 export function Market() {
   const { go } = useApp();
-  const idx = useLoad(() => call("live", "cm_get_live_indices", { group: "", nameFilter: "" }), []);
-  const mv = useLoad(() => call("live", "nse_get_market_movers", { indexName: "NIFTY", limit: 6 }), []);
+  const idx = useLoad(() => call("live", "cm_get_live_indices", { group: "", nameFilter: "" }, true), [], { then: () => call("live", "cm_get_live_indices", { group: "", nameFilter: "" }) });
+  const mv = useLoad(() => call("live", "nse_get_market_movers", { indexName: "NIFTY", limit: 6 }, true), [], { then: () => call("live", "nse_get_market_movers", { indexName: "NIFTY", limit: 6 }) });
   const [side, setSide] = useState<"gainers" | "losers">("gainers");
   const [q, setQ] = useState("");
   const [stock, setStock] = useState<string | null>(() => takeHandoff("share"));
@@ -104,7 +104,7 @@ const RANGES = ["1M", "3M", "1Y"] as const;
 export function MarketStock({ symbol, holding, onEdit, onClose }: { symbol: string; holding?: any; onEdit?: () => void; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const [range, setRange] = useState<(typeof RANGES)[number]>("3M");
-  const { data, error, loading } = useLoad(() => api(`/nse/stock/${encodeURIComponent(symbol)}?range=${range}`), [symbol, range]);
+  const { data, error, loading } = useLoad(() => api(`/nse/stock/${encodeURIComponent(symbol)}?range=${range}&quick=1`), [symbol, range], { then: () => api(`/nse/stock/${encodeURIComponent(symbol)}?range=${range}`) });
   const [buy, setBuy] = useState(false);
   const q = data?.quote, spot = q && q.high52 && q.low52 ? Math.max(0, Math.min(100, ((q.last - q.low52) / (q.high52 - q.low52)) * 100)) : null;
   return (

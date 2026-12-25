@@ -14,7 +14,7 @@
  * records, and comparisons are only ever with their own history.
  */
 import { asPerson } from "../zone.js";
-import webpush from "web-push";
+const webPush = async () => (await import("web-push")).default;
 import { all, get, run, now } from "../db.js";
 import { decrypt, encrypt } from "../crypto.js";
 import { notifyPrefs, type NotifyPrefs, type User } from "../auth.js";
@@ -35,7 +35,7 @@ export async function vapidKeys() {
     keys = { publicKey: v.publicKey, privateKey: decrypt(v.privateKeyEnc)! };
     return keys;
   }
-  const k = webpush.generateVAPIDKeys();
+  const k = (await webPush()).generateVAPIDKeys();
   // ON CONFLICT: if two instances race, both read back the same stored pair.
   await run("INSERT INTO app_settings(key, value) VALUES ('vapid', ?) ON CONFLICT (key) DO NOTHING",
     JSON.stringify({ publicKey: k.publicKey, privateKeyEnc: encrypt(k.privateKey) }));
@@ -52,6 +52,7 @@ export function setPushSender(fn: Sender | null) { sender = fn; }
 export function setPushClock(fn: (() => Date) | null) { clock = fn ?? (() => new Date()); }
 async function defaultSender(): Promise<Sender> {
   const k = await vapidKeys();
+  const webpush = await webPush();
   const subject = process.env.PUSH_SUBJECT ?? "https://folio-ivory-six.vercel.app";
   return (sub, payload) => webpush.sendNotification(sub, payload, { vapidDetails: { subject, publicKey: k.publicKey, privateKey: k.privateKey }, TTL: 60 * 60 * 24, urgency: "normal" }).then(() => {});
 }

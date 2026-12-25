@@ -26,11 +26,11 @@ export const nseSymbol = (s: string) => s.toUpperCase().replace(/^(NSE|BSE)[:_]|
  * Portfolio maths. Prices come from NSE, in rupees, a few minutes behind; anything that isn't an Indian
  * share counts at cost and is never valued by guesswork.
  */
-export async function portfolioView(user: User, range: Range = "1M") {
+export async function portfolioView(user: User, range: Range = "1M", quick = false) {
   const rows = await all<any>("SELECT * FROM holdings WHERE user_id = ? ORDER BY symbol", user.id);
   const holdings: HoldingView[] = [];
   const histories = new Map<string, { t: number; close: number }[]>();
-  let fetchedAt: string | null = null;
+  let fetchedAt: string | null = null, updating = false;
   const priceOne = async (r: any): Promise<HoldingView> => {
     const v: HoldingView = {
       id: r.id, symbol: r.symbol, name: r.name, quantity: r.quantity, avgPrice: r.avg_price, currency: r.currency, cost: round(r.quantity * r.avg_price), plan: r.plan ?? null,
@@ -39,8 +39,9 @@ export async function portfolioView(user: User, range: Range = "1M") {
     if (r.currency !== "INR") { v.error = "Only Indian shares are priced."; return v; }
     const symbol = nseSymbol(r.symbol);
     try {
-      const past = nseHistory(symbol, MONTHS[range]).catch(() => []); // asked for alongside the price
-      const q = await nseQuote(symbol);
+      const past = nseHistory(symbol, MONTHS[range], quick).catch(() => []); // asked for alongside the price
+      const q = await nseQuote(symbol, quick);
+      if (q.updating) updating = true;
       v.price = q.data.last; v.stale = q.stale; v.priceDate = q.fetchedAt;
       if (!fetchedAt || q.fetchedAt < fetchedAt) fetchedAt = q.fetchedAt;
       v.value = round(r.quantity * v.price); v.gain = round(v.value - v.cost); v.gainPct = v.cost ? round((v.gain / v.cost) * 100) : null;
@@ -75,7 +76,7 @@ export async function portfolioView(user: User, range: Range = "1M") {
   const by = (f: (x: HoldingView) => number | null, dir: 1 | -1) => [...priced].filter((x) => (f(x) ?? 0) * dir > 0).sort((a, b) => dir * ((f(b) ?? 0) - (f(a) ?? 0))).slice(0, 3)
     .map((x) => ({ symbol: x.symbol, name: x.name, currency: x.currency, dayChange: x.dayChange, dayChangePct: x.dayChangePct, gain: x.gain, gainPct: x.gainPct }));
   return {
-    holdings, totals, fetchedAt, range,
+    holdings, totals, fetchedAt, range, updating,
     contributors: { dayUp: by((x) => x.dayChange, 1), dayDown: by((x) => x.dayChange, -1), totalUp: by((x) => x.gain, 1), totalDown: by((x) => x.gain, -1) },
     movers: priced.filter((x) => Math.abs(x.dayChangePct ?? 0) >= 3).map((x) => ({ symbol: x.symbol, name: x.name, dayChangePct: x.dayChangePct })),
   };
@@ -83,7 +84,7 @@ export async function portfolioView(user: User, range: Range = "1M") {
 
 const rangeOf = (q: unknown): Range => { const r = String(q ?? "").toUpperCase() as Range; return RANGES.includes(r) ? r : "1M"; };
 
-portfolio.get("/portfolio", h(async (req, res) => res.json(await portfolioView(req.user, rangeOf(req.query.range)))));
+portfolio.get("/portfolio", h(async (req, res) => res.json(await portfolioView(req.user, rangeOf(req.query.range), req.query.quick === "1"))));
 
 /** Live exchange rates for showing a balance in another currency. */
 portfolio.get("/fx/live", h(async (req, res) => {

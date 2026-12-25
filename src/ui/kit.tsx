@@ -1,3 +1,4 @@
+import { saved } from "../saved.ts";
 import { Btn, IconBtn, TextInput } from "./controls.tsx";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -15,21 +16,30 @@ let cacheOwner: number | null | undefined;
 export function setCacheOwner(id: number | null | undefined) {
   if (id !== cacheOwner) { loadCache.clear(); cacheOwner = id; }
 }
-export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
+/**
+ * `saved`: start from the copy kept on this device. `then`: when the first answer says `updating` (saved
+ * prices, shown at once), this asks again and waits for the new ones.
+ */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], more: { saved?: string; then?: () => Promise<T> } = {}) {
   const src = fn.toString();
   const exact = src + JSON.stringify(deps);
   // Same loader and arguments, ignoring the numeric refresh counter ("version").
   const loose = src + JSON.stringify(deps.filter((d) => typeof d !== "number"));
-  const [data, setData] = useState<T | null>(() => (loadCache.get(exact) ?? loadCache.get(loose) ?? null) as T | null);
+  const [data, setData] = useState<T | null>(() => (loadCache.get(exact) ?? loadCache.get(loose) ?? (more.saved ? saved(more.saved) : null) ?? null) as T | null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const seq = useRef(0);
   const reload = useCallback(() => {
     const n = ++seq.current;
     setLoading(true);
-    fn().then((d) => { loadCache.set(exact, d); loadCache.set(loose, d); if (n === seq.current) { setData(d); setError(null); } })
+    const show = (d: T) => {
+      loadCache.set(exact, d); loadCache.set(loose, d);
+      // The same answer again changes nothing on screen, so nothing is drawn again.
+      if (n === seq.current) { setData((old) => (old && JSON.stringify(old) === JSON.stringify(d) ? old : d)); setError(null); }
+    };
+    fn().then((d) => { show(d); if ((d as any)?.updating && more.then) more.then().then(show).catch(() => {}); })
       // No connection, but there is a copy from a moment ago: that is worth more than an error.
-      .catch((e) => { if (n !== seq.current) return; const had = loadCache.get(loose); if (e.status === 0 && had) setData(had as T); else setError(e.message); })
+      .catch((e) => { if (n !== seq.current) return; const had = loadCache.get(loose) ?? (more.saved ? saved(more.saved) : null); if (e.status === 0 && had) setData(had as T); else setError(e.message); })
       .finally(() => { if (n === seq.current) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);

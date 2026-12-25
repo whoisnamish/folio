@@ -1,5 +1,5 @@
 import { Btn, HeadBtn, IconBtn, Select, TextInput } from "../ui/controls.tsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { takeHandoff } from "../ui/prefs.ts";
 import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -12,9 +12,8 @@ import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle
 import { motion } from "motion/react";
 import { fromMinor } from "../../shared/money.ts";
 
-/** A stable id per loaded result, so a new result cross-fades in and a refresh of the same one doesn't. */
-const keys = new WeakMap<object, number>(); let nextKey = 0;
-const listKey = (d: object | null) => { if (!d) return 0; if (!keys.has(d)) keys.set(d, ++nextKey); return keys.get(d)!; };
+/** Rows drawn to begin with, and added each time the end comes near. */
+const FIRST = 24, MORE = 24;
 
 const TYPES = [["", "All"], ["expense", "Expenses"], ["income", "Money in"], ["refund", "Refunds"], ["transfer", "Transfers"], ["review", "To review"]];
 
@@ -36,16 +35,28 @@ export function Activity() {
     for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
     return p.toString();
   }, [q, type, f]);
-  const { data, error, loading } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${query}`), [query, version]);
-
-  const showing = useRef(query); if (!loading) showing.current = query;
+  // Typing asks once it pauses, not for every letter.
+  const [asked, setAsked] = useState(query);
+  useEffect(() => { const t = setTimeout(() => startTransition(() => setAsked(query)), q ? 180 : 0); return () => clearTimeout(t); }, [query]);
+  const { data, error } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${asked}`).then((r) => ({ ...r, asked })), [asked, version]);
   const days = useMemo(() => {
     const map = new Map<string, Txn[]>();
-    for (const t of data?.transactions ?? []) map.set(t.date, [...(map.get(t.date) ?? []), t]);
+    for (const t of data?.transactions ?? []) { const day = map.get(t.date); if (day) day.push(t); else map.set(t.date, [t]); }
     return [...map];
   }, [data]);
   const gone = useHiddenRows(), capped = !(f.from) && (data?.transactions.length ?? 0) >= 500;
   const shownDays = days.map(([d, ts]) => [d, ts.filter((t) => !gone(t.id))] as const).filter(([, ts]) => ts.length);
+  // Only what fits a couple of screens is drawn; the rest follows as the end comes near.
+  const [limit, setLimit] = useState(FIRST), end = useRef<HTMLDivElement>(null);
+  useEffect(() => setLimit(FIRST), [data?.asked]);
+  const more = shownDays.reduce((n, [, ts]) => n + ts.length, 0) > limit;
+  useEffect(() => {
+    if (!more || !end.current) return;
+    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) setLimit((n) => n + MORE); }, { rootMargin: "1800px" });
+    o.observe(end.current); return () => o.disconnect();
+  }, [limit, more]);
+  let room = limit;
+  const drawn = shownDays.flatMap(([d, ts]) => { if (room <= 0) return []; const part = ts.slice(0, room); room -= part.length; return [[d, part, ts] as const]; });
   const dayTotal = (ts: Txn[]) => {
     const by = new Map<string, number>();
     for (const t of ts) if (t.type === "expense" || t.type === "refund") by.set(t.currency, (by.get(t.currency) ?? 0) + (t.type === "refund" ? -t.amountMinor : t.amountMinor));
@@ -114,15 +125,16 @@ export function Activity() {
         </div>
       )}
       {/* New results cross-fade in; while a new filter loads, the old list dims instead of jumping. */}
-      <motion.div key={listKey(data)} className="stack-days" initial={{ opacity: 0, y: 6 }} animate={{ opacity: loading && showing.current !== query ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
-      {shownDays.map(([date, ts], i) => (
+      <motion.div key={data?.asked ?? ""} className="stack-days" initial={{ opacity: 0, y: 6 }} animate={{ opacity: data && data.asked !== query ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
+      {drawn.map(([date, ts, whole], i) => (
         <section key={date}>
-          <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{capped && i === shownDays.length - 1 ? "" : dayTotal(ts)}</span></div>
+          <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{capped && i === shownDays.length - 1 ? "" : dayTotal(whole)}</span></div>
           <div className="panel" style={{ padding: "6px 10px" }}><div className="tx-list" style={{ margin: 0 }}>{ts.map((t) => <TxRow key={t.id} t={t} onClick={() => openTxn(t)} />)}</div></div>
         </section>
       ))}
       </motion.div>
-      {capped && <p className="caption faint" style={{ textAlign: "center" }}>Showing the latest 500. Narrow the dates to see older ones.</p>}
+      {more && <div ref={end} style={{ height: 1 }} aria-hidden="true" />}
+      {capped && !more && <p className="caption faint" style={{ textAlign: "center" }}>Showing the latest 500. Narrow the dates to see older ones.</p>}
     </div>
   );
 }

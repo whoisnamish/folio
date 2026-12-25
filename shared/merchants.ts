@@ -296,6 +296,13 @@ const allowedTypos = (len: number) => (len >= 10 ? 2 : len >= 6 ? 1 : 0);
 
 interface Candidate { entry: Entry; how: "exact" | "truncated" | "fuzzy"; score: number }
 
+/** The table never changes, so each alias is squashed and split into words once. */
+let table: { entry: Entry; a: string; word: boolean; phrase: string; typos: number }[] | undefined;
+const aliases = () => table ??= ENTRIES.flatMap((entry) => entry.aliases.map((alias) => {
+  const a = squash(alias), words = tokensOf(alias);
+  return { entry, a, word: words.length === 1, phrase: ` ${words.join(" ")} `, typos: allowedTypos(a.length) };
+})).filter((x) => x.a);
+
 /** Best dictionary match for a descriptor, or undefined. Exported for tests. */
 export function matchMerchant(raw: string): Candidate | undefined {
   const tokens = tokensOf(raw);
@@ -309,14 +316,19 @@ export function matchMerchant(raw: string): Candidate | undefined {
   let at = 0;
   for (const t of tokens) { starts.add(at); at += t.length; ends.add(at); }
 
-  for (const entry of ENTRIES) {
-    for (const alias of entry.aliases) {
-      const a = squash(alias);
-      if (!a) continue;
+  const spaced = ` ${tokens.join(" ")} `;
+  // The descriptor from each of its first four words, and where the words end inside it.
+  const tails = tokens.slice(0, 4).map((_, i) => {
+    const rest = tokens.slice(i), wordEnds = new Set<number>(); let e = 0;
+    for (const t of rest) { e += t.length; wordEnds.add(e); }
+    return { s: rest.join(""), wordEnds };
+  });
+
+  {
+    for (const { entry, a, word, phrase, typos } of aliases()) {
       // Short names (GU, JAL, KFC, UBER) only as a whole word, never inside another word.
       if (a.length <= 4) {
-        const words = tokensOf(alias);
-        const hit = words.length === 1 ? tokenSet.has(a) : ` ${tokens.join(" ")} `.includes(` ${words.join(" ")} `);
+        const hit = word ? tokenSet.has(a) : spaced.includes(phrase);
         if (hit) consider({ entry, how: "exact", score: 300 + a.length });
         continue;
       }
@@ -329,9 +341,8 @@ export function matchMerchant(raw: string): Candidate | undefined {
       if (found) { consider({ entry, how: "exact", score: 300 + a.length }); continue; }
 
       // Try from each word: the descriptor may carry a prefix ("7 MOBILE SUIC", "MEGA DONQUIJOTE").
-      const typos = allowedTypos(a.length);
-      for (let i = 0; i < tokens.length && i < 4; i++) {
-        const s = tokens.slice(i).join("");
+      for (let i = 0; i < tails.length; i++) {
+        const { s, wordEnds } = tails[i];
         // Most of the name must be there (more of it when it starts mid-descriptor), so "TOKYO" alone
         // isn't Tokyo Gas and "MOBILE" alone isn't Mobile Suica.
         const enough = Math.max(5, Math.ceil(a.length * (i ? 0.8 : 0.7)));
@@ -343,8 +354,6 @@ export function matchMerchant(raw: string): Candidate | undefined {
         // A near spelling (typos rarely hit the first letter, which keeps MOTION from becoming Notion).
         if (!typos || s[0] !== a[0]) continue;
         // Word ends within s, so a short name is compared with whole words, not the start of a longer one.
-        const wordEnds = new Set<number>(); let e = 0;
-        for (const t of tokens.slice(i)) { e += t.length; wordEnds.add(e); }
         const pieces = s.length >= a.length
           ? [a.length, a.length - 1, a.length + 1].filter((n) => a.length >= 7 || wordEnds.has(n)).map((n) => [s.slice(0, n), a])
           : [[s, a], ...(s.length >= enough ? [[s, a.slice(0, s.length)]] : [])];

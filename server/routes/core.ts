@@ -823,7 +823,22 @@ core.get("/budget", h(async (req, res) => {
 }));
 core.get("/home", h(async (req, res) => {
   const u = req.user;
-  const fresh = await queryTransactions(u, { newOnly: "1" }, 100);
+  const flowFrom = new Date(Date.parse(`${today()}T00:00:00Z`) - 29 * 864e5).toISOString().slice(0, 10);
+  // Everything that doesn't depend on another answer is asked for at once.
+  const [fresh, summary, changed, income, reviewRow, fx, accounts, used, flowRows, weekRows, countRow, recent] = await Promise.all([
+    queryTransactions(u, { newOnly: "1" }, 100),
+    monthSummary(u, thisMonth()),
+    all<any>("SELECT * FROM accounts WHERE user_id = ? AND balance_updated_at > ? AND balance_minor IS NOT NULL", u.id, u.last_reviewed_at),
+    incomeSummary(u),
+    get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ? AND needs_review = 1", u.id),
+    rates(u),
+    listAccounts(u.id),
+    all<{ currency: string }>("SELECT DISTINCT currency FROM transactions WHERE user_id = ?", u.id),
+    all<any>("SELECT date, type, amount_minor, currency FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund','income')", u.id, flowFrom, today()),
+    all<any>("SELECT t.date, t.type, t.amount_minor, t.currency, COALESCE(c.slot, 0) slot FROM transactions t LEFT JOIN categories c ON c.id = t.category_id WHERE t.user_id = ? AND t.date >= ? AND t.date <= ? AND t.type IN ('expense','refund')", u.id, new Date(Date.parse(`${today()}T00:00:00Z`) - 6 * 864e5).toISOString().slice(0, 10), today()),
+    get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ?", u.id),
+    queryTransactions(u, {}, 8),
+  ]);
   const totals = new Map<string, { currency: string; spentMinor: number; inMinor: number; movedMinor: number }>();
   for (const t of fresh) {
     const k = totals.get(t.currency) ?? { currency: t.currency, spentMinor: 0, inMinor: 0, movedMinor: 0 };
@@ -833,19 +848,16 @@ core.get("/home", h(async (req, res) => {
     else k.movedMinor += t.amountMinor;
     totals.set(t.currency, k);
   }
-  const summary = await monthSummary(u, thisMonth());
   const changes: { kind: string; text: string }[] = [];
-  for (const a of await all<any>("SELECT * FROM accounts WHERE user_id = ? AND balance_updated_at > ? AND balance_minor IS NOT NULL", u.id, u.last_reviewed_at))
+  for (const a of changed)
     changes.push({ kind: "balance", text: `${a.name}${a.last4 ? ` ••${a.last4}` : ""} balance updated|${a.balance_minor}|${a.currency}` });
   for (const al of summary.alerts) changes.push({ kind: al.level, text: al.text });
-  const income = await incomeSummary(u);
   for (const s of income.sources) for (const p of s.payments) if (p.status === "overdue") changes.push({ kind: "overdue", text: `${s.name}: payment expected ${p.expectedDate} not yet received|${p.outstandingMinor}|${s.currency}` });
-  const review = (await get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ? AND needs_review = 1", u.id))!.n;
-  const fx = await rates(u), dayMs = 864e5, t0 = new Date(`${today()}T00:00:00Z`).getTime();
+  const review = reviewRow!.n;
+  const dayMs = 864e5, t0 = new Date(`${today()}T00:00:00Z`).getTime();
   // Thirty days of money in and out (base currency) for the dashboard's flow chart and stat tiles.
   const flow = Array.from({ length: 30 }, (_, i) => ({ date: new Date(t0 - (29 - i) * dayMs).toISOString().slice(0, 10), in: 0, out: 0 }));
-  const accounts = await listAccounts(u.id);
-  const ccys = [...new Set([...accounts.map((a: any) => a.currency), ...(await all<{ currency: string }>("SELECT DISTINCT currency FROM transactions WHERE user_id = ?", u.id)).map((r) => r.currency)])];
+  const ccys = [...new Set([...accounts.map((a: any) => a.currency), ...used.map((r) => r.currency)])];
   const live = await liveRates(u.base_currency, ccys);
   // A user-set rate wins; otherwise the live reference rate (base → X, so X → base is its inverse).
   const toBase = (minor: number, ccy: string): number | null => {
@@ -853,14 +865,14 @@ core.get("/home", h(async (req, res) => {
     const r = fx[ccy] ?? (live.rates[ccy] ? 1 / live.rates[ccy] : null);
     return r == null ? null : convertMinor(minor, ccy, u.base_currency, r);
   };
-  for (const r of await all<any>("SELECT date, type, amount_minor, currency FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund','income')", u.id, flow[0].date, flow[29].date)) {
+  for (const r of flowRows) {
     const d = flow.find((w) => w.date === r.date), v = toBase(r.amount_minor, r.currency);
     if (!d || v == null) continue;
     if (r.type === "income") d.in += v; else d.out += r.type === "refund" ? -v : v;
   }
   // Last seven days of spending, split by category colour, for the weekly activity tile.
   const week = Array.from({ length: 7 }, (_, i) => ({ date: new Date(t0 - (6 - i) * dayMs).toISOString().slice(0, 10), total: 0, parts: [] as { slot: number; value: number }[] }));
-  for (const r of await all<any>("SELECT t.date, t.type, t.amount_minor, t.currency, COALESCE(c.slot, 0) slot FROM transactions t LEFT JOIN categories c ON c.id = t.category_id WHERE t.user_id = ? AND t.date >= ? AND t.date <= ? AND t.type IN ('expense','refund')", u.id, week[0].date, week[6].date)) {
+  for (const r of weekRows) {
     const d = week.find((w) => w.date === r.date), worth = toBase(r.amount_minor, r.currency);
     if (!d || worth == null) continue;
     const v = (r.type === "refund" ? -1 : 1) * worth;
@@ -876,14 +888,14 @@ core.get("/home", h(async (req, res) => {
     balanceMinor += v; counted++;
   }
   const balance = { minor: balanceMinor, currency: u.base_currency, counted, skipped, rateDate: live.date };
-  const totalTxns = (await get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ?", u.id))!.n;
+  const totalTxns = countRow!.n;
   // Something typed in today for last month isn't news from "since your last visit".
   const lately = new Date(Date.parse(u.last_reviewed_at) - 2 * 864e5).toISOString().slice(0, 10);
   const insights = await homeInsights(u, { today: today(), summary, fresh: fresh.filter((t) => t.date >= lately), income, totalTxns });
   res.json({
     user: publicUser(u), accounts, summary, week, insights, flow, balance,
     sinceLastVisit: { since: u.last_reviewed_at, count: fresh.length, totals: [...totals.values()], transactions: fresh, changes },
-    recent: await queryTransactions(u, {}, 8), needsReview: review, incomeTotals: income.totals,
+    recent, needsReview: review, incomeTotals: income.totals,
     // Each income source (scholarships first) with what has come in and the next payment still owed.
     income: income.sources.map((s: any) => ({ id: s.id, kind: s.kind, name: s.name, currency: s.currency, receivedMinor: s.receivedMinor, outstandingMinor: s.outstandingMinor, next: s.next }))
       .sort((a: any, b: any) => Number(b.kind === "scholarship") - Number(a.kind === "scholarship")),

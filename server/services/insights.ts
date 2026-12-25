@@ -67,7 +67,12 @@ export async function homeInsights(u: User, ctx: {
   const topCat = [...(s.categories ?? [])].filter((c: any) => c.spent > 0).sort((a: any, b: any) => b.spent - a.spent)[0];
   if (topCat && s.spent > 0) out.push({ key: "topcat", goal: "spending", tone: "info", text: `${topCat.name} is your biggest spend this month: ${m(topCat.spent)}, ${Math.round((topCat.spent / s.spent) * 100)}% of the total.` });
   const t0 = Date.parse(ctx.today);
-  const [thisWeek, lastWeek] = await Promise.all([spending(u, isoDay(t0 - 6 * DAY), ctx.today), spending(u, isoDay(t0 - 13 * DAY), isoDay(t0 - 7 * DAY))]);
+  const [thisWeek, lastWeek, holdings, dueCards, hasCard] = await Promise.all([
+    spending(u, isoDay(t0 - 6 * DAY), ctx.today), spending(u, isoDay(t0 - 13 * DAY), isoDay(t0 - 7 * DAY)),
+    all<{ symbol: string; quantity: number; currency: string }>("SELECT symbol, quantity, currency FROM holdings WHERE user_id = ?", u.id),
+    all<any>("SELECT * FROM accounts WHERE user_id = ? AND statement_day IS NOT NULL AND due_day IS NOT NULL", u.id),
+    get("SELECT 1 FROM accounts WHERE user_id = ? AND kind IN ('card','bank')", u.id),
+  ]);
   if (thisWeek.total > 0 && lastWeek.total > 0) {
     const pct = Math.round(((thisWeek.total - lastWeek.total) / lastWeek.total) * 100);
     if (Math.abs(pct) >= 10) out.push({ key: "week", goal: "spending", tone: pct < 0 ? "good" : "info",
@@ -83,11 +88,12 @@ export async function homeInsights(u: User, ctx: {
   }
 
   // Portfolio: the latest close against the one before, from saved prices only.
-  const holdings = await all<{ symbol: string; quantity: number; currency: string }>("SELECT symbol, quantity, currency FROM holdings WHERE user_id = ?", u.id);
   if (holdings.length) {
     let now = 0, before = 0, date = "", ccy = holdings[0].currency, best: { symbol: string; move: number } | null = null;
-    for (const h of holdings.filter((x) => x.currency === ccy)) {
-      const row = await get<{ payload: string }>("SELECT payload FROM market_cache WHERE key = ?", `series:${h.symbol}`);
+    const mine = holdings.filter((x) => x.currency === ccy);
+    const saved = new Map((await all<{ key: string; payload: string }>(`SELECT key, payload FROM market_cache WHERE key IN (${mine.map(() => "?").join(",")})`, ...mine.map((h) => `series:${h.symbol}`))).map((r) => [r.key, r]));
+    for (const h of mine) {
+      const row = saved.get(`series:${h.symbol}`);
       const pts = row ? (JSON.parse(row.payload).points as { date: string; close: number }[]) : [];
       if (pts.length < 2) continue;
       const a = pts[pts.length - 1], b = pts[pts.length - 2];
@@ -103,14 +109,14 @@ export async function homeInsights(u: User, ctx: {
   } else if (goals.includes("investing")) out.push({ key: "addholdings", goal: "investing", tone: "info", text: "Add the shares you own in Invest to see their value and daily moves." });
 
   // A credit card payment due within five days (from the statement and due days set on the card).
-  for (const a of await all<any>("SELECT * FROM accounts WHERE user_id = ? AND statement_day IS NOT NULL AND due_day IS NOT NULL", u.id)) {
+  for (const a of dueCards) {
     const d = new Date(`${ctx.today}T00:00:00Z`);
     const due = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), a.due_day));
     if (due.getTime() < d.getTime()) due.setUTCMonth(due.getUTCMonth() + 1);
     const inDays = Math.round((due.getTime() - d.getTime()) / DAY);
     if (inDays <= 5) out.push({ key: `due-${a.id}`, goal: "budget", tone: "warn", text: `${a.bank ?? a.name}${a.last4 ? ` ••${a.last4}` : ""} payment is due ${inDays === 0 ? "today" : inDays === 1 ? "tomorrow" : `on ${short(isoDay(due.getTime()))}`}.` });
   }
-  if (!(await get("SELECT 1 FROM accounts WHERE user_id = ? AND kind IN ('card','bank')", u.id)))
+  if (!hasCard)
     out.push({ key: "nocards", goal: "spending", tone: "info", text: "Add your cards in Settings, or import bank messages and they appear by themselves." });
 
   // Warnings first, then what this person said they care about (in their order), then the rest.

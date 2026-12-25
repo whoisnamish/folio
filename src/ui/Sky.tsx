@@ -28,7 +28,7 @@ export function Sky({ night = false }: { night?: boolean } = {}) {
       if (Math.abs(h - lastH) < 120 && Math.abs(w - lastW) < 120 && lastH) return;
       lastH = h; lastW = w;
       const c = ref.current; if (!c) return;
-      const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+      const dpr = Math.min(window.innerWidth < 900 ? 1 : 1.5, window.devicePixelRatio || 1); // soft clouds: a phone needs no more, and it is 2 screens wide
       c.width = Math.round(w * 2 * dpr); c.height = Math.round(h * dpr);
       c.style.width = `${w * 2}px`; c.style.height = `${h}px`;
       const g = c.getContext("2d")!; g.scale(dpr, dpr);

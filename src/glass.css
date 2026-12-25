@@ -66,8 +66,8 @@ button.fab:not([data-glass-host]) { background: var(--ctl); box-shadow: var(--li
 
 /* ---- swipe rows, as in Messages */
 .sw { position: relative; overflow: hidden; border-radius: 16px; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.sw-face { position: relative; will-change: transform; } .sw .tx { animation: none; } .sw[data-press] .sw-face .tx { background: rgb(var(--k) / 0.05); }
-.sw-act { position: absolute; top: 50%; width: 50px; height: 50px; margin-top: -25px; display: grid; place-items: center; border-radius: 50%; color: #fff; will-change: transform, opacity; }
+.sw-face { position: relative; } .sw[data-press] .sw-face { will-change: transform; } .stack-days .sw { content-visibility: auto; contain-intrinsic-size: auto 62px; } .sw .tx { animation: none; } .sw[data-press] .sw-face .tx { background: rgb(var(--k) / 0.05); }
+.sw-act { position: absolute; top: 50%; width: 50px; height: 50px; margin-top: -25px; display: grid; place-items: center; border-radius: 50%; color: #fff; }
 .sw-act.del { right: 12px; background: #ff3b30; } .sw-act.alt { left: 12px; background: #0a84ff; } .sw-act svg { width: 23px; height: 23px; transition: transform 160ms var(--ease-out); }
 .sw[data-armed] .sw-act svg { transform: scale(1.22); }
 
@@ -135,3 +135,6 @@ button.fab:not([data-glass-host]) { background: var(--ctl); box-shadow: var(--li
 /* ---- the amount rolls to its new value, like the totals on Home */
 .ad .xp-amount .odo-wrap, .ad .xp-amount .odo-wrap span { opacity: 1; } .ad .xp-amount .none .odo-wrap { opacity: 1; } .ad .xp-amount .odo-sizer { opacity: 0; }
 .ad .odo-col { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); } @starting-style { .ad .odo-col { transform: translateY(0); } }
+
+/* The phone can take the graphics away while Folio is in the background. Until glass draws again, the bar and the + are solid, never see-through. */
+.dock [data-glass-host]:not([data-glass-ready]), .bell[data-glass-host]:not([data-glass-ready]) { background: var(--ctl); box-shadow: var(--lift); }

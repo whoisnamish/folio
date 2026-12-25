@@ -1,3 +1,5 @@
+import { keep, wipe } from "./saved.ts";
+
 /** Thin fetch wrapper. All state-changing requests carry the X-Folio header the server requires. */
 export class ApiError extends Error { constructor(message: string, public status: number, public data: any) { super(message); } }
 
@@ -38,6 +40,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
       r = await f;
     }
   } else r = await send(path, method, opts.body);
+  if (r!.status === 401 || (method !== "GET" && (path.startsWith("/auth") || (path === "/me" && method === "DELETE")))) wipe();
+  else if (r!.ok && method === "GET") keep(path, r!.data);
   if (!r!.ok) {
     if (r!.status === 401 && !path.startsWith("/auth")) window.dispatchEvent(new Event("folio:signed-out"));
     throw new ApiError(r!.data.error ?? "Something went wrong.", r!.status, r!.data);

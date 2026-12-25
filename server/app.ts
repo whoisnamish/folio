@@ -1,6 +1,6 @@
 import { asPerson, inZone, realZone, rememberZone } from "./zone.js";
 import express, { type Request, type Response, type NextFunction } from "express";
-import { ConfigError, explainDbError, ready, run } from "./db.js";
+import { ConfigError, explainDbError, reads, ready, run } from "./db.js";
 import { secretConfigured } from "./crypto.js";
 import { changePassword, csrf, endSession, forgotPassword, HttpError, listSessions, login, logout, register, requireUser, resetPassword, userByIngestToken } from "./auth.js";
 import { afterImport, core, h, ingestBody, walletTransaction } from "./routes/core.js";
@@ -101,6 +101,7 @@ app.get("/api/cron/notify", h(async (req, res) => {
 }));
 
 app.use("/api", requireUser);
+app.use("/api", (req, _res, next) => (req.method === "GET" ? reads.run(new Map(), next) : next()));
 // Every answer below is worked out on the clock of the phone that asked.
 app.use("/api", (req, _res, next) => {
   const tz = realZone(req.get("X-Tz"));

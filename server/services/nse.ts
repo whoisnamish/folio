@@ -6,8 +6,6 @@
  * If NSE can't be reached, the last good answer is returned with its time; nothing is ever made up.
  */
 import { createHash } from "node:crypto";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { get, now, run } from "../db.js";
 import { HttpError } from "../auth.js";
 
@@ -21,12 +19,14 @@ const TTL = { live: 60e3, history: 6 * 3600e3, tools: 24 * 3600e3 };
 
 export interface NseTool { name: string; description: string; inputSchema: Schema; server: NseServer }
 interface Schema { type?: string; properties?: Record<string, { type?: string; description?: string; items?: { type?: string } }>; required?: string[]; additionalProperties?: unknown }
-export interface NseResult { data: any; fetchedAt: string; stale: boolean }
+/** `updating`: an older answer given at once because the caller asked to be quick; asking again (not quickly) gets the new one. */
+export interface NseResult { data: any; fetchedAt: string; stale: boolean; updating?: boolean }
 /** NSE answered, and the answer was "no" (an unknown symbol, say). Not a reason to show older data. */
 class NseSaysNo extends Error {}
 
 type Wire = { listTools(): Promise<{ tools: any[] }>; callTool(name: string, args: object): Promise<any>; close(): Promise<void> };
 async function open(server: NseServer): Promise<Wire> {
+  const [{ Client }, { StreamableHTTPClientTransport }] = await Promise.all([import("@modelcontextprotocol/sdk/client/index.js"), import("@modelcontextprotocol/sdk/client/streamableHttp.js")]);
   const c = new Client({ name: "folio", version: "1.0.0" });
   await c.connect(new StreamableHTTPClientTransport(new URL(SERVERS[server])), { timeout: 10000 });
   return { listTools: () => c.listTools(undefined, { timeout: 15000 }) as any, callTool: (name, args) => c.callTool({ name, arguments: args as any }, undefined, { timeout: 20000 }), close: () => c.close() };
@@ -106,16 +106,17 @@ const ttl = (server: NseServer) => (server === "live" && !marketOpen() ? 30 * 60
 
 const flying = new Map<string, Promise<NseResult>>();
 /** A call someone asked for: the tool must exist and the inputs must fit it. */
-export async function nseCall(server: NseServer, name: string, args: unknown = {}): Promise<NseResult> {
+export async function nseCall(server: NseServer, name: string, args: unknown = {}, quick = false): Promise<NseResult> {
   const tool = HIDDEN.has(name) ? undefined : (await nseTools(server)).find((t) => t.name === name);
   if (!tool) throw new HttpError(404, "NSE has no tool by that name.");
-  return ask(server, name, checkArgs(tool.inputSchema, args));
+  return ask(server, name, checkArgs(tool.inputSchema, args), quick);
 }
 /** The call itself, cached and shared. Folio's own calls come straight here. */
-async function ask(server: NseServer, name: string, a: Record<string, unknown>): Promise<NseResult> {
+async function ask(server: NseServer, name: string, a: Record<string, unknown>, quick = false): Promise<NseResult> {
   const key = `nse:${server}:${name}:${createHash("sha256").update(JSON.stringify(Object.entries(a).sort(([x], [y]) => (x < y ? -1 : 1)))).digest("hex").slice(0, 24)}`;
   const row = await get<{ payload: string; fetched_at: string }>("SELECT payload, fetched_at FROM market_cache WHERE key = ?", key);
   if (row && Date.now() - Date.parse(row.fetched_at) < ttl(server)) return { data: JSON.parse(row.payload), fetchedAt: row.fetched_at, stale: false };
+  if (row && quick) return { data: JSON.parse(row.payload), fetchedAt: row.fetched_at, stale: false, updating: true };
   const running = flying.get(key); if (running) return running;
   const p = (async (): Promise<NseResult> => {
     try {
@@ -143,18 +144,18 @@ async function ask(server: NseServer, name: string, a: Record<string, unknown>):
 // ---- prices for the portfolio
 /** "2026-12-24 16:00:28" is India time. */
 const istToIso = (s: unknown) => { const t = Date.parse(`${String(s).replace(" ", "T")}+05:30`); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
-export async function nseQuote(symbol: string) {
-  const r = await ask("live", "cm_get_stock_quote", { symbol }), s = r.data?.stock;
+export async function nseQuote(symbol: string, quick = false) {
+  const r = await ask("live", "cm_get_stock_quote", { symbol }, quick), s = r.data?.stock;
   if (!s || !(s.lastTradedPrice > 0)) throw new HttpError(404, `No price for ${symbol} on NSE.`);
   return { data: { last: s.lastTradedPrice as number, prevClose: (s.preClosePrice || null) as number | null, dayChange: (s.change ?? null) as number | null, dayChangePct: (s.perChange ?? null) as number | null, high52: (s.fiftyTwoWeekHigh || null) as number | null, low52: (s.fiftyTwoWeekLow || null) as number | null, volume: (s.volume ?? null) as number | null },
-    fetchedAt: istToIso(s.latestTimestamp) ?? r.fetchedAt, stale: r.stale };
+    fetchedAt: istToIso(s.latestTimestamp) ?? r.fetchedAt, stale: r.stale, updating: !!r.updating };
 }
 /** Daily closes going back `months`, three months a call (NSE's limit), oldest first. */
-export async function nseHistory(symbol: string, months: number) {
+export async function nseHistory(symbol: string, months: number, quick = false) {
   const out = new Map<string, number>(); let end = "today";
   for (let left = months; left > 0; left -= 3) {
     let d: any;
-    try { d = (await ask("history", "get_stock_history", { symbol, months: Math.min(3, left), endDate: end })).data; }
+    try { d = (await ask("history", "get_stock_history", { symbol, months: Math.min(3, left), endDate: end }, quick)).data; }
     catch (e) { if (out.size) break; throw e; } // past the listing date: that's the end of its history
     for (const p of d.data ?? []) if (p.close > 0 && (p.series ?? "EQ") !== "BL") out.set(p.date, p.close);
     if (!d.next_end_date) break; end = d.next_end_date;

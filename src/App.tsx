@@ -1,5 +1,6 @@
 import { startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
+import { fromCopy, saved } from "./saved.ts";
 import { api, type Account, type Category, type Txn, type User } from "./api.ts";
 import { Ctx, type Tab } from "./ctx.ts";
 import { Icon } from "./ui/Icon.tsx";
@@ -53,7 +54,11 @@ const LiquidPill = later(() => import("./ui/Liquid.tsx").then((m) => m.LiquidPil
 const TxnSheet = later(() => import("./screens/sheets.tsx").then((m) => m.TxnSheet));
 const CardSheet = later(() => import("./screens/CardSheet.tsx").then((m) => m.CardSheet));
 /** Fetches the other screens' code once the app is idle, so moving between them never waits. */
-const preloadScreens = () => { for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/AddSheet.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx"), () => import("./screens/Search.tsx"), () => import("./ui/TxnPopups.tsx"), () => import("./screens/Market.tsx"), () => import("./ui/GlassTabs.tsx"), () => import("./screens/Bell.tsx"), () => import("./ui/PillMenu.tsx"), () => import("./ui/MotionScope.tsx")]) f().catch(() => {}); };
+const preloadScreens = async () => {
+  const quiet = () => new Promise<void>((r) => { const idle = (window as any).requestIdleCallback; if (idle) idle(() => r(), { timeout: 1500 }); else setTimeout(r, 120); });
+  // One at a time, in the gaps, so a tap in the first seconds never waits behind them.
+  for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/AddSheet.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx"), () => import("./screens/Search.tsx"), () => import("./ui/TxnPopups.tsx"), () => import("./screens/Market.tsx"), () => import("./ui/GlassTabs.tsx"), () => import("./screens/Bell.tsx"), () => import("./ui/PillMenu.tsx"), () => import("./ui/MotionScope.tsx")]) { await f().catch(() => {}); await quiet(); }
+};
 
 const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market"];
 const tabFromHash = (): Tab => (ORDER.includes(location.hash.slice(1) as Tab) ? (location.hash.slice(1) as Tab) : "home");
@@ -91,14 +96,14 @@ async function enter(change: () => void) {
 }
 
 export function App() {
-  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [user, setUser] = useState<User | null | undefined>(() => saved("/me")?.user);
   const signedIn = useRef(false); signedIn.current = !!user;
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const [lit, setLit] = useState<Tab>(tabFromHash);
   const [mainItem, setMainItem] = useState<string | null>(null); // which sidebar entry opened Activity
   const [version, setVersion] = useState(0);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>(() => saved("/accounts")?.accounts ?? []);
+  const [categories, setCategories] = useState<Category[]>(() => saved("/categories")?.categories ?? []);
   const [txn, setTxn] = useState<{ t: Txn; edit: boolean } | null>(null);
   const [adding, setAdding] = useState<Adding | null>(null);
   const [lesson, setLesson] = useState(false);
@@ -168,7 +173,8 @@ export function App() {
   }, [setup]);
 
   useEffect(() => {
-    api("/me").then((r) => applyIntro(r.user)).then(setUser).catch(() => setUser(null));
+    api("/me").then((r) => applyIntro(r.user)).then((u) => setUser((old) => (old && JSON.stringify(old) === JSON.stringify(u) ? old : u)))
+      .catch((e) => setUser((old) => (e?.status === 0 && old ? old : null))); // no connection: the saved Home stays up
     const out = () => setUser(null), hash = () => {
       // A reset link opened in a tab that is already on Folio.
       if (/^#reset\?/.test(location.hash)) { location.reload(); return; }
@@ -194,8 +200,8 @@ export function App() {
   }, [user]);
   useEffect(() => {
     if (!user) return;
-    api("/accounts").then((r) => setAccounts(r.accounts)).catch(() => {});
-    api("/categories").then((r) => setCategories(r.categories)).catch(() => {});
+    api("/accounts").then((r) => setAccounts((old) => (JSON.stringify(old) === JSON.stringify(r.accounts) ? old : r.accounts))).catch(() => {});
+    api("/categories").then((r) => setCategories((old) => (JSON.stringify(old) === JSON.stringify(r.categories) ? old : r.categories))).catch(() => {});
   }, [user?.id, version]);
 
   const fresh = useRef(Date.now());
@@ -218,7 +224,8 @@ export function App() {
   }, [!!adding]);
   setCacheOwner(user?.id ?? null);
   // Launch: the logo shows until the account is known, then fades as the first screen rises in.
-  const veil = <BootSplash key="boot" ready={user !== undefined} />;
+  // Opened from the copy on this device, there is nothing to wait for and so no logo.
+  const veil = fromCopy ? null : <BootSplash key="boot" ready={user !== undefined} />;
 
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -276,7 +283,7 @@ export function App() {
           </form>
           <div className="side-label"><span>Main</span></div>
           <div className="side-main">
-          <Suspense fallback={null}><LiquidPill item=".side-link" className="side-lens" draggable={false} /></Suspense>
+          {!phone && <Suspense fallback={null}><LiquidPill item=".side-link" className="side-lens" draggable={false} /></Suspense>}
           {MAIN.map((m) => (
             <button key={m.id} className="side-link" aria-current={activeMain === m.id ? "page" : undefined} onClick={() => openMain(m)} title={m.label}>
               <Icon name={m.icon} /><span>{m.label}</span>
@@ -301,7 +308,7 @@ export function App() {
         <main className="main">
           <header className="topbar d-only">
             <nav className="pills" aria-label="Sections">
-              <Suspense fallback={null}><LiquidPill item=".pill" /></Suspense>
+              {!phone && <Suspense fallback={null}><LiquidPill item=".pill" /></Suspense>}
               {PILLS.map((p) => p.id === "cards" ? (
                 <div key={p.id} style={{ position: "relative" }}>
                   <button className="pill" aria-current={tab === "cards" ? "page" : undefined} aria-haspopup="menu" aria-expanded={wallets} onClick={() => setWallets((w) => !w)}>
@@ -316,7 +323,7 @@ export function App() {
               ))}
             </nav>
             <div className="top-icons">
-              <Suspense fallback={<span className="bell stand" />}><Bell version={version} /></Suspense>
+              <Suspense fallback={<span className="bell stand"><Icon name="bell" /></span>}><Bell version={version} /></Suspense>
               <button className="ava-btn" aria-label="Profile and settings" onClick={() => go("settings")}><Avatar name={first} src={user.avatar} /></button>
             </div>
           </header>
@@ -341,7 +348,7 @@ export function App() {
       {lesson && <Lesson onClose={() => setLesson(false)} />}
       </Suspense>
       {settled && <Suspense fallback={null}><GlassNews /></Suspense>}
-      <TxnActionsHost />
+      <TxnActionsHost refresh={refresh} />
       <ConfirmHost />
       <ToastHost />
     </Ctx.Provider>

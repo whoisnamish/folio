@@ -164,3 +164,31 @@ test("everyday words are filed, and keep the person's own wording", async () => 
   assert.equal(identifyMerchant("Starbucks Coffee").name, "Starbucks"); // a shop Folio knows still wins
   assert.equal(identifyMerchant("Parentheses").category, "uncategorised"); // "rent" inside a word is nothing
 });
+
+test("quick prices: the saved answer comes at once and says so, and asking again brings the new one", async () => {
+  const { nseQuote, setNse } = await import("../server/services/nse.ts");
+  const { run } = await import("../server/db.ts");
+  let price = 100, calls = 0;
+  setNse(async () => ({ listTools: async () => ({ tools: [] }), close: async () => {}, callTool: async () => { calls++; return { content: [{ type: "text", text: JSON.stringify({ stock: { lastTradedPrice: price } }) }] }; } }) as any);
+  assert.equal((await nseQuote("QUICKCO", true)).data.last, 100); // nothing saved yet: it waits
+  await run("UPDATE market_cache SET fetched_at = ? WHERE key LIKE 'nse:live:%'", "2026-01-01T00:00:00.000Z");
+  price = 120; const before = calls;
+  const q = await nseQuote("QUICKCO", true);
+  assert.deepEqual([q.data.last, q.updating, calls], [100, true, before]);
+  const next = await nseQuote("QUICKCO");
+  assert.deepEqual([next.data.last, next.updating], [120, false]);
+  setNse(null);
+});
+
+test("one GET asks the database the same thing once, and a write in between is seen", async () => {
+  const { reads, all, get, run } = await import("../server/db.ts");
+  await reads.run(new Map(), async () => {
+    const [a, b] = await Promise.all([all("SELECT 1 AS n"), all("SELECT 1 AS n")]);
+    a[0].n = 9; assert.equal(b[0].n, 1); // no shared rows
+    assert.equal(reads.getStore()!.size, 1);
+    await run("INSERT INTO app_settings(key, value) VALUES ('t-read', 'a')");
+    assert.equal((await get("SELECT value FROM app_settings WHERE key = 't-read'")).value, "a");
+    await run("UPDATE app_settings SET value = 'b' WHERE key = 't-read'");
+    assert.equal((await get("SELECT value FROM app_settings WHERE key = 't-read'")).value, "b");
+  });
+});

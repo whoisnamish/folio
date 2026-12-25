@@ -1,5 +1,5 @@
 /** Turns parsed SMS into records: duplicate checks, category learning, account and balance updates. */
-import { all, get, run, insert, now, tx } from "../db.js";
+import { all, get, run, insert, now, tx, reads } from "../db.js";
 import { sha256 } from "../crypto.js";
 import { parseSms, normaliseSms, type ParsedSms } from "../../shared/sms.js";
 import { merchantKey } from "../../shared/merchants.js";
@@ -26,8 +26,8 @@ export function fingerprint(t: { last4?: string | null; accountId?: number | nul
  * day), or different balances left afterwards. ICICI's alerts carry no time, but each states the card
  * balance after the purchase — two ¥302 7-Eleven purchases on one day leave two different balances.
  */
-export async function findDuplicate(userId: number, fp: string, time: string | null | undefined, excludeId?: number, balanceMinor?: number, ref?: string) {
-  const rows = await all<{ id: number; time: string | null; raw_sms: string | null }>("SELECT id, time, raw_sms FROM transactions WHERE user_id = ? AND fingerprint = ?", userId, fp);
+export async function findDuplicate(userId: number, fp: string, time: string | null | undefined, excludeId?: number, balanceMinor?: number, ref?: string, loaded?: { id: number; time: string | null; raw_sms: string | null }[]) {
+  const rows = loaded ?? await all<{ id: number; time: string | null; raw_sms: string | null }>("SELECT id, time, raw_sms FROM transactions WHERE user_id = ? AND fingerprint = ?", userId, fp);
   return rows.find((r) => {
     if (r.id === excludeId) return false;
     if (r.time && time && r.time !== time) return false;
@@ -102,7 +102,9 @@ async function applyBalance(account: any, p: ParsedSms): Promise<boolean> {
   return true;
 }
 
-async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>): Promise<PreviewItem & { hash: string; fp?: string }> {
+/** For a preview (nothing is written): the person's message hashes and fingerprints, read once for the whole paste. */
+interface Known { hashes: Set<string>; fps: Map<string, any[]> }
+async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>, known?: Known): Promise<PreviewItem & { hash: string; fp?: string }> {
   let p = parseSms(msg.text, msg.date ?? today());
   const hash = smsHash(msg.text);
   if (p.reversed) {
@@ -116,13 +118,13 @@ async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>
 
   const account = await findAccount(userId, p);
   const accountLabel = account?.name ?? p.paymentMethod;
-  if (batchSeen.has(hash) || await get("SELECT 1 FROM transactions WHERE user_id = ? AND sms_hash = ?", userId, hash) || await get("SELECT 1 FROM seen_sms WHERE user_id = ? AND sms_hash = ?", userId, hash))
+  if (batchSeen.has(hash) || (known ? known.hashes.has(hash) : await get("SELECT 1 FROM transactions WHERE user_id = ? AND sms_hash = ?", userId, hash) || await get("SELECT 1 FROM seen_sms WHERE user_id = ? AND sms_hash = ?", userId, hash)))
     return { status: "duplicate", reason: "This message was already imported", parsed: p, hash, account: accountLabel };
   if (p.class === "balance") return { status: "balance", reason: p.reason, parsed: p, hash, account: accountLabel };
 
   const key = p.merchant?.key ?? merchantKey(p.rawMerchant ?? "");
   const fp = fingerprint({ last4: p.last4, accountId: account?.id, amountMinor: p.amountMinor!, currency: p.currency!, date: p.date!, merchantKey: key, type: p.type! });
-  const dup = batchSeen.has(batchKey(fp, p)) ? { id: -1 } : await findDuplicate(userId, fp, p.time, undefined, p.balanceMinor, p.ref);
+  const dup = batchSeen.has(batchKey(fp, p)) ? { id: -1 } : await findDuplicate(userId, fp, p.time, undefined, p.balanceMinor, p.ref, known ? known.fps.get(fp) ?? [] : undefined);
   const cat = p.type === "income" ? undefined : await resolveCategory(userId, key, p.merchant?.category ?? "uncategorised");
   const category = cat ? (p.merchant?.subcategory && !cat.learned ? `${cat.name} / ${p.merchant.subcategory}` : cat.name) : "Money in";
   if (dup) return { status: "duplicate", reason: "Matches a transaction already recorded", parsed: p, hash, fp, category, account: accountLabel, duplicateOfId: dup.id > 0 ? dup.id : undefined };
@@ -133,16 +135,23 @@ async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>
 const batchKey = (fp: string, p: ParsedSms) => `${fp}|${p.time ?? ""}|${p.balanceMinor ?? ""}|${p.ref ?? ""}`;
 
 export async function previewMessages(userId: number, msgs: IncomingSms[]): Promise<PreviewItem[]> {
-  const seen = new Set<string>();
-  const out: PreviewItem[] = [];
-  // Sequential on purpose: each message is checked against the ones before it.
-  for (const m of msgs) {
-    const { hash, fp, ...item } = await evaluate(userId, m, seen);
-    seen.add(hash);
-    if (fp && item.status === "new") seen.add(batchKey(fp, item.parsed));
-    out.push(item);
-  }
-  return out;
+  return reads.run(new Map(), async () => {
+    const [hashRows, fpRows] = await Promise.all([
+      all<{ h: string }>("SELECT sms_hash h FROM transactions WHERE user_id = ? AND sms_hash IS NOT NULL UNION ALL SELECT sms_hash FROM seen_sms WHERE user_id = ?", userId, userId),
+      all<any>("SELECT id, time, raw_sms, fingerprint FROM transactions WHERE user_id = ?", userId),
+    ]);
+    const known: Known = { hashes: new Set(hashRows.map((r) => r.h)), fps: new Map() };
+    for (const r of fpRows) { const l = known.fps.get(r.fingerprint); if (l) l.push(r); else known.fps.set(r.fingerprint, [r]); }
+    const seen = new Set<string>();
+    const out: PreviewItem[] = [];
+    for (const m of msgs) {
+      const { hash, fp, ...item } = await evaluate(userId, m, seen, known);
+      seen.add(hash);
+      if (fp && item.status === "new") seen.add(batchKey(fp, item.parsed));
+      out.push(item);
+    }
+    return out;
+  });
 }
 
 export async function importMessages(userId: number, msgs: IncomingSms[], source: "sms" | "ingest" = "sms") {

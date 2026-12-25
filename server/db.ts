@@ -175,12 +175,14 @@ async function postgresDriver(url: string): Promise<Driver> {
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   const pool = new pg.Pool({
     connectionString: url,
-    max: Number(process.env.DATABASE_POOL_MAX ?? 3),
-    idleTimeoutMillis: 10_000,
+    max: Number(process.env.DATABASE_POOL_MAX ?? 6),
+    idleTimeoutMillis: 30_000,
     // Supabase requires TLS. With DATABASE_CA set (Supabase dashboard → Database → SSL), the server
     // certificate is verified; without it the connection is still encrypted but not verified.
     ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
   });
+  // A connection dropped while idle is replaced on the next question; without this it would stop the server.
+  pool.on("error", (e) => console.error("Idle database connection dropped:", e.message));
   const wrap = (c: { query: (s: string, p: unknown[]) => Promise<any> }): Exec => ({
     query: async (s, p) => { const r = await c.query(s, p); return { rows: r.rows, rowCount: r.rowCount ?? 0 }; },
   });
@@ -240,7 +242,7 @@ async function init(): Promise<Driver> {
   const present = (await d.base.query(SCHEMA_CHECK, [])).rows[0]?.t;
   if (!present) {
     // A second round trip only on first setup; the advisory lock serialises instances starting together.
-    await d.script(`BEGIN;\nSELECT pg_advisory_xact_lock(727274);\n${SCHEMA}\n${LOCKDOWN}\nCOMMIT;`);
+    await d.script(`BEGIN;\nSELECT pg_advisory_xact_lock(727274);\nDO $mig$ BEGIN IF NOT (${SCHEMA_CHECK}) THEN\n${SCHEMA}\n${LOCKDOWN}\nEND IF; END $mig$;\nCOMMIT;`);
   }
   return d;
 }
@@ -260,7 +262,19 @@ function toPg(sql: string) {
   }
   return out;
 }
+/** While answering one GET (or one message preview), the same question is asked of the database once. */
+export const reads = new AsyncLocalStorage<Map<string, Promise<{ rows: any[]; rowCount: number }>>>();
 async function exec(sql: string, params: P[]) {
+  const seen = reads.getStore();
+  if (!seen || store.getStore()) return send(sql, params);
+  if (!sql.startsWith("SELECT")) { try { return await send(sql, params); } finally { seen.clear(); } } // a write makes earlier answers old
+  const key = sql + JSON.stringify(params);
+  let p = seen.get(key);
+  if (!p) seen.set(key, (p = send(sql, params)));
+  const r = await p;
+  return { rows: r.rows.map((x) => ({ ...x })), rowCount: r.rowCount }; // each asker gets its own rows to change
+}
+async function send(sql: string, params: P[]) {
   const e = store.getStore() ?? (await ready()).base;
   return e.query(toPg(sql), params);
 }

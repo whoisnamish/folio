@@ -136,7 +136,7 @@ export async function recurring(userId: number) {
   const rows = await all<{ merchant: string; merchant_key: string; date: string; amount_minor: number; currency: string }>(
     "SELECT merchant, merchant_key, date, amount_minor, currency FROM transactions WHERE user_id = ? AND type = 'expense' ORDER BY date", userId);
   const groups = new Map<string, typeof rows>();
-  for (const r of rows) groups.set(r.merchant_key + "|" + r.currency, [...(groups.get(r.merchant_key + "|" + r.currency) ?? []), r]);
+  for (const r of rows) { const k = r.merchant_key + "|" + r.currency, g = groups.get(k); if (g) g.push(r); else groups.set(k, [r]); }
   const out: { merchant: string; merchantKey: string; cadence: "monthly" | "weekly"; amountMinor: number; currency: string; lastDate: string; nextExpected: string; occurrences: number }[] = [];
   for (const g of groups.values()) {
     if (g.length < 3) continue;

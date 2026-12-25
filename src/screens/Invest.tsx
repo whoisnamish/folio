@@ -23,7 +23,7 @@ const MASK = "••••••";
 export function Invest() {
   const { version, refresh, go } = useApp();
   const [range, setRange] = useState<Range>("1M");
-  const { data, error, loading } = useLoad(() => api(`/portfolio?range=${range}`), [version, range]);
+  const { data, error, loading } = useLoad(() => api(`/portfolio?range=${range}&quick=1`), [version, range], { then: () => api(`/portfolio?range=${range}`) });
   const [edit, setEdit] = useState<any | "new" | null>(null);
   const [stock, setStock] = useState<string | null>(null);
   const [picked, setSide] = useState<"up" | "down" | null>(null);
@@ -56,6 +56,7 @@ export function Invest() {
   const paid = inr ? null : data.totals.find((t: any) => t.currency === "INR") ?? data.totals[0]; // no price to go by: what was paid
   const foot = !indian.length ? "Only shares on NSE and BSE get a price; these are shown at what you paid."
     : !live.length ? "NSE can't be reached right now, so this is what you paid. Prices come back by themselves."
+    : data.updating ? "Last saved prices. Getting the latest from NSE."
     : live.some((h: any) => h.stale) ? "NSE can't be reached right now, so these are the last prices saved."
     : live.length < indian.length ? "Prices from NSE, a few minutes behind. Shares without a price are left out of the total."
     : "Prices from NSE, a few minutes behind.";

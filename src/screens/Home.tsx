@@ -47,8 +47,8 @@ function SearchHere({ onClose }: { onClose: () => void }) {
 /** Shared by both layouts: data, display currency and the balance converted into it. */
 function useHomeData() {
   const { user, version } = useApp();
-  const home = useLoad(() => api("/home"), [version]);
-  const ov = useLoad<Overview>(() => api("/overview?months=7"), [version]);
+  const home = useLoad(() => api("/home"), [version], { saved: "/home" });
+  const ov = useLoad<Overview>(() => api("/overview?months=7"), [version], { saved: "/overview?months=7" });
   const rates = useRates(user.baseCurrency);
   const [hide, setHide] = useHideAmounts();
   const [shown, setShown] = usePref<string>("folio-display-ccy", user.baseCurrency);
@@ -77,7 +77,7 @@ export function Home() {
 function OverviewScreen() {
   const { user, go, openTxn, openImport, openAccount, openCard, addExpense } = useApp();
   const d = useHomeData();
-  const port = useLoad(() => api("/portfolio?range=1M"), []);
+  const port = useLoad(() => api("/portfolio?range=1M&quick=1"), [], { then: () => api("/portfolio?range=1M") });
   const [frontId, setFrontId] = useState<number | null>(null);
   const data = d.home.data, ov = d.ov.data;
   const first = user.name.split(" ")[0];
@@ -334,7 +334,7 @@ function Cash() {
       <span className="brand"><LogoMark size={30} /><b>Folio</b></span>
       <div className="r">
         <IconBtn icon="search" label="Search" onPointerDown={() => { void loadSearch(); }} onClick={() => { flushSync(() => setFinding(true)); }} />
-        <Suspense fallback={<span className="bell stand" />}><Bell version={version} /></Suspense>
+        <Suspense fallback={<span className="bell stand"><Icon name="bell" /></span>}><Bell version={version} /></Suspense>
         <button className="ava-btn" aria-label="Profile and settings" onClick={() => go("settings")}><Avatar name={first} src={user.avatar} /></button>
       </div>
     </header>

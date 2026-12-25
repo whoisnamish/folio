@@ -180,6 +180,12 @@ test("a long swipe left deletes, Undo keeps it, and leaving the app doesn't lose
   await page.goto("about:blank"); await sleep(700); // left before the five seconds were up
   await page.goto(BASE + "/");
   assert.equal((await txns(page)).length, before - 1);
+  // The phone killed Folio before the delete could be sent: the next opening finishes it.
+  const id = (await txns(page))[0].id;
+  await page.evaluate((i) => localStorage.setItem("folio-owed-deletes", JSON.stringify([i])), id);
+  await page.reload(); await sleep(2500);
+  assert.ok(!(await txns(page)).some((x) => x.id === id));
+  assert.equal(await page.evaluate(() => localStorage.getItem("folio-owed-deletes")), null);
   await ctx.close();
 });
 
