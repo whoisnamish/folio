@@ -7,7 +7,7 @@ import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES, decimals, fromMinor } from "../../shared/money.ts";
-import { fmtDate, formatMoney, todayIso } from "../format.ts";
+import { fmtDate, formatMoney, symbolOf, todayIso } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { haptic } from "../ui/haptics.ts";
 import { Segmented, Sheet, toast, useLoad, useMedia, useSheetClose } from "../ui/kit.tsx";
@@ -49,6 +49,14 @@ export default function AddPopover({ adding, setAdding }: { adding: Adding | nul
   );
 }
 
+/** A second tap on Save lands where the window was: it isn't meant for the page underneath. */
+function guardTaps(ms = 450) {
+  const eat = (e: Event) => { if ((e.target as Element | null)?.closest?.(".toast")) return; e.stopPropagation(); if (e.cancelable) e.preventDefault(); };
+  const kinds = ["pointerdown", "touchend", "click"] as const;
+  for (const k of kinds) addEventListener(k, eat, { capture: true, passive: false });
+  setTimeout(() => { for (const k of kinds) removeEventListener(k, eat, true); }, ms);
+}
+
 function AddForm({ start, copy, done }: Adding & { done: () => void }) {
   const sheet = { dismiss: done };
   const { user, accounts, categories, refresh, openImport } = useApp();
@@ -69,6 +77,7 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
   const [error, setError] = useState("");
   const [dup, setDup] = useState<Partial<typeof f> | null>(null);
   const [busy, setBusy] = useState(false);
+  const lock = useRef(false), sent = useRef({ what: "", id: "" });
   const touch = useMedia("(pointer: coarse)");
   // The card used last, until one is chosen here.
   const chose = useRef(!!f.accountId);
@@ -79,9 +88,9 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
 
   const cash = f.type === "withdrawal", spend = f.type === "expense" || f.type === "refund", dec = decimals(f.currency);
   const amountOk = Number(f.amount) > 0;
-  const symbol = formatMoney(0, f.currency).replace(/[\d.,\s]+/, "");
+  const symbol = symbolOf(f.currency);
   const [whole, frac] = (f.amount || "0").split(".");
-  const shown = Number(whole || 0).toLocaleString("en-US") + (frac !== undefined ? `.${frac}` : "");
+  const shown = Number(whole || 0).toLocaleString(f.currency === "INR" ? "en-IN" : "en-US") + (frac !== undefined ? `.${frac}` : "");
   const cats = categories.filter((c) => (f.type === "transfer" ? c.kind === "transfer" : c.kind === "expense"));
 
   function key(k: string) {
@@ -97,8 +106,8 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
   }
   async function save(over: Partial<typeof f> = {}, force = false) {
     const v = { ...f, ...over };
-    if (busy || !(Number(v.amount) > 0)) return;
-    setBusy(true); setError(""); setDup(null);
+    if (lock.current || !(Number(v.amount) > 0)) return;
+    lock.current = true; setBusy(true); setError(""); setDup(null);
     const isCash = v.type === "withdrawal";
     // No shop typed: the category's name says enough, or the kind of entry it is.
     const merchant = v.merchant.trim() || (isCash ? "Cash withdrawal" : categories.find((c) => c.id === v.categoryId)?.name) || { income: "Money in", refund: "Refund", transfer: "Transfer" }[v.type] || "Expense";
@@ -109,15 +118,19 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
       if (v.type !== "income" && v.categoryId) body.categoryId = v.categoryId;
     }
     if (force) body.force = true;
+    // The same entry sent again after a lost reply carries the same mark, so it is saved once.
+    const what = JSON.stringify(body);
+    if (sent.current.what !== what) sent.current = { what, id: Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("") };
+    body.reqId = sent.current.id;
     try {
       const { transaction: t } = await api("/transactions", { method: "POST", body });
-      markAdded(t.id); haptic("success"); refresh(); sheet.dismiss();
+      markAdded(t.id); haptic("success"); guardTaps(); refresh(); sheet.dismiss();
       toast(`${t.categoryKey === "cash" ? "Cash withdrawal" : t.merchant} · ${formatMoney(t.amountMinor, t.currency)} added`,
         { label: "Undo", onClick: () => { api(`/transactions/${t.id}`, { method: "DELETE" }).then(refresh).catch((e) => toast(e.message)); } }, 5000);
     } catch (e: any) {
       haptic("error"); setError(e.message);
       if (e instanceof ApiError && e.status === 409) setDup(over);
-    } finally { setBusy(false); }
+    } finally { lock.current = false; setBusy(false); }
   }
   /** With no amount yet, the same purchase again; with one typed, it only fills in the shop. */
   function repeat(r: Repeat) {

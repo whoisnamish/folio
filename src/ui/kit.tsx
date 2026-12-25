@@ -28,7 +28,8 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
     const n = ++seq.current;
     setLoading(true);
     fn().then((d) => { loadCache.set(exact, d); loadCache.set(loose, d); if (n === seq.current) { setData(d); setError(null); } })
-      .catch((e) => { if (n === seq.current) setError(e.message); })
+      // No connection, but there is a copy from a moment ago: that is worth more than an error.
+      .catch((e) => { if (n !== seq.current) return; const had = loadCache.get(loose); if (e.status === 0 && had) setData(had as T); else setError(e.message); })
       .finally(() => { if (n === seq.current) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
@@ -43,6 +44,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
  */
 /** Whether the most recent input was the keyboard (focus is only restored visibly for keyboard users). */
 let lastInputWasKeyboard = false;
+export const usedKeyboard = () => lastInputWasKeyboard;
 if (typeof window !== "undefined") {
   window.addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key === "Enter" || e.key === " " || e.key === "Escape") lastInputWasKeyboard = true; }, true);
   window.addEventListener("pointerdown", () => { lastInputWasKeyboard = false; }, true);
@@ -394,15 +396,23 @@ export function useHidden(id: number) {
   return hidden.has(id);
 }
 
+/** Keeps a list honest while rows wait out their undo: true for the ones that are gone for now. */
+export function useHiddenRows() {
+  const [, force] = useState(0);
+  useEffect(() => { const f = () => force((n) => n + 1); hiddenSubs.add(f); return () => { hiddenSubs.delete(f); }; }, []);
+  return (id: number) => hidden.has(id);
+}
+
 export function Skeleton({ h = 120 }: { h?: number }) { return <div className="skeleton" style={{ height: h }} aria-hidden="true" />; }
 
 export function MonthNav({ month, onChange, max }: { month: string; onChange: (m: string) => void; max: string }) {
   const shift = (by: number) => { const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + by, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
-  const label = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const small = useMedia("(max-width: 360px)");
+  const label = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1).toLocaleDateString("en-GB", { month: small ? "short" : "long", year: "numeric" });
   return (
     <div className="row" style={{ gap: 6 }}>
       <button className="icon-btn" aria-label="Previous month" onClick={() => onChange(shift(-1))}><Icon name="back" /></button>
-      <span className="headline num" style={{ minWidth: 132, textAlign: "center" }} aria-live="polite">{label}</span>
+      <span className="headline num" style={{ minWidth: small ? 72 : 132, textAlign: "center", whiteSpace: "nowrap" }} aria-live="polite">{label}</span>
       <button className="icon-btn" aria-label="Next month" disabled={month >= max} style={{ opacity: month >= max ? 0.35 : 1 }} onClick={() => onChange(shift(1))}><Icon name="chevron" /></button>
     </div>
   );

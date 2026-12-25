@@ -77,9 +77,12 @@ income.post("/income/sources", h(async (req, res) => {
       req.user.id, kind, name, currency, recurrence, amt, String(b.notes ?? "").trim().slice(0, 300) || null, now());
     // Expected payments are a schedule only: nothing counts as received until marked so.
     if (amt && b.firstDate)
-      for (let i = 0; i < (recurrence === "none" ? 1 : count); i++)
+      for (let i = 0; i < (recurrence === "none" ? 1 : count); i++) {
+        const on = recurrence === "none" ? b.firstDate : addInterval(b.firstDate, recurrence, i);
+        if (!isDate(on)) break; // past the furthest date that can be edited
         await run("INSERT INTO income_payments(user_id,source_id,expected_date,expected_minor,updated_at) VALUES (?,?,?,?,?)",
-          req.user.id, sid, recurrence === "none" ? b.firstDate : addInterval(b.firstDate, recurrence, i), amt, now());
+          req.user.id, sid, on, amt, now());
+      }
     return sid;
   });
   res.status(201).json({ id });

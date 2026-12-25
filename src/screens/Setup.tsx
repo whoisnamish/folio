@@ -37,26 +37,26 @@ const STEPS = ["hello", "goals", "currency", "income", "budget", "cards", "first
 type Step = (typeof STEPS)[number];
 
 const GOALS = [
-  { id: "spending", obj: "magnifying-glass-tilted-left", tint: "#3d8bff", label: "Track spending", sticker: "See it all", x: 6, y: 10, r: -6 },
-  { id: "budget", obj: "bullseye", tint: "#ff4747", label: "Stick to a budget", sticker: "On budget", x: 46, y: 30, r: 7 },
-  { id: "scholarship", obj: "graduation-cap", tint: "#a35cff", label: "Scholarship", sticker: "Scholarship", x: 8, y: 58, r: 5 },
-  { id: "investing", obj: "chart-increasing", tint: "#1fbf6a", label: "Investments", sticker: "Growing", x: 44, y: 6, r: -5 },
-  { id: "saving", obj: "money-bag", tint: "#ff8a1f", label: "Save up", sticker: "Saving up", x: 40, y: 62, r: -8 },
+  { id: "spending", obj: "search", tint: "#3d8bff", label: "Track spending", sticker: "See it all", x: 6, y: 10, r: -6 },
+  { id: "budget", obj: "target", tint: "#ff4747", label: "Stick to a budget", sticker: "On budget", x: 46, y: 30, r: 7 },
+  { id: "scholarship", obj: "cap", tint: "#a35cff", label: "Scholarship", sticker: "Scholarship", x: 8, y: 58, r: 5 },
+  { id: "investing", obj: "trend", tint: "#1fbf6a", label: "Investments", sticker: "Growing", x: 44, y: 6, r: -5 },
+  { id: "saving", obj: "moneybag", tint: "#ff8a1f", label: "Save up", sticker: "Saving up", x: 40, y: 62, r: -8 },
 ];
 const MONEY_IN = [
-  { id: "scholarship", obj: "graduation-cap", tint: "#a35cff", label: "Scholarship", sticker: "Scholarship", x: 6, y: 10, r: -6 },
-  { id: "allowance", obj: "red-heart", tint: "#ff4f9a", label: "Family", sticker: "From home", x: 46, y: 30, r: 7 },
-  { id: "part-time", obj: "hot-beverage", tint: "#ff8a1f", label: "Part-time job", sticker: "Part-time", x: 8, y: 58, r: 5 },
+  { id: "scholarship", obj: "cap", tint: "#a35cff", label: "Scholarship", sticker: "Scholarship", x: 6, y: 10, r: -6 },
+  { id: "allowance", obj: "heart", tint: "#ff4f9a", label: "Family", sticker: "From home", x: 46, y: 30, r: 7 },
+  { id: "part-time", obj: "coffee", tint: "#ff8a1f", label: "Part-time job", sticker: "Part-time", x: 8, y: 58, r: 5 },
   { id: "salary", obj: "briefcase", tint: "#3d8bff", label: "Salary", sticker: "Payday", x: 44, y: 6, r: -5 },
-  { id: "none", obj: "hourglass-not-done", tint: "#636366", label: "Nothing regular", sticker: "Not yet", x: 40, y: 62, r: -8 },
+  { id: "none", obj: "hourglass", tint: "#636366", label: "Nothing regular", sticker: "Not yet", x: 40, y: 62, r: -8 },
 ];
 const MAIN_CURRENCIES: [string, string, string][] = [
-  ["JPY", "yen-banknote", "#ff8a1f"], ["INR", "coin", "#ffb800"], ["USD", "dollar-banknote", "#1fbf6a"],
-  ["EUR", "euro-banknote", "#3d8bff"], ["GBP", "pound-banknote", "#a35cff"], ["SGD", "dollar-banknote", "#ff4f9a"],
+  ["JPY", "yen", "#ff8a1f"], ["INR", "rupee", "#ffb800"], ["USD", "dollar", "#1fbf6a"],
+  ["EUR", "euro", "#3d8bff"], ["GBP", "pound", "#a35cff"], ["SGD", "dollar", "#ff4f9a"],
 ];
 const BUDGETS: Record<string, number[]> = { JPY: [30000, 50000, 80000, 120000], INR: [10000, 25000, 50000, 100000] };
 const BANKS = ["ICICI Bank", "Axis Bank", "HDFC Bank", "State Bank of India", "Kotak Mahindra Bank", "IDFC FIRST Bank", "Niyo", "Wise", "Revolut", "SMBC", "MUFG", "Mizuho", "Rakuten Bank", "Sony Bank", "PayPay Bank", "Japan Post Bank"];
-const CARD_KINDS = [{ id: "Credit Card", label: "Credit" }, { id: "Debit Card", label: "Debit" }, { id: "Forex Prepaid Card", label: "Prepaid" }, { id: "bank", label: "Bank" }];
+const CARD_KINDS = [{ id: "Credit Card", label: "Credit" }, { id: "Debit Card", label: "Debit" }, { id: "Forex Prepaid Card", label: "Prepaid" }, { id: "bank", label: "Bank" }, { id: "cash", label: "Cash" }];
 /** Folio's own card finishes, chosen like a colour for a new card. */
 const FINISHES: [string, string, string][] = [["graphite", "Platinum", "#3a4a48"], ["ocean", "Frost", "#8fb2c6"], ["mint", "Mint", "#5cc48c"], ["ember", "Copper", "#b8622f"], ["plum", "Signature", "#6a2f55"], ["sand", "Gold", "#d4ac4e"]];
 const ALERT_FOR: Record<string, string> = { spending: "every expense", bills: "bills before they're due", overspend: "budget warnings", spread: "low balances", saving: "your weekly recap" };
@@ -77,6 +77,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
   const [sms, setSms] = useState("");
   const [preview, setPreview] = useState<any[] | null>(null);
   const [firstTxn, setFirstTxn] = useState<{ merchant: string; category: string; amount: string } | null>(null);
+  const example = sms === SAMPLE_MESSAGES[0]; // shown sorted, never saved
   const fresh = (preview ?? []).filter((i) => i.status === "new");
   useEffect(() => {
     if (STEPS[step] !== "first") return;
@@ -85,7 +86,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
     return () => clearTimeout(t);
   }, [sms, step]);
   const [busy, setBusy] = useState(false);
-  const cards = accounts.filter((a) => a.kind === "card" || a.kind === "bank");
+  const cards = accounts.filter((a) => a.kind === "card" || a.kind === "bank" || a.kind === "cash");
   const s = STEPS[step];
   const exit = useLeave();
   // Setup covers the app: hide what's underneath until it starts to leave.
@@ -110,7 +111,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
       else if (s === "income") await save({ profile: { ...profile, incomes } });
       else if (s === "budget") await save({ monthlyBudget: budget === "skip" || budgetValue == null ? null : String(fromMinorFor(budgetValue, currency)), profile });
       else if (s === "first") {
-        if (fresh.length) {
+        if (fresh.length && !example) {
           await api("/sms/import", { body: { text: sms } });
           const t = fresh[0].parsed;
           setFirstTxn({ merchant: t.merchant?.name ?? "Your purchase", category: (fresh[0].category ?? "Sorted").split(" / ")[0], amount: formatMoney(t.amountMinor, t.currency) });
@@ -166,7 +167,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
               </>}
               {s === "currency" && <>
                 <Title lead="Which currency" rest="do you spend in?" sub="Totals and budgets use it. Others convert at live rates." />
-                <div className="ob-hero"><motion.span key={currency} initial={{ scale: 0.6, rotate: -16, opacity: 0 }} animate={{ scale: 1, rotate: -6, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0.45 }}><Obj name={(MAIN_CURRENCIES.find(([c]) => c === currency) ?? ["", "coin"])[1]} size={150} /></motion.span></div>
+                <div className="ob-hero"><motion.span key={currency} initial={{ scale: 0.6, rotate: -16, opacity: 0 }} animate={{ scale: 1, rotate: -6, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0.45 }}><Obj name={(MAIN_CURRENCIES.find(([c]) => c === currency) ?? ["", "coins"])[1]} size={150} /></motion.span></div>
                 <div className="ob-chips">
                   {MAIN_CURRENCIES.map(([c, obj, tint], i) => <Chip key={c} i={i} obj={obj} tint={tint} label={c} on={currency === c} onClick={pick(() => setCurrency(c))} />)}
                   <Select className="ob-more" label="Another currency" value={MAIN_CURRENCIES.some(([c]) => c === currency) ? "" : currency} onChange={(e) => { if (e.target.value) { haptic("selection"); setCurrency(e.target.value); } }}>
@@ -189,7 +190,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
                   <AnimatePresence mode="popLayout">
                     {fresh.length ? (
                       <motion.div key="sorted" className="sc-card" initial={{ opacity: 0, y: 16, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0.25 }}>
-                        <div className="sc-head"><span>Sorted</span><small>{fresh.length} new</small></div>
+                        <div className="sc-head"><span>Sorted</span><small>{example ? "Example, not saved" : `${fresh.length} new`}</small></div>
                         {fresh.slice(0, 3).map((it, i) => (
                           <div key={i} className="sc-tx"><span className="sc-ic"><Icon name="check" /></span>
                             <span className="sc-grow"><b>{it.parsed.merchant?.name ?? "Purchase"}</b><small>{(it.category ?? "").split(" / ")[0]}{it.account ? ` · ${it.account}` : ""}</small></span>
@@ -216,7 +217,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
                   <button className="ob-alt" onClick={() => { setBudget("skip"); setBudgetValue(null); }}>Decide later</button>
                 ) : (
                   <button className="ob-cta" disabled={!canContinue || busy} onClick={next}>
-                    {s === "hello" ? "Let's go" : s === "cards" ? (cards.length ? "Continue" : "Skip for now") : s === "first" ? (fresh.length ? `Sort ${fresh.length === 1 ? "it" : `all ${fresh.length}`}` : "I'll do this later") : s === "budget" ? (budgetSet ? `Lock in ${whole(budgetSet, currency)}` : "Continue") : "Continue"}
+                    {s === "hello" ? "Let's go" : s === "cards" ? (cards.length ? "Continue" : "Skip for now") : s === "first" ? (example ? "Continue" : fresh.length ? `Sort ${fresh.length === 1 ? "it" : `all ${fresh.length}`}` : "I'll do this later") : s === "budget" ? (budgetSet ? `Lock in ${whole(budgetSet, currency)}` : "Continue") : "Continue"}
                   </button>
                 )}
               </div>
@@ -249,7 +250,7 @@ function Budget({ currency, spendMinor, value, chosen, onPick }: { currency: str
     </motion.div>
     <div className="ob-range"><Slider label="Monthly budget" min={min} max={max} step={st} value={v ?? presets[1] ?? presets[0]} onChange={onPick} /></div>
     <div className="ob-chips">
-      {presets.map((p, i) => <Chip key={p} i={i} obj={["seedling", "bullseye", "rocket"][i] ?? "coin"} tint={["#1fbf6a", "#3d8bff", "#a35cff"][i] ?? "#636366"} label={spendMinor ? `${names[i]} · ${whole(p, currency)}` : whole(p, currency)} on={v === p} onClick={() => { haptic("selection"); onPick(p); }} />)}
+      {presets.map((p, i) => <Chip key={p} i={i} obj={["plant", "target", "rocket"][i] ?? "coins"} tint={["#1fbf6a", "#3d8bff", "#a35cff"][i] ?? "#636366"} label={spendMinor ? `${names[i]} · ${whole(p, currency)}` : whole(p, currency)} on={v === p} onClick={() => { haptic("selection"); onPick(p); }} />)}
     </div>
     <div className="ob-hero" style={{ minHeight: 0 }} />
   </>;
@@ -257,20 +258,20 @@ function Budget({ currency, spendMinor, value, chosen, onPick }: { currency: str
 
 /** Cards: a Folio card that shows the bank and last four as they're typed, in the finish they pick. */
 function Cards({ currency, cards, refresh, name }: { currency: string; cards: Account[]; refresh: () => void; name: string }) {
-  const [f, setF] = useState({ bank: "", kind: "Credit Card", last4: "", currency, theme: "graphite" });
+  const [f, setF] = useState({ bank: "", kind: "Credit Card", last4: "", cash: "", currency, theme: "graphite" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const isBank = f.kind === "bank";
-  const ok = f.bank.trim().length > 1 && (isBank || /^\d{4}$/.test(f.last4));
-  const draft = { id: 0, kind: isBank ? "bank" : "card", bank: f.bank || "Your bank", name: f.bank || "Your card", cardType: isBank ? null : f.kind, last4: f.last4 || "0000", currency: f.currency, theme: f.theme, balanceMinor: null } as unknown as Account;
+  const isBank = f.kind === "bank", isCash = f.kind === "cash";
+  const ok = isCash ? !f.cash || Number(f.cash) >= 0 : f.bank.trim().length > 1 && (isBank || /^\d{4}$/.test(f.last4));
+  const draft = { id: 0, kind: isCash ? "cash" : isBank ? "bank" : "card", bank: isCash ? null : f.bank || "Your bank", name: isCash ? "Cash" : f.bank || "Your card", cardType: isBank || isCash ? null : f.kind, last4: isCash ? null : f.last4 || "0000", currency: f.currency, theme: f.theme, balanceMinor: null } as unknown as Account;
   async function add() {
     if (!ok) return;
     setBusy(true); setError("");
     const bank = f.bank.trim();
     try {
-      await api("/accounts", { body: { kind: isBank ? "bank" : "card", bank, cardType: isBank ? null : f.kind, name: isBank ? `${bank} account` : `${bank} ${f.kind}`, last4: f.last4 || null, currency: f.currency, theme: f.theme } });
+      await api("/accounts", { body: isCash ? { kind: "cash", name: "Cash", currency: f.currency, theme: f.theme, ...(f.cash ? { balance: f.cash } : {}) } : { kind: isBank ? "bank" : "card", bank, cardType: isBank ? null : f.kind, name: isBank ? `${bank} account` : `${bank} ${f.kind}`, last4: f.last4 || null, currency: f.currency, theme: f.theme } });
       haptic("success"); refresh();
-      setF({ ...f, bank: "", last4: "" });
+      setF({ ...f, bank: "", last4: "", cash: "" });
     } catch (e: any) { haptic("error"); setError(e.message); }
     finally { setBusy(false); }
   }
@@ -282,18 +283,19 @@ function Cards({ currency, cards, refresh, name }: { currency: string; cards: Ac
         <WalletCard account={draft} />
       </motion.div>
     </div>
-    <TextInput className="ob-gi" list="setup-banks" placeholder="Bank, e.g. Axis Bank" value={f.bank} onChange={(e) => setF({ ...f, bank: e.target.value })} aria-label="Bank or issuer" />
+    {!isCash && <TextInput className="ob-gi" list="setup-banks" placeholder="Bank, e.g. Axis Bank" value={f.bank} onChange={(e) => setF({ ...f, bank: e.target.value })} aria-label="Bank or issuer" />}
     <datalist id="setup-banks">{BANKS.map((b) => <option key={b} value={b} />)}</datalist>
     <div className="ob-pair">
-      <TextInput className="ob-gi" inputMode="numeric" maxLength={4} placeholder={isBank ? "Last 4 (optional)" : "Last 4 digits"} value={f.last4} onChange={(e) => setF({ ...f, last4: e.target.value.replace(/\D/g, "").slice(0, 4) })} aria-label="Last four digits" />
+      {isCash ? <TextInput className="ob-gi" inputMode="decimal" placeholder="How much you have" value={f.cash} onChange={(e) => setF({ ...f, cash: e.target.value.replace(/[^\d.]/g, "") })} aria-label="Cash you have" />
+      : <TextInput className="ob-gi" inputMode="numeric" maxLength={4} placeholder={isBank ? "Last 4 (optional)" : "Last 4 digits"} value={f.last4} onChange={(e) => setF({ ...f, last4: e.target.value.replace(/\D/g, "").slice(0, 4) })} aria-label="Last four digits" />}
       <Select label="Card currency" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
     </div>
     <div className="ob-dots" role="group" aria-label="Type">{CARD_KINDS.map((k) => <button key={k.id} className={`ob-dot ${f.kind === k.id ? "on" : ""}`} aria-pressed={f.kind === k.id} onClick={() => { haptic("selection"); setF({ ...f, kind: k.id }); }}>{k.label}</button>)}</div>
     <div className="ob-dots" role="group" aria-label="Finish">{FINISHES.map(([id, label, c]) => <button key={id} className={`ob-dot ${f.theme === id ? "on" : ""}`} aria-pressed={f.theme === id} onClick={() => { haptic("selection"); setF({ ...f, theme: id }); }}><i style={{ background: c }} />{label}</button>)}</div>
     {error && <p className="ob-error" role="alert">{error}</p>}
-    <button className="ob-alt" disabled={!ok || busy} onClick={add}><Icon name="plus" />Add {isBank ? "account" : "card"}</button>
+    <button className="ob-alt" disabled={!ok || busy} onClick={add}><Icon name="plus" />Add {isCash ? "cash" : isBank ? "account" : "card"}</button>
     {cards.length > 0 && <div className="ob-added">{cards.map((a) => (
-      <div key={a.id}><Obj name="credit-card" size={24} /><span>{a.bank ?? a.name}{a.last4 ? ` ••${a.last4}` : ""}</span><small>{a.currency}</small><button aria-label={`Remove ${a.name}`} onClick={() => remove(a)}><Icon name="x" /></button></div>
+      <div key={a.id}><Obj name="card" size={24} /><span>{a.bank ?? a.name}{a.last4 ? ` ••${a.last4}` : ""}</span><small>{a.currency}</small><button aria-label={`Remove ${a.name}`} onClick={() => remove(a)}><Icon name="x" /></button></div>
     ))}</div>}
     <span className="ob-fine" style={{ textAlign: "left" }}>{name ? `Shown as ${name}'s card. ` : ""}Never the full number or CVV.</span>
   </>;
@@ -315,11 +317,11 @@ function Plan({ first, currency, budgetMinor, spendMinor, problems, goals, cards
   const [push, setPush] = useState<string | null>(null);
   useEffect(() => { pushState().then(setPush).catch(() => setPush("unsupported")); }, []);
   const rows: [string, string, string][] = [
-    ...(budgetMinor != null ? [["bullseye", "Monthly budget", `${whole(budgetMinor, currency)} · ${whole(daily!, currency)} a day`] as [string, string, string]] : []),
-    ...(keep != null ? [["seedling", "On track to keep", `${whole(keep, currency)} this year`] as [string, string, string]] : []),
+    ...(budgetMinor != null ? [["target", "Monthly budget", `${whole(budgetMinor, currency)} · ${whole(daily!, currency)} a day`] as [string, string, string]] : []),
+    ...(keep != null ? [["plant", "On track to keep", `${whole(keep, currency)} this year`] as [string, string, string]] : []),
     ["bell", "Alerts on", alerts.join(" and ").replace(/^./, (c) => c.toUpperCase())],
     ...(firstTxn ? [["receipt", "First expense, sorted", `${firstTxn.merchant} · ${firstTxn.category} · ${firstTxn.amount}`] as [string, string, string]] : []),
-    ["credit-card", "Cards", cards ? `${cards} added` : "Add them from Home"],
+    ["card", "Cards", cards ? `${cards} added` : "Add them from Home"],
   ];
   void goals;
   return <>
@@ -337,7 +339,7 @@ function Plan({ first, currency, budgetMinor, spendMinor, problems, goals, cards
       {push === "off" && (
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, delay: 0.5 + rows.length * 0.08 }}>
           <button onClick={() => enablePush().then((st) => { setPush(st); if (st === "on") haptic("success"); }).catch(() => {})}>
-            <Obj name="mobile-phone-with-arrow" size={30} /><span className="k"><b>Turn on notifications</b><small>Hear the moment money moves</small></span><Icon name="chevron" />
+            <Obj name="phone" size={30} /><span className="k"><b>Turn on notifications</b><small>Hear the moment money moves</small></span><Icon name="chevron" />
           </button>
         </motion.div>
       )}

@@ -103,3 +103,18 @@
 @media (max-width: 899px) { .sky .clouds.on { opacity: 0.42; } }
 
 @media (max-width: 350px) { .m-folder .v { font-size: calc(27px * var(--fit, 1)); } }
+
+/* ---- small and very large screens, long amounts */
+.tx .a { max-width: 62%; } .tx .a b { white-space: nowrap; } .rt small.wrap { white-space: normal; } .stat b.long { font-size: 16px; letter-spacing: -0.03em; }
+.bud-top { flex-wrap: wrap; row-gap: 8px; }
+@media (min-width: 560px) and (max-width: 899px) { .folder3 { max-width: 440px; margin-inline: auto; } }
+input[type="date"], input[type="time"] { min-width: 0; } .fl-form input[type="date"] { letter-spacing: -0.03em; }
+/* Forced colours (Windows contrast themes): what is chosen, and what is a button, must still show. */
+@media (forced-colors: active) {
+  .btn, .fab, .bell, .chip, .circle, .icon-btn, .xp-pill, .ad-keys button, [data-glass-host], .gt, .segmented, .panel, .card, .tile2, .f-paper .bcard { border: 1px solid ButtonBorder; }
+  .chip[aria-pressed="true"], .gt [aria-selected="true"], .gt .on, .segmented [aria-pressed="true"], [role="tab"][aria-selected="true"], .side-link[aria-current], .pill[aria-current] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
+.f-body .ccy-pill, .ccy-pill { color: var(--ink); } .ccy-pill svg.chev { color: var(--ink-2); }
+/* Text straight on the sky, with no panel behind it. */
+.sky-note, .pl-empty small { color: var(--t2, var(--ink-2)); text-shadow: var(--ts, none); } .pl-empty b, .pl-empty svg { color: var(--t1, var(--ink)); text-shadow: var(--ts, none); }
+.rc-row > span:last-child { max-width: 46vw; } .rc-row.rc-all { grid-template-columns: 50px minmax(0, 1fr) auto auto; gap: 8px; }

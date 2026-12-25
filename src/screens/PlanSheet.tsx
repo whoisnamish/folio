@@ -7,7 +7,7 @@ import { useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { fromMinor } from "../../shared/money.ts";
-import { fmtDate, formatMoney, todayIso } from "../format.ts";
+import { fmtDate, formatMoney, symbolOf, todayIso } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Sheet, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { CategoryChips, Pill, PillSelect } from "../ui/Pills.tsx";
@@ -24,6 +24,10 @@ export interface PlanView {
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const short = (d: string) => fmtDate(d, { day: "numeric", month: "short" });
 
+/** Stands for spending with no card, which is what a deleted card's spending becomes. */
+const NO_CARD = 0;
+/** The last day of a month that starts on `d`: 5 Dec runs to 4 Jan. */
+const monthFrom = (d: string) => { const [y, m, day] = d.split("-").map(Number), last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return addDays(new Date(Date.UTC(y, m, Math.min(day, last))).toISOString().slice(0, 10), -1); };
 export function PlansSection() {
   const { version } = useApp();
   const { data } = useLoad(() => api<{ plans: PlanView[] }>("/plans"), [version]);
@@ -69,18 +73,18 @@ export function PlanSheet({ plan, onClose }: { plan: PlanView | "new"; onClose: 
   const [f, setF] = useState({
     name: p?.name ?? "", amount: p ? String(fromMinor(p.amountMinor, p.currency)) : "", repeat: p?.repeat ?? "once",
     startDate: p?.startDate ?? today, endDate: p?.endDate ?? addDays(today, 30),
-    accountIds: p?.accountIds ?? [], categoryIds: p?.categoryIds ?? [], excludedIds: p?.excludedIds ?? [],
+    accountIds: (p?.accountIds ?? []).filter((id) => id === NO_CARD || accounts.some((a) => a.id === id)), categoryIds: (p?.categoryIds ?? []).filter((id) => categories.some((c) => c.id === id)), excludedIds: (p?.excludedIds ?? []).filter((id) => categories.some((c) => c.id === id)),
   });
   const [leaveOut, setLeaveOut] = useState((p?.excludedIds.length ?? 0) > 0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const cats = categories.filter((c) => c.kind === "expense");
-  const symbol = formatMoney(0, user.baseCurrency).replace(/[\d.,\s]+/, "");
+  const symbol = symbolOf(user.baseCurrency);
   const ok = Number(f.amount) > 0 && f.name.trim() !== "" && f.endDate >= f.startDate;
 
   // A weekly or monthly plan is one period long; keep the end inside it when the repeat changes.
   function setRepeat(repeat: typeof f.repeat) {
-    const end = repeat === "weekly" ? addDays(f.startDate, 6) : repeat === "monthly" ? addDays(f.startDate, 29) : f.endDate;
+    const end = repeat === "weekly" ? addDays(f.startDate, 6) : repeat === "monthly" ? monthFrom(f.startDate) : f.endDate;
     setF({ ...f, repeat, endDate: repeat === "once" ? f.endDate : end });
   }
   async function save() {
@@ -95,7 +99,7 @@ export function PlanSheet({ plan, onClose }: { plan: PlanView | "new"; onClose: 
     if (!p || !(await confirmAction({ title: `Delete “${p.name}”?`, message: "Your transactions stay as they are.", confirm: "Delete Plan", destructive: true }))) return;
     try { await api(`/plans/${p.id}`, { method: "DELETE" }); refresh(); toast("Plan deleted"); sheet.dismiss(); } catch (e: any) { setError(e.message); }
   }
-  const walletLabel = f.accountIds.length === 0 ? "All wallets" : f.accountIds.length === 1 ? accounts.find((a) => a.id === f.accountIds[0])?.name ?? "1 wallet" : `${f.accountIds.length} wallets`;
+  const walletLabel = f.accountIds.length === 0 ? "All wallets" : f.accountIds.length === 1 ? (f.accountIds[0] === NO_CARD ? "No card" : accounts.find((a) => a.id === f.accountIds[0])?.name ?? "1 wallet") : `${f.accountIds.length} wallets`;
 
   return (
     <Sheet closeRef={sheet.ref} title={p ? p.name : "New plan"} onClose={onClose} variant="plain">
@@ -117,7 +121,7 @@ export function PlanSheet({ plan, onClose }: { plan: PlanView | "new"; onClose: 
 
       <div className="xp-pills">
         <Pill icon="calendar" label={`${short(f.startDate)} to ${short(f.endDate)}`} chevron={null} className="xp-dates">
-          <input type="date" className="xp-date" value={f.startDate} aria-label="Starts" onChange={(e) => e.target.value && setF({ ...f, startDate: e.target.value, endDate: f.endDate < e.target.value ? e.target.value : f.endDate })} />
+          <input type="date" className="xp-date" value={f.startDate} aria-label="Starts" onChange={(e) => e.target.value && setF({ ...f, startDate: e.target.value, endDate: f.repeat === "monthly" ? monthFrom(e.target.value) : f.repeat === "weekly" ? addDays(e.target.value, 6) : f.endDate < e.target.value ? e.target.value : f.endDate })} />
           <input type="date" className="xp-date" value={f.endDate} min={f.startDate} aria-label="Ends" onChange={(e) => e.target.value && setF({ ...f, endDate: e.target.value })} />
         </Pill>
         <WalletPicker label={walletLabel} accounts={accounts} value={f.accountIds} onChange={(accountIds) => setF({ ...f, accountIds })} />
@@ -154,7 +158,7 @@ function WalletPicker({ label, accounts, value, onChange }: { label: string; acc
       {open && (
         <div className="xp-chips xp-wallets" role="group" aria-label="Wallets to count">
           <button type="button" className="xp-chip" aria-pressed={value.length === 0} onClick={() => onChange([])}>All wallets</button>
-          {accounts.map((a) => (
+          {[...(value.includes(NO_CARD) ? [{ id: NO_CARD, name: "No card", last4: null }] : []), ...accounts].map((a) => (
             <button key={a.id} type="button" className="xp-chip" aria-pressed={value.includes(a.id)} onClick={() => onChange(value.includes(a.id) ? value.filter((x) => x !== a.id) : [...value, a.id])}>
               {a.name}{a.last4 ? ` ••${a.last4}` : ""}
             </button>

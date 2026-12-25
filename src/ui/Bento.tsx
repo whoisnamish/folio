@@ -1,7 +1,7 @@
 /**
  * Onboarding's visual language: Folio's night (dark glass over the dot-cloud sky, Folio green) with
- * tactile, glossy objects — a wallet of real card art, stickers that land on a board when you pick
- * a chip, 3D objects (Microsoft's Fluent Emoji, MIT licence, public/obj/LICENSE.txt), and two-tone
+ * tactile objects: a wallet of real card art, stickers that land on a board when you pick
+ * a chip, icons from the app's one pack, and two-tone
  * titles: the first line white, the rest grey.
  */
 import { AnimatePresence, motion } from "motion/react";
@@ -10,9 +10,9 @@ import { Odometer } from "./parts.tsx";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
-/** A 3D object from public/obj. */
+/** One of the app's icons at any size, on a chip, a sticker or alone. */
 export function Obj({ name, size = 44, className = "" }: { name: string; size?: number; className?: string }) {
-  return <img className={`ob-obj ${className}`} src={`/obj/${name}.webp`} width={size} height={size} alt="" draggable={false} decoding="async" />;
+  return <span className={`ob-obj ${className}`} style={{ width: size, height: size }} aria-hidden="true"><Icon name={name} width={size * 0.8} height={size * 0.8} /></span>;
 }
 
 /**
@@ -50,7 +50,7 @@ export function Title({ lead, rest, sub, center = false }: { lead: React.ReactNo
   );
 }
 
-/** A choice as a pill: a 3D object in a coloured disc and a label; white when chosen. */
+/** A choice as a pill: an icon in a coloured disc and a label; white when chosen. */
 export function Chip({ obj, label, tint, on, onClick, i = 0 }: { obj: string; label: string; tint: string; on: boolean; onClick: () => void; i?: number }) {
   return (
     <motion.button className={`ob-chip ${on ? "on" : ""}`} aria-pressed={on} onClick={onClick}

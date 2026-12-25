@@ -1,7 +1,7 @@
 /** Small shared pieces of the reference look: amounts, flags, square sparklines, transaction rows. */
 import { useMemo } from "react";
 import type { Txn } from "../api.ts";
-import { fmtShort, formatMoney, slotColor } from "../format.ts";
+import { MASK, amountsHidden, fmtShort, formatMoney, slotColor } from "../format.ts";
 import { decimals, fromMinor } from "../../shared/money.ts";
 import { api } from "../api.ts";
 import { Icon } from "./Icon.tsx";
@@ -11,11 +11,11 @@ import { useApp } from "../ctx.ts";
 import { SwipeRow } from "./SwipeRow.tsx";
 import { canFile, deleteTxn, openCategory, openRowMenu } from "./txnActions.tsx";
 
-export const MASK = "••••••";
+export { MASK };
 
 /** "$1,240.00" with the decimals greyed, as in the reference. `sign` prefixes +/−. */
 export function Amt({ minor, ccy, hide = false, sign, className = "", roll }: { minor: number; ccy: string; hide?: boolean; sign?: "+" | "−"; className?: string; roll?: boolean }) {
-  if (hide) return <span className={`amt ${className}`}>{MASK}</span>;
+  if (hide || amountsHidden()) return <span className={`amt ${className}`}>{MASK}</span>;
   const s = formatMoney(Math.abs(minor), ccy);
   if (roll) return <span className={`amt ${className}`}>{sign}<Odometer text={s} /></span>;
   // Only a real fractional part is greyed (¥77,618 has none; $579.02 does).
@@ -97,7 +97,7 @@ const justAdded = (id: number) => added.id === id && Date.now() - added.at < 600
 export function TxnMark({ t, className = "ic", children }: { t: Txn; className?: string; children?: React.ReactNode }) {
   const ride = t.merchant === "Bus" ? "bus" : t.merchant === "Train" ? "train" : null, known = t.categoryKey && t.categoryKey !== "uncategorised";
   const tint = t.type === "income" || t.type === "refund" ? "var(--positive)" : ride ? "#3d8bff" : slotColor(t.categorySlot);
-  return <MerchantLogo merchant={t.merchant} className={className} fallback={<span className={`${className} mark`} style={{ ["--tint" as any]: tint }}>{ride || t.type !== "expense" || known ? <Icon name={ride ?? txnIcon(t)} /> : <b>{[...t.merchant][0]?.toUpperCase()}</b>}{children}</span>}>{children}</MerchantLogo>;
+  return <MerchantLogo merchant={t.merchant} className={className} fallback={<span className={`${className} mark`} style={{ ["--tint" as any]: tint }}>{ride || t.type !== "expense" || known ? <Icon name={ride ?? txnIcon(t)} /> : t.merchant === "Expense" ? <Icon name="wallet" /> : <b>{[...t.merchant][0]?.toUpperCase()}</b>}{children}</span>}>{children}</MerchantLogo>;
 }
 
 /** Tap opens it; swipe left deletes, swipe right changes the category, press and hold shows every action. `still` is a plain copy. */
@@ -111,7 +111,7 @@ export function TxRow({ t, onClick, hide = false, still = false }: { t: Txn; onC
   const row = (
     <button type="button" className={`tx${justAdded(t.id) ? " tx-arrive" : ""}`} onClick={onClick}>
       <TxnMark t={t}>{t.isNew && <i className="new" aria-label="New" />}</TxnMark>
-      <span className="t"><b>{t.merchant}</b><small>{ride ?? where} · {fmtShort(t.date)}</small></span>
+      <span className="t"><b>{t.merchant}</b><small>{fmtShort(t.date)} · {ride ?? where}</small></span>
       <span className="a">
         <b className={inflow ? "in" : ""}><Amt minor={t.amountMinor} ccy={t.currency} hide={hide} sign={inflow ? "+" : t.type === "transfer" ? undefined : "−"} /></b>
         <small className={t.needsReview ? "pending" : ""}>{what}</small>

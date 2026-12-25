@@ -3,11 +3,10 @@ import { liveRates } from "./fxlive.js";
 import { all, get } from "../db.js";
 import type { User } from "../auth.js";
 import { convertMinor } from "../../shared/money.js";
+import { localNow } from "../zone.js";
 
-export const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+/** Today where the person is (see zone.ts). */
+export const today = () => localNow().date;
 export const thisMonth = () => today().slice(0, 7);
 export const daysInMonth = (month: string) => new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
 export function shiftMonth(month: string, by: number) {

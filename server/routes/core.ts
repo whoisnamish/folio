@@ -1,17 +1,19 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { all, get, run, insert, now, tx } from "../db.js";
-import { freshSession, HttpError, normal, parseProfile, PASS_MAX, publicUser, type Profile, type User } from "../auth.js";
+import { freshSession, HttpError, limit, normal, parseProfile, PASS_MAX, publicUser, type Profile, type User } from "../auth.js";
 import { ACCENTS } from "../../shared/accents.js";
 import { suggestTheme } from "../../shared/cardThemes.js";
 import { MAX_WATCH, SYMBOL_RE } from "../../shared/tradingview.js";
 import { encrypt, randomToken, sha256, verifyPassword } from "../crypto.js";
-import { CURRENCIES, convertMinor, toMinor } from "../../shared/money.js";
+import { CURRENCIES, convertMinor, fromMinor, toMinor } from "../../shared/money.js";
 import { identifyMerchant, merchantKey, plainMerchant, rideRoute } from "../../shared/merchants.js";
 import { messagesFromFile, splitMessages } from "../../shared/sms.js";
 import { categoryByKey, ensureWallet, fingerprint, findDuplicate, importMessages, previewMessages, resolveCategory, type IncomingSms } from "../services/ingest.js";
 import { homeInsights } from "../services/insights.js";
 import { liveRates } from "../services/fxlive.js";
-import { afterTransactions, budgetCheck, testPush, vapidKeys } from "../services/notify.js";
+import { moveCash } from "../services/cash.js";
+import { localNow } from "../zone.js";
+import { afterTransactions, budgetCheck, isPushAddress, testPush, vapidKeys } from "../services/notify.js";
 import { NOTIFY_KINDS } from "../auth.js";
 import { incomeSummary, monthComparison, monthSummary, rates, recurring, shiftMonth, spending, thisMonth, today, userRow } from "../services/summary.js";
 
@@ -29,7 +31,9 @@ export const dateOk = (v: unknown) => {
   if (s > new Date(Date.now() + 366 * 864e5).toISOString().slice(0, 10)) bad("Enter a date within the next year.");
   return s;
 };
-const monthOf = (v: unknown) => (/^\d{4}-\d{2}$/.test(String(v ?? "")) ? String(v) : thisMonth());
+/** The date if it is a real one in range, or nothing: a bad date on a message is dropped, not saved. */
+const realDate = (v: unknown) => { try { return dateOk(String(v ?? "").slice(0, 10)); } catch { return undefined; } };
+const monthOf = (v: unknown) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(v ?? "")) ? String(v) : thisMonth());
 const amount = (v: unknown, currency: string) => {
   // Only a number or a string: String([1]) would otherwise read an array as "1".
   if (typeof v !== "string" && typeof v !== "number") bad("Enter an amount greater than zero.");
@@ -37,13 +41,17 @@ const amount = (v: unknown, currency: string) => {
   if (m == null && /^\s*[\d,]{16,}(\.\d*)?\s*$/.test(String(v))) bad("That amount is too large.");
   return m != null && m > 0 ? m : bad("Enter an amount greater than zero.");
 };
+/** A budget or a limit: an amount, or none ("", 0 and null all mean "no limit"). */
+const limitOf = (v: unknown, currency: string) => (v === null || v === "" || ((typeof v === "string" || typeof v === "number") && toMinor(String(v), currency) === 0 && !/[1-9]/.test(String(v))) ? null : amount(v, currency));
 /** Text as typed, minus control characters (NUL, bidi overrides that reverse how text displays), trimmed and capped. */
-export const text = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+const clean = (v: unknown) => String(v ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim();
+/** Cut by whole characters, so an emoji at the end is never halved. */
+export const text = (v: unknown, max: number) => [...clean(v)].slice(0, max).join("");
 /** A row id from a URL or a body: digits only, so "abc" or "1 OR 1=1" is simply not found. */
 export const idOf = (v: unknown): number => {
   const s = String(v ?? "");
   if (!/^\d{1,15}$/.test(s)) throw new HttpError(404, "Not found.");
-  return Number(s);
+  return Number(s) <= 2147483647 ? Number(s) : 0; // past what a row can be numbered: matches none
 };
 /** Row must belong to the signed-in user; anything else is reported as missing. */
 async function owned<T = any>(table: string, id: unknown, userId: number): Promise<T> {
@@ -60,14 +68,38 @@ const PROBLEMS = ["spending", "bills", "spread", "overspend", "saving"];
 
 // ---------- profile and settings ----------
 core.get("/me", h(async (req, res) => res.json({ user: publicUser(req.user) })));
+/**
+ * Changing the main currency carries every amount kept in it (budget, limits, plans, the goal) over at
+ * today's rate, to a whole number. Returns how to convert one, or nothing when there is nothing to carry.
+ */
+async function changeBase(u: User, to: string) {
+  const n = await get<{ n: number }>("SELECT (SELECT COUNT(*) FROM categories WHERE user_id = ? AND budget_minor IS NOT NULL) + (SELECT COUNT(*) FROM plans WHERE user_id = ?) AS n", u.id, u.id);
+  if (!n?.n && u.monthly_budget_minor == null && !u.emergency_goal && !parseProfile(u.profile).spendMinor) return null;
+  const own = (await rates(u))[to];
+  const live = own ? null : (await liveRates(u.base_currency, [to])).rates[to];
+  const rate = own ? 1 / own : live;
+  if (!rate) throw new HttpError(503, "Today's exchange rate isn't available, so your budget can't be converted. Try again in a few minutes.");
+  const whole = toMinor("1", to)!;
+  return (minor: number) => Math.max(whole, Math.round(convertMinor(minor, u.base_currency, to, rate) / whole) * whole);
+}
 core.patch("/me", h(async (req, res) => {
   const u = req.user, b = req.body;
   const base = b.baseCurrency !== undefined ? ccy(b.baseCurrency) : u.base_currency;
   let budget = u.monthly_budget_minor;
-  if (b.monthlyBudget !== undefined) budget = b.monthlyBudget === null || b.monthlyBudget === "" ? null : amount(b.monthlyBudget, base);
+  if (b.monthlyBudget !== undefined) budget = limitOf(b.monthlyBudget, base);
+  const convert = base === u.base_currency ? null : await changeBase(u, base);
+  if (convert && b.monthlyBudget === undefined && budget != null) budget = convert(budget);
   const th = b.alertThreshold !== undefined ? Math.min(100, Math.max(50, Math.round(Number(b.alertThreshold)) || 80)) : u.alert_threshold;
   const name = b.name !== undefined ? text(b.name, 60) || bad("Enter your name.") : u.name;
-  await run("UPDATE users SET name=?, base_currency=?, monthly_budget_minor=?, alert_threshold=? WHERE id=?", name, base, budget, th, u.id);
+  await tx(async () => {
+    await run("UPDATE users SET name=?, base_currency=?, monthly_budget_minor=?, alert_threshold=? WHERE id=?", name, base, budget, th, u.id);
+    if (!convert) return;
+    for (const c of await all<{ id: number; budget_minor: number }>("SELECT id, budget_minor FROM categories WHERE user_id = ? AND budget_minor IS NOT NULL", u.id)) await run("UPDATE categories SET budget_minor=? WHERE id=?", convert(c.budget_minor), c.id);
+    for (const p of await all<{ id: number; amount_minor: number }>("SELECT id, amount_minor FROM plans WHERE user_id = ?", u.id)) await run("UPDATE plans SET amount_minor=? WHERE id=?", convert(p.amount_minor), p.id);
+    const g = readGoal(u.emergency_goal);
+    if (g) await run("UPDATE users SET emergency_goal=? WHERE id=?", JSON.stringify({ ...g, targetMinor: convert(g.targetMinor), savedMinor: g.savedMinor ? convert(g.savedMinor) : 0 }), u.id);
+  });
+  if (convert) { const pr = parseProfile(u.profile); if (pr.spendMinor) { u.profile = JSON.stringify({ ...pr, spendMinor: convert(pr.spendMinor) }); await run("UPDATE users SET profile=? WHERE id=?", u.profile, u.id); } }
   if (b.notify && typeof b.notify === "object") {
     const cur = publicUser(u).notify as Record<string, boolean>;
     for (const k of NOTIFY_KINDS) if (typeof b.notify[k] === "boolean") cur[k] = b.notify[k];
@@ -115,7 +147,8 @@ core.patch("/me", h(async (req, res) => {
 }));
 core.post("/me/ingest-token", h(async (req, res) => {
   const token = `folio_${randomToken(24)}`;
-  await run("UPDATE users SET ingest_token_hash = ? WHERE id = ?", sha256(token), req.user.id);
+  // Each shortcut has its own key: making the Wallet one leaves the bank-message one working.
+  await run(`UPDATE users SET ${req.body?.kind === "wallet" ? "ingest_wallet_hash" : "ingest_token_hash"} = ? WHERE id = ?`, sha256(token), req.user.id);
   res.json({ token }); // shown once; only its hash is stored
 }));
 /** How the two automations are doing: how many transactions each has added, and the latest. */
@@ -125,20 +158,23 @@ core.get("/automation", h(async (req, res) => {
   const of = (s: string) => { const r = rows.find((x) => x.source === s); return { count: r?.n ?? 0, last: r?.last ?? null }; };
   const review = await get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ? AND needs_review = 1", req.user.id);
   let last = null; try { last = req.user.ingest_last ? JSON.parse(req.user.ingest_last) : null; } catch { /* ignore */ }
-  res.json({ hasToken: !!req.user.ingest_token_hash, sms: of("ingest"), wallet: of("wallet"), needsReview: review?.n ?? 0, last });
+  res.json({ hasToken: !!(req.user.ingest_token_hash || req.user.ingest_wallet_hash), keys: { sms: !!req.user.ingest_token_hash, wallet: !!req.user.ingest_wallet_hash }, sms: of("ingest"), wallet: of("wallet"), needsReview: review?.n ?? 0, last });
 }));
-core.delete("/me/ingest-token", h(async (req, res) => { await run("UPDATE users SET ingest_token_hash = NULL WHERE id = ?", req.user.id); res.json({ ok: true }); }));
+core.delete("/me/ingest-token", h(async (req, res) => { await run("UPDATE users SET ingest_token_hash = NULL, ingest_wallet_hash = NULL WHERE id = ?", req.user.id); res.json({ ok: true }); }));
 core.delete("/me", h(async (req, res) => {
   // Deleting everything can't be undone, so a session alone isn't enough: the password again, or
   // (for accounts made with Google, which have no password of their own) a sign-in in the last ten minutes.
   const pw = typeof req.body?.password === "string" && req.body.password.length <= PASS_MAX ? req.body.password : "";
   const noPassword = req.user.pass_hash.startsWith("google$");
+  if (pw) await limit(`del:${req.user.id}`, 5, 900e3);
   if (pw) {
     if (!((await verifyPassword(normal(pw), req.user.pass_hash)) || (await verifyPassword(pw, req.user.pass_hash)))) throw new HttpError(403, "That password is incorrect.");
   } else if (!(noPassword && freshSession(req))) {
     throw new HttpError(403, noPassword ? "For your safety, sign in with Google again, then delete your account within 10 minutes." : "Enter your password to delete your account.");
   }
   await run("DELETE FROM users WHERE id = ?", req.user.id); // cascades to every table
+  // The sign-in counters are kept by address: they go too.
+  await run("DELETE FROM rate_hits WHERE right(key, ?) = ?", req.user.email.length + 1, `:${req.user.email}`);
   res.setHeader("Set-Cookie", "folio_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
   res.json({ ok: true });
 }));
@@ -217,16 +253,25 @@ function addPeriod(d: string, repeat: string, n: number) {
 function currentPeriod(p: any, now = today()) {
   if (p.repeat === "once" || now < p.start_date) return { from: p.start_date as string, to: p.end_date as string };
   const len = Math.round((dayMs(p.end_date) - dayMs(p.start_date)) / 864e5);
+  const before = (d: string) => isoDay(dayMs(d) - 864e5);
+  // A plan for a whole month runs up to the next one, however many days that month has.
+  const whole = p.repeat === "monthly" && p.end_date >= before(addPeriod(p.start_date, "monthly", 1));
+  const period = (k: number) => {
+    const from = addPeriod(p.start_date, p.repeat, k), next = before(addPeriod(p.start_date, p.repeat, k + 1)), to = isoDay(dayMs(from) + len * 864e5);
+    return { from, to: whole || to > next ? next : to };
+  };
   let k = 0;
   while (k < 1000 && addPeriod(p.start_date, p.repeat, k + 1) <= now) k++;
-  const from = addPeriod(p.start_date, p.repeat, k);
-  return { from, to: isoDay(dayMs(from) + len * 864e5) };
+  // Between two periods, the one that's coming.
+  return period(k).to < now ? period(k + 1) : period(k);
 }
+/** In a plan's list of cards: spending with no card, which is what a deleted card's spending becomes. */
+const NO_CARD = 0;
 async function planOut(u: User, p: any) {
   const accounts = ids(p.account_ids), cats = ids(p.category_ids), left = ids(p.excluded_ids);
   const { from, to } = currentPeriod(p);
   const s = await spending(u, from, to, (r) =>
-    (!accounts.length || (r.account_id != null && accounts.includes(r.account_id))) &&
+    (!accounts.length || accounts.includes(r.account_id ?? NO_CARD)) &&
     (!cats.length || (r.category_id != null && cats.includes(r.category_id))) &&
     !(r.category_id != null && left.includes(r.category_id)));
   const now = today();
@@ -247,16 +292,17 @@ async function planFields(req: Request) {
   const b = req.body ?? {}, uid = req.user.id;
   const name = text(b.name, 60) || bad("Give the plan a name.");
   const amountMinor = amount(b.amount, req.user.base_currency);
-  const repeat = REPEATS.includes(b.repeat) ? b.repeat : "once";
+  const repeat = b.repeat === undefined ? "once" : REPEATS.includes(b.repeat) ? b.repeat : bad("A plan can run once, every week or every month.");
   const start = dateOk(b.startDate), end = dateOk(b.endDate);
   if (end < start) bad("The plan has to end on or after the day it starts.");
   if (dayMs(end) - dayMs(start) > 366 * 864e5) bad("A plan can cover a year at most.");
   if (repeat === "weekly" && dayMs(end) - dayMs(start) >= 7 * 864e5) bad("A weekly plan can't be longer than a week.");
-  if (repeat === "monthly" && end > addPeriod(start, "monthly", 1)) bad("A monthly plan can't be longer than a month.");
+  if (repeat === "monthly" && end >= addPeriod(start, "monthly", 1)) bad("A monthly plan can't be longer than a month.");
   const mine = async (table: string, v: unknown) => {
     const list = [...new Set((Array.isArray(v) ? v : []).map((x) => idOf(x)))].slice(0, 50);
     if (!list.length) return null;
     const have = new Set((await all<{ id: number }>(`SELECT id FROM ${table} WHERE user_id = ?`, uid)).map((r) => r.id));
+    if (table === "accounts") have.add(NO_CARD);
     if (list.some((x) => !have.has(x))) throw new HttpError(404, "Not found.");
     return JSON.stringify(list);
   };
@@ -296,6 +342,7 @@ core.get("/export", h(async (req, res) => {
   res.json({
     exportedAt: now(), user: publicUser(req.user), accounts: await t("accounts"), categories: await t("categories"), merchantRules: await t("merchant_rules"),
     transactions: await t("transactions"), fxRates: await t("fx_rates"), incomeSources: await t("income_sources"), incomePayments: await t("income_payments"), holdings: await t("holdings"), plans: await t("plans"),
+    emergencyGoal: readGoal(req.user.emergency_goal),
   });
 }));
 core.post("/review", h(async (req, res) => {
@@ -316,6 +363,13 @@ const ACCOUNT_SELECT = `SELECT a.*, (SELECT MAX(t.date) FROM transactions t WHER
   ((t.type = 'income' AND t.account_id = a.id) OR (t.type = 'transfer' AND t.transfer_account_id = a.id))) AS last_in
   FROM accounts a`;
 export const listAccounts = async (userId: number) => (await all(`${ACCOUNT_SELECT} WHERE a.user_id = ? ORDER BY a.kind != 'card', a.id`, userId)).map(accountOut);
+/** A plan that names a card or category being deleted names what its spending becomes instead, so its total stays right. */
+async function swapInPlans(userId: number, cols: ("account_ids" | "category_ids" | "excluded_ids")[], from: number, to: number) {
+  for (const p of await all<any>("SELECT * FROM plans WHERE user_id = ?", userId)) for (const c of cols) {
+    const list = ids(p[c]);
+    if (list.includes(from)) await run(`UPDATE plans SET ${c} = ? WHERE id = ?`, JSON.stringify([...new Set(list.map((x) => (x === from ? to : x)))]), p.id);
+  }
+}
 const oneAccount = async (id: number) => accountOut(await get(`${ACCOUNT_SELECT} WHERE a.id = ?`, id));
 core.get("/accounts", h(async (req, res) => res.json({ accounts: await listAccounts(req.user.id) })));
 function accountFields(b: any, prev?: any) {
@@ -365,12 +419,21 @@ core.patch("/accounts/:id", h(async (req, res) => {
   const f = accountFields(req.body, a);
   await run("UPDATE accounts SET kind=?, bank=?, name=?, card_type=?, last4=?, currency=?, theme=?, card_line=?, statement_day=?, due_day=?, last_topup=? WHERE id=?",
     f.kind, f.bank, f.name, f.cardType, f.last4, f.currency, f.theme, f.cardLine, f.statementDay, f.dueDay, f.lastTopup, a.id);
+  // Correcting the currency keeps the number: 120000 on the screen stays 120000.
+  if (req.body.balance === undefined && f.currency !== a.currency && a.balance_minor != null) await run("UPDATE accounts SET balance_minor=? WHERE id=?", toMinor(String(fromMinor(a.balance_minor, a.currency)), f.currency), a.id);
   await setBalance(a.id, req.body.balance, f.currency);
   res.json({ account: await oneAccount(a.id) });
 }));
 core.delete("/accounts/:id", h(async (req, res) => {
   const a = await owned("accounts", req.params.id, req.user.id);
-  await run("DELETE FROM accounts WHERE id = ?", a.id);
+  // A goal that followed this account keeps what it had reached.
+  const goal = readGoal(req.user.emergency_goal);
+  const reached = goal?.accountId === a.id ? (await goalView(req.user)).goal?.savedMinor ?? 0 : 0;
+  await tx(async () => {
+    if (goal?.accountId === a.id) await run("UPDATE users SET emergency_goal=? WHERE id=?", JSON.stringify({ ...goal, accountId: null, savedMinor: reached }), req.user.id);
+    await swapInPlans(req.user.id, ["account_ids"], a.id, NO_CARD);
+    await run("DELETE FROM accounts WHERE id = ?", a.id);
+  });
   res.json({ ok: true });
 }));
 
@@ -383,13 +446,14 @@ core.get("/categories", h(async (req, res) => res.json({
 })));
 async function catFields(req: Request, prev?: any) {
   const b = req.body;
-  const name = b.name !== undefined ? text(b.name, 50) : prev?.name;
+  const name = b.name !== undefined ? text(b.name, 200) : prev?.name;
   if (!name) bad("Give the category a name.");
+  if ([...name].length > 50) bad("Keep the name to 50 letters or fewer.");
   const clash = await get<{ id: number }>("SELECT id FROM categories WHERE user_id = ? AND lower(name) = lower(?)", req.user.id, name);
   if (clash && clash.id !== prev?.id) bad("A category with this name already exists.");
   let budget = prev?.budget_minor ?? null;
-  if (b.budget !== undefined) budget = b.budget === null || b.budget === "" ? null : amount(b.budget, req.user.base_currency);
-  return { name, budget, icon: b.icon !== undefined ? String(b.icon).slice(0, 20) : prev?.icon ?? "dots", slot: b.slot !== undefined ? Math.min(8, Math.max(0, Number(b.slot) | 0)) : prev?.slot ?? 0 };
+  if (b.budget !== undefined) budget = limitOf(b.budget, req.user.base_currency);
+  return { name, budget, icon: b.icon !== undefined ? (/^[a-z][a-z0-9-]{0,19}$/i.test(String(b.icon)) ? String(b.icon) : bad("Choose an icon from the list.")) : prev?.icon ?? "dots", slot: b.slot !== undefined ? Math.min(8, Math.max(0, Number(b.slot) | 0)) : prev?.slot ?? 0 };
 }
 core.post("/categories", h(async (req, res) => {
   const f = await catFields(req);
@@ -408,6 +472,7 @@ core.delete("/categories/:id", h(async (req, res) => {
   const fallback = await get<{ id: number }>("SELECT id FROM categories WHERE user_id = ? AND key = 'uncategorised'", req.user.id);
   await tx(async () => {
     await run("UPDATE transactions SET category_id = ?, needs_review = 1 WHERE user_id = ? AND category_id = ?", fallback?.id ?? null, req.user.id, c.id);
+    if (fallback) await swapInPlans(req.user.id, ["category_ids", "excluded_ids"], c.id, fallback.id);
     await run("DELETE FROM categories WHERE id = ?", c.id);
   });
   res.json({ ok: true });
@@ -424,6 +489,7 @@ core.put("/fx/:currency", h(async (req, res) => {
   const rate = Number(req.body.rate);
   if (from === req.user.base_currency) bad("That is already your base currency.");
   if (!(rate > 0) || !isFinite(rate)) bad("Enter a rate greater than zero.");
+  if (rate > 1e6 || rate < 1e-6) bad("That rate doesn't look right.");
   await run("INSERT INTO fx_rates(user_id,from_ccy,to_ccy,rate,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id,from_ccy,to_ccy) DO UPDATE SET rate=excluded.rate, updated_at=excluded.updated_at",
     req.user.id, from, req.user.base_currency, rate, now());
   res.json({ ok: true });
@@ -433,7 +499,7 @@ core.delete("/fx/:currency", h(async (req, res) => { await run("DELETE FROM fx_r
 // ---------- transactions ----------
 const TXN_SELECT = `
   SELECT t.*, c.key AS category_key, c.name AS category_name, c.icon AS category_icon, c.slot AS category_slot,
-         a.name AS account_name, a.last4 AS account_last4, w.name AS transfer_name
+         a.name AS account_name, a.last4 AS account_last4, a.currency AS account_currency, w.name AS transfer_name, w.currency AS transfer_currency
   FROM transactions t
   LEFT JOIN categories c ON c.id = t.category_id
   LEFT JOIN accounts a ON a.id = t.account_id
@@ -443,7 +509,7 @@ export function txnOut(t: any, user: User, recurringKeys: Set<string>) {
     id: t.id, type: t.type, amountMinor: t.amount_minor, currency: t.currency, date: t.date, time: t.time, tz: t.tz, dateInferred: !!t.date_inferred,
     merchant: t.merchant, rawDescriptor: t.raw_descriptor, categoryId: t.category_id, categoryKey: t.category_key, categoryName: t.category_name, categoryIcon: t.category_icon,
     categorySlot: t.category_slot, subcategory: t.subcategory, accountId: t.account_id, accountName: t.account_name, last4: t.account_last4,
-    transferAccountId: t.transfer_account_id, transferName: t.transfer_name, paymentMethod: t.payment_method, note: t.note, source: t.source,
+    transferAccountId: t.transfer_account_id, transferName: t.transfer_name, accountCurrency: t.account_currency ?? null, transferCurrency: t.transfer_currency ?? null, paymentMethod: t.payment_method, note: t.note, source: t.source,
     needsReview: !!t.needs_review, createdAt: t.created_at, isNew: t.created_at > user.last_reviewed_at, recurring: recurringKeys.has(t.merchant_key),
     rawSms: t.raw_sms, incomeLinked: !!t.income_payment_id,
   };
@@ -451,19 +517,33 @@ export function txnOut(t: any, user: User, recurringKeys: Set<string>) {
 export async function queryTransactions(user: User, q: Record<string, unknown>, limit = 500) {
   const where = ["t.user_id = ?"], p: (string | number)[] = [user.id];
   const add = (sql: string, v: string | number) => { where.push(sql); p.push(v); };
-  if (q.q) { const s = `%${String(q.q).trim()}%`; where.push("(t.merchant ILIKE ? OR t.raw_descriptor ILIKE ? OR t.note ILIKE ? OR c.name ILIKE ? OR t.subcategory ILIKE ?)"); p.push(s, s, s, s, s); }
-  if (q.type) add("t.type = ?", String(q.type));
-  if (q.category) add("t.category_id = ?", Number(q.category));
-  if (q.account) { where.push("(t.account_id = ? OR t.transfer_account_id = ?)"); p.push(Number(q.account), Number(q.account)); }
-  if (q.from) add("t.date >= ?", String(q.from));
-  if (q.to) add("t.date <= ?", String(q.to));
-  if (q.month) add("t.date LIKE ?", `${q.month}-%`);
+  if (q.q) { const s = `%${String(q.q).replace(/\u0000/g, "").trim().slice(0, 100).replace(/[\\%_]/g, "\\$&")}%`; where.push("(t.merchant ILIKE ? OR t.raw_descriptor ILIKE ? OR t.note ILIKE ? OR c.name ILIKE ? OR t.subcategory ILIKE ?)"); p.push(s, s, s, s, s); }
+  const rowId = (v: unknown) => (/^\d{1,9}$/.test(String(v)) ? Number(v) : -1); // anything else matches nothing
+  const plain = (v: unknown) => String(v).replace(/\u0000/g, "").slice(0, 40);
+  if (q.type) add("t.type = ?", plain(q.type));
+  if (q.category) add("t.category_id = ?", rowId(q.category));
+  if (q.account) { where.push("(t.account_id = ? OR t.transfer_account_id = ?)"); p.push(rowId(q.account), rowId(q.account)); }
+  if (q.from) add("t.date >= ?", plain(q.from));
+  if (q.to) add("t.date <= ?", plain(q.to));
+  if (q.month) add("t.date LIKE ?", `${plain(q.month).replace(/[\\%_]/g, "")}-%`);
   if (q.review === "1") where.push("t.needs_review = 1");
   if (q.newOnly === "1") add("t.created_at > ?", user.last_reviewed_at);
   const keys = new Set((await recurring(user.id)).map((r) => r.merchantKey));
-  return (await all(`${TXN_SELECT} WHERE ${where.join(" AND ")} ORDER BY t.date DESC, COALESCE(t.time,'') DESC, t.id DESC LIMIT ${Number(limit)}`, ...p)).map((t) => txnOut(t, user, keys));
+  const rows = (await all(`${TXN_SELECT} WHERE ${where.join(" AND ")} ORDER BY t.date DESC, COALESCE(t.time,'') DESC, t.id DESC LIMIT ${Number(limit)}`, ...p)).map((t) => txnOut(t, user, keys));
+  // A dollar purchase on a yen card, or money sent to an account in another currency: about what it was there.
+  const abroad = (r: any) => (r.accountCurrency && r.accountCurrency !== r.currency) || (r.transferCurrency && r.transferCurrency !== r.currency);
+  if (rows.some(abroad)) {
+    const fx = await rates(user), base = user.base_currency;
+    const need = [...new Set(rows.filter(abroad).flatMap((r) => [r.currency, r.accountCurrency, r.transferCurrency]))].filter((c): c is string => !!c && fx[c] == null);
+    const live = need.length ? (await liveRates(base, need)).rates : {};
+    for (const c of need) if (live[c]) fx[c] = 1 / live[c];
+    const into = (r: any, c: string | null) => (c && c !== r.currency && fx[c] && fx[r.currency] ? convertMinor(r.amountMinor, r.currency, c, fx[r.currency] / fx[c]) : null);
+    for (const r of rows.filter(abroad) as any[]) { r.accountMinor = into(r, r.accountCurrency); r.transferMinor = into(r, r.transferCurrency); }
+  }
+  return rows;
 }
-core.get("/transactions", h(async (req, res) => res.json({ transactions: await queryTransactions(req.user, req.query as any) })));
+// Asked for by date (a statement, an export) every row counts; without one, the newest 500.
+core.get("/transactions", h(async (req, res) => res.json({ transactions: await queryTransactions(req.user, req.query as any, req.query.from || req.query.month || req.query.all === "1" ? 20000 : 500) })));
 
 /** A new name without the trimmings; SHOUTING becomes Title Case, anything typed with care is left alone. */
 const tidyName = (raw: string) => { const p = plainMerchant(raw); return p.length > 3 && p === p.toUpperCase() && /[A-Z]/.test(p) ? p.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, c) => a + c.toUpperCase()) : p; };
@@ -509,14 +589,19 @@ const oneTxn = async (id: number, user: User) => txnOut(await get(`${TXN_SELECT}
 
 /** Adds one transaction for `user`; `source` says where it came from (typed in, Apple Wallet). */
 export async function addTransaction(user: User, body: any, source: "manual" | "wallet", raw: string | null = null) {
+  // The same press of Save, sent again because the answer never arrived: it's already in.
+  const reqId = /^[\w-]{8,64}$/.test(String(body?.reqId ?? "")) ? String(body.reqId) : null;
+  const again = reqId && await get<{ id: number }>("SELECT id FROM transactions WHERE user_id = ? AND req_id = ?", user.id, reqId);
+  if (again) return { transaction: await oneTxn(again.id, user) };
   const f = await txnFields({ user, body } as unknown as Request);
   const dup = await findDuplicate(user.id, f.fp, f.time);
   if (dup && !body.force) return { duplicateOfId: dup.id };
   const t = now();
   const id = await insert(
-    `INSERT INTO transactions(user_id,account_id,transfer_account_id,type,amount_minor,currency,date,time,merchant,merchant_key,category_id,subcategory,note,source,fingerprint,raw_sms,created_at,updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    user.id, f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, source, f.fp, raw, t, t);
+    `INSERT INTO transactions(user_id,account_id,transfer_account_id,type,amount_minor,currency,date,time,merchant,merchant_key,category_id,subcategory,note,source,fingerprint,raw_sms,created_at,updated_at,req_id)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    user.id, f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, source, f.fp, raw, t, t, reqId);
+  await moveCash(user.id, { type: f.type, amount_minor: f.amountMinor, currency: f.currency, date: f.date, account_id: f.accountId, transfer_account_id: f.transferId, created_at: t }, 1);
   if (body.descriptor && source === "wallet") await run("UPDATE transactions SET raw_descriptor = ? WHERE id = ?", text(body.descriptor, 120), id);
   const out = await oneTxn(id, user);
   // Tell every device on the account (and run the budget check) that something was added.
@@ -530,12 +615,22 @@ core.post("/transactions", h(async (req, res) => {
   res.status(201).json(r);
 }));
 
-const SYMBOLS: [RegExp, string][] = [[/¥|円|JP¥|\bJPY\b/i, "JPY"], [/₹|\bRs\.?|\bINR\b/i, "INR"], [/€|\bEUR\b/i, "EUR"], [/US\$|\bUSD\b/i, "USD"], [/\$/, "USD"]];
+/** Currencies as a phone writes them. Longer signs come first, so HK$ isn't read as $. */
+const SYMBOLS: [string, string][] = [["CN¥", "CNY"], ["JP¥", "JPY"], ["HK\\$", "HKD"], ["(?:SG|S)\\$", "SGD"], ["(?:AU|A)\\$", "AUD"], ["(?:CA|C)\\$", "CAD"], ["US\\$", "USD"], ["円", "JPY"], ["元", "CNY"], ["₹", "INR"], ["Rs\\.?", "INR"], ["€", "EUR"], ["£", "GBP"], ["₩", "KRW"], ["฿", "THB"], ["Fr\\.?", "CHF"], ["د\\.إ\\.?", "AED"], ["Dhs?\\.?", "AED"], ["¥", "¥"], ["\\$", "$"], ...CURRENCIES.map((c) => [c, c] as [string, string])];
+const MARK = SYMBOLS.map(([s]) => s).join("|");
+/** ¥ is yen unless the card or the home currency is yuan; $ is the card's or home's own dollar. */
+function currencyIn(raw: string, near: string[]): string | null {
+  const hit = SYMBOLS.find(([s]) => new RegExp(`(?<![A-Za-z])${s}(?![A-Za-z])`, "i").test(raw))?.[1];
+  if (hit === "¥") return near.find((c) => c === "JPY" || c === "CNY") ?? "JPY";
+  if (hit === "$") return near.find((c) => ["USD", "AUD", "CAD", "SGD", "HKD"].includes(c)) ?? "USD";
+  return hit ?? null;
+}
 /**
  * What an Apple Wallet tap hands Shortcuts: the amount as the phone shows it ("¥1,200", "$12.30",
  * "1.234,50 €"), the merchant and the card's name. Matched to a card by its last four digits or name.
  */
-const AMOUNT_RE = /(\+)?\s?(?:(?:JP¥|US\$|¥|\$|€|₹|Rs\.?|JPY|INR|USD|EUR)\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s?(?:円|JPY|INR|USD|EUR|€))/i;
+const NUM = "\\d[\\d,]*(?:\\.\\d+)?";
+const AMOUNT_RE = new RegExp(`(\\+)?\\s?(?:(?<![A-Za-z])(?:${MARK})\\s?${NUM}|${NUM}\\s?(?:${MARK})(?![A-Za-z]))`, "i");
 /**
  * A Wallet notification as text ("Axis Bank / Suica / ¥10"): the card's name, then the merchant,
  * then the amount. Money coming in ("+¥10 Credit, your new balance is ¥565") isn't a purchase.
@@ -594,8 +689,12 @@ export async function walletTransaction(user: User, b: any) {
   const digits = card.match(/(\d{4})\D*$/)?.[1];
   const lc = card.toLowerCase();
   const acct = (digits && accounts.find((a) => a.last4 === digits)) || (lc && accounts.find((a) => lc.includes(a.name.toLowerCase()) || a.name.toLowerCase().includes(lc))) || null;
-  const currency = CURRENCIES.includes(String(b?.currency)) ? String(b.currency) : SYMBOLS.find(([re]) => re.test(raw))?.[1] ?? acct?.currency ?? user.base_currency;
-  let num = raw.replace(/[^\d.,]/g, "");
+  const currency = CURRENCIES.includes(String(b?.currency)) ? String(b.currency) : currencyIn(raw, [acct?.currency ?? "", user.base_currency]) ?? acct?.currency ?? user.base_currency;
+  // Nothing was bought: money back, or a card that was turned down.
+  if (/^\s*[(\u2212-]|[\u2212-]\s?[^\d\s]{0,3}\s?\d/.test(raw)) return { ignored: "not a purchase" as const };
+  if (/\b(declined|not approved|unsuccessful|failed)\b|承認され(?:ません|なか)|利用できません/i.test(rawText ?? "")) return { ignored: "declined, so nothing was spent" as const };
+  let num = (raw.match(/\d[\d.,'\u2019\s]*/)?.[0] ?? "").replace(/[^\d.,]/g, "").replace(/[.,]+$/, "");
+  if (/^\d{1,3}(\.\d{3})+$/.test(num)) num = num.replace(/\./g, ""); // 1.234 € is a thousand
   // "1.234,50" or "12,30": a comma followed by one or two digits at the end is the decimal point.
   if (/,\d{1,2}$/.test(num)) num = num.replace(/\./g, "").replace(",", ".");
   else num = num.replace(/,/g, "");
@@ -607,13 +706,8 @@ export async function walletTransaction(user: User, b: any) {
   if (ident.kind === "topup" && ident.wallet) { body.type = "transfer"; body.transferAccountId = (await ensureWallet(user.id, ident.wallet, currency)).id; }
   if (b?.date) { body.date = b.date; if (b?.time) body.time = String(b.time).slice(0, 8); }
   else {
-    // The moment of the tap in the phone's own time zone (from its notification sign-up), else the home currency's.
-    const sub = await get<{ tz: string | null }>("SELECT tz FROM push_subs WHERE user_id = ? AND tz IS NOT NULL ORDER BY created_at DESC LIMIT 1", user.id).catch(() => undefined);
-    const zone = sub?.tz || ({ JPY: "Asia/Tokyo", INR: "Asia/Kolkata", USD: "America/New_York", EUR: "Europe/Berlin" } as Record<string, string>)[user.base_currency] || "UTC";
-    try {
-      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
-      body.date = `${parts.year}-${parts.month}-${parts.day}`; body.time = `${parts.hour}:${parts.minute}`;
-    } catch { /* unknown zone: the server's date */ }
+    // The moment of the tap, on the phone's own clock.
+    const at = localNow(); body.date = at.date; body.time = at.time;
   }
   if (b?.route) body.descriptor = String(b.route).slice(0, 120);
   // No shop named: file it as uncategorised and flag it for a check, rather than guess.
@@ -630,6 +724,8 @@ core.patch("/transactions/:id", h(async (req, res) => {
   await tx(async () => {
     await run(`UPDATE transactions SET account_id=?, transfer_account_id=?, type=?, amount_minor=?, currency=?, date=?, time=?, merchant=?, merchant_key=?, category_id=?, subcategory=?, note=?, fingerprint=?, needs_review=0, updated_at=? WHERE id=?`,
       f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, f.fp, now(), prev.id);
+    await moveCash(req.user.id, prev, -1);
+    await moveCash(req.user.id, { type: f.type, amount_minor: f.amountMinor, currency: f.currency, date: f.date, account_id: f.accountId, transfer_account_id: f.transferId, created_at: prev.created_at }, 1);
     // Learn from a category correction so the same merchant is filed correctly next time.
     // A one-off cash withdrawal says nothing about the merchant (an ATM inside a 7-Eleven), so it is never learned.
     if (f.categoryId && f.categoryId !== prev.category_id && req.body.learn !== false && !req.body.cashWithdrawal && f.key && f.type !== "income") {
@@ -649,6 +745,7 @@ core.delete("/transactions/:id", h(async (req, res) => {
     // Remember the message so re-importing the same SMS does not bring the transaction back.
     if (t.sms_hash) await run("INSERT INTO seen_sms(user_id, sms_hash, class, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", req.user.id, t.sms_hash, "deleted", now());
     await run("DELETE FROM transactions WHERE id = ?", t.id);
+    await moveCash(req.user.id, t, -1);
   });
   res.json({ ok: true });
 }));
@@ -671,9 +768,9 @@ core.post("/transactions/:id/link-income", h(async (req, res) => {
 function incoming(body: any): IncomingSms[] {
   let msgs: IncomingSms[] = [];
   if (typeof body.file?.content === "string") msgs = messagesFromFile(String(body.file.name ?? ""), body.file.content);
-  else if (Array.isArray(body.messages)) msgs = body.messages.map((m: any) => (typeof m === "string" ? { text: m } : { text: String(m.text ?? m.body ?? ""), date: m.date }));
+  else if (Array.isArray(body.messages)) msgs = body.messages.map((m: any) => (typeof m === "string" ? { text: m } : { text: String(m?.text ?? m?.body ?? ""), date: m?.date }));
   else if (typeof body.text === "string") msgs = splitMessages(body.text).map((text) => ({ text }));
-  msgs = msgs.filter((m) => m.text.trim()).map((m) => ({ text: m.text.slice(0, 1000), date: /^\d{4}-\d{2}-\d{2}/.test(String(m.date ?? "")) ? String(m.date).slice(0, 10) : undefined }));
+  msgs = msgs.filter((m) => m.text.trim()).map((m) => ({ text: m.text.replace(/\u0000/g, " ").slice(0, 1000), date: realDate(m.date) }));
   if (!msgs.length) bad("No messages found.");
   if (msgs.length > 2000) bad("Import up to 2,000 messages at a time.");
   return msgs;
@@ -699,7 +796,7 @@ core.get("/push/key", h(async (_req, res) => res.json({ publicKey: (await vapidK
 core.post("/push/subscribe", h(async (req, res) => {
   const s = req.body?.subscription ?? req.body;
   const endpoint = String(s?.endpoint ?? ""), p256dh = String(s?.keys?.p256dh ?? ""), auth = String(s?.keys?.auth ?? "");
-  if (!/^https:\/\/[^\s]{10,2000}$/.test(endpoint) || !p256dh || !auth) bad("That notification subscription isn't valid.");
+  if (!isPushAddress(endpoint) || !p256dh || !auth) bad("That notification subscription isn't valid.");
   // One device belongs to one account: re-subscribing moves it.
   // The device's time zone, for quiet hours (an IANA name like "Asia/Tokyo"; anything else is ignored).
   const tz = typeof req.body?.tz === "string" && /^[A-Za-z_]+(\/[A-Za-z0-9_+\-]+){0,2}$/.test(req.body.tz) ? req.body.tz : null;
@@ -744,17 +841,7 @@ core.get("/home", h(async (req, res) => {
   const income = await incomeSummary(u);
   for (const s of income.sources) for (const p of s.payments) if (p.status === "overdue") changes.push({ kind: "overdue", text: `${s.name}: payment expected ${p.expectedDate} not yet received|${p.outstandingMinor}|${s.currency}` });
   const review = (await get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ? AND needs_review = 1", u.id))!.n;
-  // Last seven days of spending, split by category colour, for the weekly activity tile.
   const fx = await rates(u), dayMs = 864e5, t0 = new Date(`${today()}T00:00:00Z`).getTime();
-  const week = Array.from({ length: 7 }, (_, i) => ({ date: new Date(t0 - (6 - i) * dayMs).toISOString().slice(0, 10), total: 0, parts: [] as { slot: number; value: number }[] }));
-  for (const r of await all<any>("SELECT t.date, t.type, t.amount_minor, t.currency, COALESCE(c.slot, 0) slot FROM transactions t LEFT JOIN categories c ON c.id = t.category_id WHERE t.user_id = ? AND t.date >= ? AND t.date <= ? AND t.type IN ('expense','refund')", u.id, week[0].date, week[6].date)) {
-    const d = week.find((w) => w.date === r.date), rate = fx[r.currency];
-    if (!d || rate == null) continue;
-    const v = (r.type === "refund" ? -1 : 1) * (r.currency === u.base_currency ? r.amount_minor : convertMinor(r.amount_minor, r.currency, u.base_currency, rate));
-    d.total += v;
-    const part = d.parts.find((x) => x.slot === r.slot);
-    if (part) part.value += v; else d.parts.push({ slot: r.slot, value: v });
-  }
   // Thirty days of money in and out (base currency) for the dashboard's flow chart and stat tiles.
   const flow = Array.from({ length: 30 }, (_, i) => ({ date: new Date(t0 - (29 - i) * dayMs).toISOString().slice(0, 10), in: 0, out: 0 }));
   const accounts = await listAccounts(u.id);
@@ -771,16 +858,28 @@ core.get("/home", h(async (req, res) => {
     if (!d || v == null) continue;
     if (r.type === "income") d.in += v; else d.out += r.type === "refund" ? -v : v;
   }
+  // Last seven days of spending, split by category colour, for the weekly activity tile.
+  const week = Array.from({ length: 7 }, (_, i) => ({ date: new Date(t0 - (6 - i) * dayMs).toISOString().slice(0, 10), total: 0, parts: [] as { slot: number; value: number }[] }));
+  for (const r of await all<any>("SELECT t.date, t.type, t.amount_minor, t.currency, COALESCE(c.slot, 0) slot FROM transactions t LEFT JOIN categories c ON c.id = t.category_id WHERE t.user_id = ? AND t.date >= ? AND t.date <= ? AND t.type IN ('expense','refund')", u.id, week[0].date, week[6].date)) {
+    const d = week.find((w) => w.date === r.date), worth = toBase(r.amount_minor, r.currency);
+    if (!d || worth == null) continue;
+    const v = (r.type === "refund" ? -1 : 1) * worth;
+    d.total += v;
+    const part = d.parts.find((x) => x.slot === r.slot);
+    if (part) part.value += v; else d.parts.push({ slot: r.slot, value: v });
+  }
   let balanceMinor = 0, counted = 0, skipped = 0;
   for (const a of accounts as any[]) {
-    if (a.balanceMinor == null || a.kind === "card" && a.cardType === "credit") continue;
+    if (a.balanceMinor == null || /credit/i.test(a.cardType ?? "")) continue; // money owed isn't money held
     const v = toBase(a.balanceMinor, a.currency);
     if (v == null) { skipped++; continue; }
     balanceMinor += v; counted++;
   }
   const balance = { minor: balanceMinor, currency: u.base_currency, counted, skipped, rateDate: live.date };
   const totalTxns = (await get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ?", u.id))!.n;
-  const insights = await homeInsights(u, { today: today(), summary, fresh, income, totalTxns });
+  // Something typed in today for last month isn't news from "since your last visit".
+  const lately = new Date(Date.parse(u.last_reviewed_at) - 2 * 864e5).toISOString().slice(0, 10);
+  const insights = await homeInsights(u, { today: today(), summary, fresh: fresh.filter((t) => t.date >= lately), income, totalTxns });
   res.json({
     user: publicUser(u), accounts, summary, week, insights, flow, balance,
     sinceLastVisit: { since: u.last_reviewed_at, count: fresh.length, totals: [...totals.values()], transactions: fresh, changes },

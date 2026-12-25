@@ -1,8 +1,9 @@
 import { Btn, Select, TextInput } from "../ui/controls.tsx";
 import { useState } from "react";
-import { api, type Category } from "../api.ts";
+import { api, type Category, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { CURRENCIES, fromMinor } from "../../shared/money.ts";
+import { TxRow } from "../ui/parts.tsx";
+import { CURRENCIES, decimals, fromMinor } from "../../shared/money.ts";
 import { fmtDate, fmtMonth, fmtMonthShort, formatMoney, slotColor, todayIso, usedPct } from "../format.ts";
 import { BarChart, Donut, LineChart, type Segment } from "../ui/Charts.tsx";
 import { Icon, ICON_CHOICES } from "../ui/Icon.tsx";
@@ -48,7 +49,7 @@ function Budget() {
 
   return (
     <>
-      <div className="between"><MonthNav month={month} onChange={setMonth} max={now} /><Btn className="btn small tinted" onClick={() => setEditBudget(true)}>{s.budget == null ? "Set budget" : "Edit budget"}</Btn></div>
+      <div className="between bud-top"><MonthNav month={month} onChange={setMonth} max={now} /><Btn className="btn small tinted" onClick={() => setEditBudget(true)}>{s.budget == null ? "Set budget" : "Edit budget"}</Btn></div>
 
       {/* The monthly budget's state is the hero card's own story; only category alerts are added here. */}
       {s.alerts.filter((a: any) => a.scope !== "Monthly budget").map((a: any, i: number) => <Notice key={i} kind={a.level}>{a.text}.</Notice>)}
@@ -67,8 +68,8 @@ function Budget() {
       </div>
 
       <div className="stat-grid">
-        <div className="stat"><span className="footnote muted">Daily average</span><b>{m(s.dailyAverage)}</b></div>
-        <div className="stat"><span className="footnote muted">Month-end at this pace</span><b>{s.projected == null ? "—" : m(s.projected)}</b>{s.projected != null && <span className="caption faint">estimate</span>}</div>
+        <div className="stat"><span className="footnote muted">Daily average</span><b className={m(s.projected ?? s.dailyAverage).length > 10 ? "long" : ""}>{m(s.dailyAverage)}</b></div>
+        <div className="stat"><span className="footnote muted">Month-end at this pace</span><b className={m(s.projected ?? s.dailyAverage).length > 10 ? "long" : ""}>{s.projected == null ? "—" : m(s.projected)}</b>{s.projected != null && <span className="caption faint">estimate</span>}</div>
       </div>
 
       <PlansSection />
@@ -115,12 +116,12 @@ function Budget() {
         <div className="stack" style={{ gap: 16 }}>
           <section className="card stack">
             <div className="headline">Spending through the month</div>
-            <div className="chart-draw"><LineChart points={s.daily.map((d: any) => ({ label: fmtDate(d.date, { day: "numeric", month: "short" }), value: d.cumulative }))} cutoff={cutoff}
+            <div className="chart-draw"><LineChart unit={10 ** decimals(user.baseCurrency)} points={s.daily.map((d: any) => ({ label: fmtDate(d.date, { day: "numeric", month: "short" }), value: d.cumulative }))} cutoff={cutoff}
               format={m} reference={s.budget != null ? { value: s.budget, label: `Budget ${m(s.budget)}` } : undefined} color="var(--s1)" /></div>
           </section>
           <section className="card stack">
             <div className="headline">Month by month</div>
-            <BarChart bars={data.comparison.map((x: any) => ({ key: x.month, label: fmtMonthShort(x.month), value: x.spent, tip: `${fmtMonth(x.month)} · ${x.count} transactions` }))} format={m} selected={month} onSelect={setMonth} />
+            <BarChart unit={10 ** decimals(user.baseCurrency)} bars={data.comparison.map((x: any) => ({ key: x.month, label: fmtMonthShort(x.month), value: x.spent, tip: `${fmtMonth(x.month)} · ${x.count} transactions` }))} format={m} selected={month} onSelect={setMonth} />
             <p className="caption faint">Tap a bar to open that month.</p>
           </section>
         </div>
@@ -240,8 +241,10 @@ function WorthLine({ amountMinor, from, w }: { amountMinor: number; from: string
 const STATUS: Record<string, [string, string]> = { received: ["verified", "Received"], partial: ["estimate", "Part received"], overdue: ["over", "Overdue"], expected: ["", "Expected"] };
 
 function Income() {
-  const { version, refresh } = useApp();
+  const { version, refresh, openTxn } = useApp();
   const { data, error } = useLoad(() => api("/income"), [version]);
+  // Money added with the + that isn't tied to a source yet: it came in, so it is shown.
+  const loose = (useLoad(() => api<{ transactions: Txn[] }>("/transactions?type=income"), [version]).data?.transactions ?? []).filter((t) => !t.incomeLinked);
   const [addSource, setAddSource] = useState(false);
   const [payment, setPayment] = useState<{ source: any; payment: any | null } | null>(null);
   if (error) return <p className="error">{error}</p>;
@@ -271,13 +274,20 @@ function Income() {
           </div>
         </div>
       ))}
-      {data.sources.length === 0 && (
+      {data.sources.length === 0 && loose.length === 0 && (
         <div className="card"><Empty icon="cap" title="No income recorded">
           <p className="subhead">Add a scholarship, allowance, family transfer or part-time job, with the dates you expect to be paid.</p>
           <Btn className="btn primary small" onClick={() => setAddSource(true)}>Add income</Btn>
         </Empty></div>
       )}
       </div>
+      {loose.length > 0 && (
+        <section>
+          <div className="sec-head"><h2>Money in</h2>{data.sources.length === 0 && <button onClick={() => setAddSource(true)}>Add a source</button>}</div>
+          <div className="panel" style={{ padding: "6px 10px" }}><div className="tx-list" style={{ margin: 0 }}>{loose.slice(0, 12).map((t) => <TxRow key={t.id} t={t} onClick={() => openTxn(t)} />)}</div></div>
+          <p className="footnote sky-note" style={{ padding: "8px 4px 0" }}>{data.sources.length ? "Tap one to say which source it came from." : "Paid regularly? Add it as a source to see what's still to come."}</p>
+        </section>
+      )}
       {data.sources.length > 0 && <Notice>Only money marked as received is counted. Expected payments are a schedule, and refunds are never income.</Notice>}
       {data.sources.map((s: any) => {
         const [label, icon, slot] = KIND[s.kind] ?? KIND.other;

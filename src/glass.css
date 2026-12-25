@@ -83,8 +83,8 @@ button.fab:not([data-glass-host]) { background: var(--ctl); box-shadow: var(--li
 
 /* ---- category picker, and "are you sure?" */
 .cat-pane, .ask-pane { font-family: var(--font); } .cat-pane { width: min(356px, calc(100vw - 28px)); }
-.cat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 4px; margin: 0 -10px; max-height: 52vh; overflow-y: auto; overscroll-behavior: contain; }
-.cat-grid button { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 4px 0; font-size: 11.5px; font-weight: 500; line-height: 1.2; text-align: center; overflow-wrap: anywhere; min-width: 0; transition: transform 140ms var(--ease-out); } .cat-grid button:active { transform: scale(0.94); }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 4px; margin: 0 -10px; max-height: 52vh; overflow-y: auto; overscroll-behavior: contain; }
+.cat-grid button { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 4px 0; font-size: 11px; font-weight: 500; line-height: 1.2; text-align: center; overflow-wrap: break-word; min-width: 0; transition: transform 140ms var(--ease-out); } .cat-grid button:active { transform: scale(0.94); }
 .cat-grid button > span { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; color: #fff; background: var(--tint); } .cat-grid svg { width: 23px; height: 23px; } .cat-grid [aria-pressed="true"] > span { box-shadow: 0 0 0 2.5px var(--ctl), 0 0 0 5px var(--tint); }
 .ask-red { background: #ff3b30 !important; color: #fff !important; }
 

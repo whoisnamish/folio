@@ -3,7 +3,7 @@ import { effect } from "../screens/CardSheet.tsx";
 
 export const lastDay = (m: string) => `${m}-${String(new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate()).padStart(2, "0")}`;
 
-export interface StatementRow { id: number; date: string; desc: string; category: string | null; credit: number; debit: number; balance: number | null }
+export interface StatementRow { id: number; date: string; desc: string; category: string | null; credit: number; debit: number; balance: number | null; /** What was charged, when that was in other money. */ abroad: { minor: number; currency: string } | null; /** Moved between two of your own accounts in the same money. */ internal: boolean }
 export interface Statement {
   account: Account; month: string; from: string; to: string;
   rows: StatementRow[]; opening: number | null; closing: number | null; credit: number; debit: number;
@@ -16,7 +16,7 @@ export interface Statement {
  */
 export function buildStatement(a: Account, all: Txn[], month: string): Statement {
   const end = lastDay(month);
-  const mine = all.filter((t) => t.currency === a.currency && (t.accountId === a.id || t.transferAccountId === a.id));
+  const mine = all.filter((t) => t.accountId === a.id || t.transferAccountId === a.id);
   const inMonth = mine.filter((t) => t.date >= `${month}-01` && t.date <= end)
     .sort((x, y) => x.date.localeCompare(y.date) || (x.time ?? "").localeCompare(y.time ?? "") || x.id - y.id);
   const after = mine.filter((t) => t.date > end);
@@ -28,7 +28,8 @@ export function buildStatement(a: Account, all: Txn[], month: string): Statement
     const e = effect(t, a.id);
     if (run != null) run += e;
     const desc = t.type === "transfer" ? (t.transferAccountId === a.id ? `Transfer from ${t.accountName ?? "account"}` : `Transfer to ${t.transferName ?? "account"}`) : t.merchant;
-    return { id: t.id, date: t.date, desc, category: t.type === "transfer" ? null : t.categoryName, credit: Math.max(0, e), debit: Math.max(0, -e), balance: run };
+    return { id: t.id, date: t.date, desc, category: t.type === "transfer" ? null : t.categoryName, credit: Math.max(0, e), debit: Math.max(0, -e), balance: run,
+      abroad: t.currency === a.currency ? null : { minor: t.amountMinor, currency: t.currency }, internal: t.type === "transfer" && !!t.accountId && !!t.transferAccountId && t.accountCurrency === t.transferCurrency };
   }).filter((r) => r.credit || r.debit);
   return {
     account: a, month, from: `${month}-01`, to: end, rows, opening, closing,
@@ -54,12 +55,14 @@ export function buildAllStatements(accounts: Account[], all: Txn[], month: strin
     .sort((x, y) => x.date.localeCompare(y.date) || x.id - y.id);
   return { month, from: `${month}-01`, to: lastDay(month), parts, rows };
 }
-/** Totals per currency (accounts in different currencies are never added together). */
+/** How many transactions a list holds: a transfer shows on both accounts but happened once. */
+export const countOnce = (rows: StatementRow[]) => new Set(rows.map((r) => r.id)).size;
+/** Totals per currency (accounts in different currencies are never added together). Money moved between your own accounts is neither in nor out. */
 export function totalsByCurrency(s: AllStatement) {
   const by = new Map<string, { credit: number; debit: number; opening: number | null; closing: number | null }>();
   for (const p of s.parts) {
     const c = p.account.currency, t = by.get(c) ?? { credit: 0, debit: 0, opening: 0, closing: 0 };
-    t.credit += p.credit; t.debit += p.debit;
+    for (const r of p.rows) if (!r.internal) { t.credit += r.credit; t.debit += r.debit; }
     t.opening = t.opening == null || p.opening == null ? null : t.opening + p.opening;
     t.closing = t.closing == null || p.closing == null ? null : t.closing + p.closing;
     by.set(c, t);

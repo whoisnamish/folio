@@ -1,11 +1,13 @@
 /** Thin fetch wrapper. All state-changing requests carry the X-Folio header the server requires. */
 export class ApiError extends Error { constructor(message: string, public status: number, public data: any) { super(message); } }
 
+/** The phone's own time zone, so "today" on the server is the person's today. */
+export const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } })();
 type Raw = { ok: boolean; status: number; data: any };
 const send = (path: string, method: string, body?: unknown): Promise<Raw> =>
   fetch(`/api${path}`, {
     method,
-    headers: { "Content-Type": "application/json", "X-Folio": "1" },
+    headers: { "Content-Type": "application/json", "X-Folio": "1", "X-Tz": TZ },
     credentials: "same-origin",
     body: body !== undefined ? JSON.stringify(body) : undefined,
   }).catch(() => { throw new ApiError(navigator.onLine === false ? "You're offline. Try again when you're connected." : "Couldn't reach Folio. Check your connection and try again.", 0, {}); }).then(async (res) => ({ ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) }));
@@ -51,6 +53,6 @@ export interface Category { id: number; key: string | null; name: string; icon: 
 export interface Txn {
   id: number; type: "expense" | "income" | "refund" | "transfer"; amountMinor: number; currency: string; date: string; time: string | null; tz: string | null; dateInferred: boolean;
   merchant: string; rawDescriptor: string | null; categoryId: number | null; categoryKey: string | null; categoryName: string | null; categoryIcon: string | null; categorySlot: number | null; subcategory: string | null;
-  accountId: number | null; accountName: string | null; last4: string | null; transferAccountId: number | null; transferName: string | null; paymentMethod: string | null;
+  accountId: number | null; accountName: string | null; last4: string | null; accountCurrency?: string | null; transferCurrency?: string | null; /** A foreign amount in the money of the account it left, or reached; null when no rate is known. */ accountMinor?: number | null; transferMinor?: number | null; transferAccountId: number | null; transferName: string | null; paymentMethod: string | null;
   note: string | null; source: string; needsReview: boolean; createdAt: string; isNew: boolean; recurring: boolean; rawSms: string | null; incomeLinked: boolean;
 }

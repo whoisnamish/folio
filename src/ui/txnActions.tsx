@@ -1,8 +1,8 @@
 /** What can be done to a transaction from any list: delete (with undo), change its category, and the press-and-hold menu. */
 import { Suspense, useEffect, useState } from "react";
-import type { Txn } from "../api.ts";
+import { TZ, type Txn } from "../api.ts";
 import { bringGlass, lazyGlass } from "./calm.ts";
-import { hideRow, toast } from "./kit.tsx";
+import { hideRow, toast, usedKeyboard } from "./kit.tsx";
 import type { HoldAt } from "./SwipeRow.tsx";
 
 const RowMenu = lazyGlass(() => import("./TxnPopups.tsx").then((m) => m.RowMenu));
@@ -22,7 +22,7 @@ export function deleteTxn(t: Txn, refresh: () => void) {
     if (!pending.delete(id)) return;
     clearTimeout(timer);
     try {
-      const r = await fetch(`/api/transactions/${id}`, { method: "DELETE", keepalive: true, credentials: "same-origin", headers: { "X-Folio": "1" } });
+      const r = await fetch(`/api/transactions/${id}`, { method: "DELETE", keepalive: true, credentials: "same-origin", headers: { "X-Folio": "1", "X-Tz": TZ } });
       if (!r.ok && r.status !== 404) throw new Error((await r.json().catch(() => null))?.error ?? "Couldn't delete it. Try again.");
       refresh();
     } catch (e: any) { toast(e.message); }
@@ -31,6 +31,8 @@ export function deleteTxn(t: Txn, refresh: () => void) {
   const timer = setTimeout(run, 5000);
   pending.set(id, run);
   toast(`Deleted ${t.merchant}`, { label: "Undo", onClick: () => { if (pending.delete(id)) { clearTimeout(timer); hideRow(id, false); } } }, 5000, "delete");
+  // Someone using a keyboard lands on Undo, not back at the top of the page.
+  if (usedKeyboard()) setTimeout(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>(".toast button")?.focus(); }, 420);
 }
 /** Only spending and refunds have a category to change. */
 export const canFile = (t: Txn) => t.type === "expense" || t.type === "refund";

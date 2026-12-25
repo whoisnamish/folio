@@ -22,7 +22,10 @@ export const MAX_MINOR = 1e15;
 
 /** "4,779.00" in JPY → 4779; "12.5" in INR → 1250. Returns null when not a number or too large. */
 export function toMinor(value: string | number, currency: string): number | null {
-  const s = String(value).replace(/,/g, "").trim();
+  let t = String(value).trim();
+  // "12,50" and "1.234,50": a comma with one or two digits after it is a decimal point. Grouping always leaves three.
+  if (/^-?\d+,\d{1,2}$/.test(t) || /^-?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(t)) { if (!decimals(currency)) return null; t = t.replace(/\./g, "").replace(",", "."); }
+  const s = t.replace(/,/g, "");
   if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
   const d = decimals(currency);
   const [whole, frac = ""] = s.replace("-", "").split(".");
@@ -43,13 +46,15 @@ const SYMBOL: Record<string, string> = { JPY: "¥", INR: "₹", USD: "$", EUR: "
 // Building a formatter is slow and a screen shows hundreds of amounts, so each kind is built once.
 const compactFmt = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const plainFmt = [0, 1, 2, 3].map((d) => new Intl.NumberFormat("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
+/** Rupees are grouped in lakhs and crores: ₹1,52,345. */
+const rupeeFmt = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function formatMoney(minor: number, currency: string, opts: { sign?: boolean; compact?: boolean } = {}): string {
   const d = decimals(currency);
   const abs = Math.abs(minor) / 10 ** d;
   const body = opts.compact && abs >= 100000
     ? compactFmt.format(abs)
-    : plainFmt[d].format(abs);
+    : (currency.toUpperCase() === "INR" ? rupeeFmt : plainFmt[d]).format(abs);
   const sym = SYMBOL[currency.toUpperCase()];
   const text = sym ? `${sym}${body}` : `${currency.toUpperCase()} ${body}`;
   if (minor < 0) return `−${text}`;

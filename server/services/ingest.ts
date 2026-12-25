@@ -4,6 +4,8 @@ import { sha256 } from "../crypto.js";
 import { parseSms, normaliseSms, type ParsedSms } from "../../shared/sms.js";
 import { merchantKey } from "../../shared/merchants.js";
 import { DEFAULT_CATEGORIES } from "../../shared/categories.js";
+import { today } from "./summary.js";
+import { moveCash } from "./cash.js";
 import { suggestTheme } from "../../shared/cardThemes.js";
 
 export interface IncomingSms { text: string; date?: string }
@@ -24,12 +26,13 @@ export function fingerprint(t: { last4?: string | null; accountId?: number | nul
  * day), or different balances left afterwards. ICICI's alerts carry no time, but each states the card
  * balance after the purchase — two ¥302 7-Eleven purchases on one day leave two different balances.
  */
-export async function findDuplicate(userId: number, fp: string, time: string | null | undefined, excludeId?: number, balanceMinor?: number) {
+export async function findDuplicate(userId: number, fp: string, time: string | null | undefined, excludeId?: number, balanceMinor?: number, ref?: string) {
   const rows = await all<{ id: number; time: string | null; raw_sms: string | null }>("SELECT id, time, raw_sms FROM transactions WHERE user_id = ? AND fingerprint = ?", userId, fp);
   return rows.find((r) => {
     if (r.id === excludeId) return false;
     if (r.time && time && r.time !== time) return false;
-    const otherBalance = r.raw_sms ? parseSms(r.raw_sms).balanceMinor : undefined;
+    const other = r.raw_sms ? parseSms(r.raw_sms) : undefined, otherBalance = other?.balanceMinor;
+    if (ref && other?.ref && ref !== other.ref) return false; // the bank numbered them apart
     if (balanceMinor != null && otherBalance != null && otherBalance !== balanceMinor) return false;
     return true;
   });
@@ -60,8 +63,12 @@ export async function resolveCategory(userId: number, key: string, fallbackKey: 
 
 async function findAccount(userId: number, p: ParsedSms) {
   if (!p.last4) return undefined;
-  const rows = await all<any>("SELECT * FROM accounts WHERE user_id = ? AND last4 = ?", userId, p.last4);
-  return rows.find((r) => p.bank && r.bank === p.bank) ?? rows[0];
+  const rows = (await all<any>("SELECT * FROM accounts WHERE user_id = ? AND last4 IS NOT NULL", userId)).filter((r) => r.last4 === p.last4 || (p.last4!.length === 3 && String(r.last4).endsWith(p.last4!)));
+  // "ICICI" typed by hand is still ICICI Bank. Another bank's card with the same digits is not a match.
+  const same = (a: string, b: string) => { const x = a.toLowerCase(), y = b.toLowerCase(), f = (s: string) => s.split(" ")[0]; return x === y || (f(x) === f(y) && !/^(state|bank|yes)$/.test(f(x))) || (y === "state bank of india" && x === "sbi"); };
+  const names = p.bank ? [p.bank, ...(p.banks ?? [])] : [];
+  for (const n of names) { const hit = rows.find((r) => r.bank && same(String(r.bank), n)); if (hit) return hit; }
+  return p.bank ? rows.find((r) => !r.bank) : rows[0];
 }
 async function ensureAccount(userId: number, p: ParsedSms) {
   const found = await findAccount(userId, p);
@@ -75,17 +82,20 @@ async function ensureAccount(userId: number, p: ParsedSms) {
   return await get<any>("SELECT * FROM accounts WHERE id = ?", id);
 }
 export async function ensureWallet(userId: number, name: string, currency: string) {
-  const w = await get<any>("SELECT * FROM accounts WHERE user_id = ? AND kind IN ('wallet','cash') AND name = ?", userId, name);
+  // Yen and dollars don't share a wallet: each currency of cash is kept, and counted, on its own.
+  const all_ = await all<any>("SELECT * FROM accounts WHERE user_id = ? AND kind IN ('wallet','cash') AND (name = ? OR name = ?) ORDER BY id", userId, name, `${name} ${currency}`);
+  const w = all_.find((a) => a.currency === currency) ?? (name === "Cash" ? (await get<any>("SELECT * FROM accounts WHERE user_id = ? AND kind = 'cash' AND currency = ? AND archived = 0 ORDER BY id LIMIT 1", userId, currency)) : all_[0]);
   if (w) return w;
+  if (all_.length) name = `${name} ${currency}`;
   const id = await insert("INSERT INTO accounts(user_id,kind,name,currency,theme,created_at) VALUES (?,?,?,?,?,?)",
-    userId, name === "Cash" ? "cash" : "wallet", name, currency, "mint", now());
+    userId, name.startsWith("Cash") ? "cash" : "wallet", name, currency, "mint", now());
   return await get<any>("SELECT * FROM accounts WHERE id = ?", id);
 }
 
 /** Balances come only from what the bank stated, and never move back in time. */
 async function applyBalance(account: any, p: ParsedSms): Promise<boolean> {
   if (!account || p.balanceMinor == null) return false;
-  const asOf = p.date ? (p.time ? `${p.date}T${p.time}` : p.date) : now().slice(0, 10);
+  const asOf = p.date ? (p.time ? `${p.date}T${p.time}` : p.date) : today();
   if (account.balance_as_of && asOf.slice(0, 10) < String(account.balance_as_of).slice(0, 10)) return false;
   await run("UPDATE accounts SET balance_minor = ?, currency = ?, balance_as_of = ?, balance_source = 'sms', balance_updated_at = ? WHERE id = ?",
     p.balanceMinor, p.balanceCurrency ?? account.currency, asOf, now(), account.id);
@@ -93,8 +103,15 @@ async function applyBalance(account: any, p: ParsedSms): Promise<boolean> {
 }
 
 async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>): Promise<PreviewItem & { hash: string; fp?: string }> {
-  const p = parseSms(msg.text, msg.date ?? now().slice(0, 10));
+  let p = parseSms(msg.text, msg.date ?? today());
   const hash = smsHash(msg.text);
+  if (p.reversed) {
+    // It failed after it was taken. If that charge is in Folio, the return goes in beside it; if not, there is nothing to undo.
+    const back = parseSms(msg.text, msg.date ?? today(), true);
+    const acct = await findAccount(userId, back);
+    if (back.amountMinor && await get("SELECT 1 FROM transactions WHERE user_id = ? AND type = 'expense' AND amount_minor = ? AND currency = ? AND (?::bigint IS NULL OR account_id = ?) AND date BETWEEN ? AND ?",
+      userId, back.amountMinor, back.currency!, acct?.id ?? null, acct?.id ?? null, new Date(Date.parse(back.date!) - 14 * 864e5).toISOString().slice(0, 10), back.date!)) p = back;
+  }
   if (p.class !== "transaction" && p.class !== "balance") return { status: "ignored", reason: p.reason, parsed: p, hash };
 
   const account = await findAccount(userId, p);
@@ -105,7 +122,7 @@ async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>
 
   const key = p.merchant?.key ?? merchantKey(p.rawMerchant ?? "");
   const fp = fingerprint({ last4: p.last4, accountId: account?.id, amountMinor: p.amountMinor!, currency: p.currency!, date: p.date!, merchantKey: key, type: p.type! });
-  const dup = batchSeen.has(batchKey(fp, p)) ? { id: -1 } : await findDuplicate(userId, fp, p.time, undefined, p.balanceMinor);
+  const dup = batchSeen.has(batchKey(fp, p)) ? { id: -1 } : await findDuplicate(userId, fp, p.time, undefined, p.balanceMinor, p.ref);
   const cat = p.type === "income" ? undefined : await resolveCategory(userId, key, p.merchant?.category ?? "uncategorised");
   const category = cat ? (p.merchant?.subcategory && !cat.learned ? `${cat.name} / ${p.merchant.subcategory}` : cat.name) : "Money in";
   if (dup) return { status: "duplicate", reason: "Matches a transaction already recorded", parsed: p, hash, fp, category, account: accountLabel, duplicateOfId: dup.id > 0 ? dup.id : undefined };
@@ -113,7 +130,7 @@ async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>
 }
 
 /** Identity of a purchase within one paste: same fingerprint, time and balance afterwards. */
-const batchKey = (fp: string, p: ParsedSms) => `${fp}|${p.time ?? ""}|${p.balanceMinor ?? ""}`;
+const batchKey = (fp: string, p: ParsedSms) => `${fp}|${p.time ?? ""}|${p.balanceMinor ?? ""}|${p.ref ?? ""}`;
 
 export async function previewMessages(userId: number, msgs: IncomingSms[]): Promise<PreviewItem[]> {
   const seen = new Set<string>();
@@ -153,6 +170,7 @@ export async function importMessages(userId: number, msgs: IncomingSms[], source
           userId, account?.id ?? null, wallet?.id ?? null, p.type!, p.amountMinor!, p.currency!, p.date!, p.time ?? null, p.tz ?? null, p.dateInferred ? 1 : 0,
           p.merchant?.name ?? "Unknown merchant", key, p.rawMerchant ?? null, cat?.id ?? null, cat?.learned ? null : p.merchant?.subcategory ?? null,
           p.paymentMethod ?? null, source, hash, fp!, p.raw, p.needsReview && !cat?.learned ? 1 : 0, t, t);
+        await moveCash(userId, { type: p.type!, amount_minor: p.amountMinor!, currency: p.currency!, date: p.date!, account_id: account?.id ?? null, transfer_account_id: wallet?.id ?? null, created_at: t }, 1);
         item.balanceUpdated = await applyBalance(account, p);
         item.account = account?.name ?? item.account;
       }

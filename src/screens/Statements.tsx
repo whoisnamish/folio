@@ -7,7 +7,7 @@ import { useApp } from "../ctx.ts";
 import { fmtMonth, formatMoney, shiftMonth } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Empty, Skeleton, useLoad, toast } from "../ui/kit.tsx";
-import { barcode, buildAllStatements, buildStatement, totalsByCurrency, type AllStatement, type Statement } from "../ui/statement.ts";
+import { barcode, buildAllStatements, buildStatement, countOnce, totalsByCurrency, type AllStatement, type Statement } from "../ui/statement.ts";
 import { takeHandoff } from "../ui/prefs.ts";
 
 const ALL = -1; // the "All accounts" choice
@@ -97,7 +97,7 @@ function Receipt({ st, holder }: { st: Statement; holder: string }) {
       {st.rows.map((r) => (
         <div className="rc-row" key={r.id}>
           <span>{shortDate(r.date)}</span>
-          <span>{r.desc.toUpperCase()}{r.category ? <> - {r.category.toUpperCase()}</> : null}</span>
+          <span>{r.desc.toUpperCase()}{r.category ? <> - {r.category.toUpperCase()}</> : null}{r.abroad && <> ({formatMoney(r.abroad.minor, r.abroad.currency)})</>}</span>
           <span className={r.credit ? "in" : ""}>{r.credit ? `+${m(r.credit)}` : m(r.debit)}</span>
         </div>
       ))}
@@ -137,13 +137,13 @@ function AllReceipt({ s, holder }: { s: AllStatement; holder: string }) {
       {s.rows.map((r) => (
         <div className="rc-row rc-all" key={`${r.account.id}-${r.id}`}>
           <span>{shortDate(r.date)}</span>
-          <span>{r.desc.toUpperCase()}</span>
+          <span>{r.desc.toUpperCase()}{r.abroad && <> ({formatMoney(r.abroad.minor, r.abroad.currency)})</>}</span>
           <span>{tag(r.account)}</span>
           <span className={r.credit ? "in" : ""}>{r.credit ? `+${formatMoney(r.credit, r.account.currency)}` : formatMoney(r.debit, r.account.currency)}</span>
         </div>
       ))}
       <div className="rc-rule" />
-      <div className="rc-row rc-total"><span>ITEM COUNT:</span><span /><span>{s.rows.length}</span></div>
+      <div className="rc-row rc-total"><span>ITEM COUNT:</span><span /><span>{countOnce(s.rows)}</span></div>
       {totalsByCurrency(s).map(([c, t]) => (
         <div key={c}>
           <div className="rc-row rc-total"><span>{c} IN:</span><span /><span>+{formatMoney(t.credit, c)}</span></div>

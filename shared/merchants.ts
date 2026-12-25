@@ -359,12 +359,14 @@ export function matchMerchant(raw: string): Candidate | undefined {
 
 /** Normalised key used for learning rules and duplicate detection. */
 export function merchantKey(raw: string): string {
+  // A name that mixes scripts ("ラーメン Bar", "焼肉 Bar") keeps both parts, or two shops would share one key.
+  const other = /[^\P{L}\p{Script=Latin}]/u.test(raw) && /[A-Za-z0-9]/.test(raw);
   return raw
     .toUpperCase()
     .replace(/[*#_/\\|]+/g, " ")
     .replace(/\b(PVT|LTD|LIMITED|INC|CO|KK|JP|JAPAN|TOKYO|IN|INDIA)\b\.?/g, " ")
     .replace(/\d{3,}/g, " ")
-    .replace(/[^A-Z0-9&' ]+/g, " ")
+    .replace(other ? /[^\p{L}\p{N}\p{M}ー&' ]+/gu : /[^A-Z0-9&' ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -419,6 +421,21 @@ const TRANSIT = { category: "transport", kind: "expense", known: true, match: "e
 const RIDE = /^(.+?)\s*(?:→|->|⇒)\s*(.+)$/;
 export const rideRoute = (s: string) => { const m = s.match(RIDE); return m ? `${m[1].replace(/\s+Station$/i, "").trim()} → ${m[2].replace(/\s+Station$/i, "").trim()}` : null; };
 
+/** Everyday words people type for themselves ("Cafeteria lunch", "Rent"). Only asked when no shop matches, and the name stays as written. */
+const w = (words: string, other = "") => new RegExp(`\\b(?:${words})\\b${other ? `|${other}` : ""}`, "i");
+const WORDS: [RegExp, string][] = [
+  [w("(?:electric(?:ity)?|water|gas|phone|mobile|internet|wi-?fi) ?(?:bill|recharge)|electricity|internet|broadband|wi-?fi|utilit(?:y|ies)|recharge", "電気代|水道代|ガス代"), "bills"],
+  [w("taxi|cab|rent-? ?a-? ?car|car rental|fuel|petrol|diesel|gas station|parking|toll|ferry|(?:auto)?rickshaw|bus (?:fare|ticket|pass)|train (?:fare|ticket|pass)", "タクシー|駐車場|レンタカー"), "transport"],
+  [w("rent|landlord|hostel fees?|dorm(?:itory)? fees?", "家賃"), "housing"],
+  [w("tuition|textbooks?|exam fees?|school fees?|course fees?|stationery", "学費|教科書"), "education"],
+  [w("doctor|dentist|medicines?|pharmacy|chemist|hospital|clinic", "病院|薬局|歯科"), "health"],
+  [w("grocer(?:y|ies)|supermarket|vegetables|convenience store|konbini", "スーパー|コンビニ|八百屋"), "groceries"],
+  [w("gakushoku|cafeteria|canteen|izakaya|restaurant|breakfast|brunch|lunch|dinner|supper|snacks?|coffee|caf[eé]|ramen|udon|soba|sushi|bento|pizza|burger|kebab|biryani|bakery|ice ?cream", "学食|食堂|居酒屋|朝食|昼食|昼ごはん|ランチ|夕食|晩ごはん|ラーメン|カフェ|喫茶"), "food"],
+  [w("movies?|cinema|concert|karaoke|museum|bowling", "映画|カラオケ"), "entertainment"],
+  [w("hotel|flight|airfare|hostel", "ホテル|航空券"), "travel"],
+  [w("clothes|shoes", "洋服"), "shopping"],
+];
+
 export function identifyMerchant(raw: string): MerchantMatch {
   let cleaned = plainMerchant(raw);
   if (/^(bus|バス)$/i.test(cleaned)) return { name: "Bus", key: "BUS", subcategory: "Bus", ...TRANSIT } as MerchantMatch;
@@ -433,7 +450,9 @@ export function identifyMerchant(raw: string): MerchantMatch {
   const c = matchMerchant(cleaned);
   if (c) return result(c.entry, titleCase(cleaned), c.how);
   const key = merchantKey(cleaned);
+  const word = WORDS.find(([re]) => re.test(cleaned));
+  if (word) return { name: cleaned.slice(0, 80), key: (key || cleaned).slice(0, 80), category: word[1], kind: "expense", known: true } as MerchantMatch;
   // A name in Japanese (or another script) Folio doesn't know: keep it as written rather than dropping it.
-  if (!key && /[^\x00-\x7f]/.test(cleaned)) return { name: cleaned.slice(0, 80), key: cleaned.slice(0, 80), category: "uncategorised", kind: "expense", known: false };
+  if (/[^\x00-\x7f]/.test(cleaned) && (!key || /[^\x00-\x7f]/.test(key))) return { name: cleaned.slice(0, 80), key: (key || cleaned).slice(0, 80), category: "uncategorised", kind: "expense", known: false };
   return { name: key ? titleCase(key) : "Unknown merchant", key, category: "uncategorised", kind: "expense", known: false };
 }

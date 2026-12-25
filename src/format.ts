@@ -1,5 +1,17 @@
-import { formatMoney } from "../shared/money.ts";
-export { formatMoney };
+import { formatMoney as write } from "../shared/money.ts";
+
+export const MASK = "••••••";
+// "Hide amounts" covers every amount in the app, so it is decided here, where they are written.
+const readVeil = () => { try { return localStorage.getItem("folio-hide") === "1"; } catch { return false; } };
+let veil = typeof window !== "undefined" && readVeil();
+if (typeof window !== "undefined") addEventListener("folio:pref", (e) => { if ((e as CustomEvent).detail === "folio-hide") veil = readVeil(); });
+export const amountsHidden = () => veil;
+export const formatMoney = (minor: number, currency: string) => (veil ? MASK : write(minor, currency));
+/** An amount whether or not they are hidden: a file that is saved, or a field being typed in. */
+export const formatAlways = write;
+export const symbolOf = (currency: string) => write(0, currency).replace(/[\d.,\s]+/, "");
+/** A sentence from the server, with the amounts in it covered. */
+export const veilText = (s: string) => (veil ? s.replace(/(?:[A-Z]{0,3}[¥₹$€£₩฿₫₱]|\b[A-Z]{3}\s)\s?[\d.,]*\d/g, "••••") : s);
 
 const parse = (d: string) => new Date(d.length === 10 ? `${d}T00:00:00` : d);
 // Building a formatter is slow and using one is fast, so each is built once.

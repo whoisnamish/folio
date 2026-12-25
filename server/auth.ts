@@ -13,6 +13,7 @@ export interface User {
   id: number; email: string; name: string; base_currency: string; monthly_budget_minor: number | null;
   alert_threshold: number; last_reviewed_at: string; av_key_enc: string | null; avatar?: string | null; anthropic_key_enc: string | null;
   ingest_token_hash: string | null; ingest_last?: string | null; created_at: string; pass_hash: string; onboarded_at: string | null; tour_step: number;
+  tz?: string | null; email_proved?: number; ingest_wallet_hash?: string | null;
   accent: string | null; profile: string | null; market_symbols: string | null; notify: string | null; emergency_goal?: string | null;
 }
 declare global { namespace Express { interface Request { user: User; sessionCreatedAt?: string } } }
@@ -46,13 +47,17 @@ export async function limit(key: string, max: number, windowMs: number) {
   // Keys that are never used again (one per email tried) would otherwise stay for ever.
   if (Math.random() < 0.05) await run("DELETE FROM rate_hits WHERE at < ?", t - 864e5);
   const n = (await get<{ n: number }>("SELECT COUNT(*) n FROM rate_hits WHERE key = ?", key))!.n;
-  if (n >= max) throw new HttpError(429, "Too many attempts. Try again in a few minutes.");
+  if (n >= max) {
+    const first = (await get<{ at: number }>("SELECT MIN(at) at FROM rate_hits WHERE key = ?", key))?.at ?? t;
+    const mins = Math.max(1, Math.ceil((Number(first) + windowMs - t) / 60e3));
+    throw new HttpError(429, `Too many attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`);
+  }
   await run("INSERT INTO rate_hits(key, at) VALUES (?, ?)", key, t);
 }
 
 function cookieOf(req: Request): string | null {
   const m = (req.headers.cookie ?? "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
-  return m ? decodeURIComponent(m[1]) : null;
+  try { return m ? decodeURIComponent(m[1]) : null; } catch { return null; }
 }
 /** A new account with the default categories. Shared by email sign-up and Google. */
 export async function createUser(email: string, name: string, passHash: string, base: string) {
@@ -83,7 +88,7 @@ export function publicUser(u: User) {
   return {
     id: u.id, email: u.email, name: u.name, baseCurrency: u.base_currency, monthlyBudgetMinor: u.monthly_budget_minor,
     alertThreshold: u.alert_threshold, lastReviewedAt: u.last_reviewed_at,
-    hasIngestToken: !!u.ingest_token_hash, onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
+    hasIngestToken: !!(u.ingest_token_hash || u.ingest_wallet_hash), onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
     accent: u.accent ?? "teal", profile: parseProfile(u.profile), avatar: u.avatar ?? null, notify: notifyPrefs(u.notify),
     marketSymbols: ((): string[] => { try { const v = JSON.parse(u.market_symbols ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })(),
   };
@@ -133,7 +138,11 @@ export async function register(req: Request, res: Response) {
   if (!name) throw new HttpError(400, "Enter your name.");
   checkNewPassword(password);
   if (await get("SELECT 1 FROM users WHERE email = ?", email)) throw new HttpError(409, "An account with this email already exists.");
-  const id = await createUser(email, name, await hashPassword(password), base);
+  // Two sign-ups at the same moment: the second one hears the same as if it had come later.
+  const id = await createUser(email, name, await hashPassword(password), base).catch((e) => {
+    if (/unique|duplicate/i.test(String(e?.message))) throw new HttpError(409, "An account with this email already exists.");
+    throw e;
+  });
   await startSession(res, id, req);
   res.status(201).json({ user: publicUser((await get<User>("SELECT * FROM users WHERE id = ?", id))!) });
 }
@@ -165,6 +174,12 @@ export async function logout(req: Request, res: Response) {
 }
 
 export { verifyPassword, normal, PASS_MAX };
+/** What else lets someone in or tells them things: reset links, notifications on other devices, automation links. */
+async function shutOut(userId: number, keepEndpoint = "") {
+  await run("DELETE FROM password_resets WHERE user_id = ?", userId);
+  await run("DELETE FROM push_subs WHERE user_id = ? AND endpoint != ?", userId, keepEndpoint);
+  await run("UPDATE users SET ingest_token_hash = NULL, ingest_wallet_hash = NULL WHERE id = ?", userId);
+}
 export async function changePassword(req: Request, res: Response) {
   await limit(`pw:${req.user.id}`, 5, 900e3);
   const cur = typeof req.body.current === "string" && req.body.current.length <= PASS_MAX ? req.body.current : "";
@@ -174,6 +189,7 @@ export async function changePassword(req: Request, res: Response) {
   await run("UPDATE users SET pass_hash = ? WHERE id = ?", await hashPassword(next), req.user.id);
   // Sign out every other device.
   await run("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", req.user.id, sha256(cookieOf(req) ?? ""));
+  await shutOut(req.user.id, typeof req.body.endpoint === "string" ? req.body.endpoint : "");
   res.json({ ok: true });
 }
 
@@ -220,8 +236,11 @@ export async function resetPassword(req: Request, res: Response) {
   if (!row) throw new HttpError(400, "This reset link has expired or was already used. Ask for a new one.");
   const password = typeof req.body.password === "string" ? normal(req.body.password) : "";
   checkNewPassword(password);
-  await run("UPDATE users SET pass_hash = ? WHERE id = ?", await hashPassword(password), row.user_id);
-  await run("DELETE FROM password_resets WHERE user_id = ?", row.user_id);
+  const hash = await hashPassword(password);
+  // Used up first: the same link sent twice at once works for one of them only.
+  if (!(await run("DELETE FROM password_resets WHERE token_hash = ?", sha256(token))).changes) throw new HttpError(400, "This reset link has expired or was already used. Ask for a new one.");
+  await run("UPDATE users SET pass_hash = ?, email_proved = 1 WHERE id = ?", hash, row.user_id);
+  await shutOut(row.user_id);
   await run("DELETE FROM sessions WHERE user_id = ?", row.user_id);
   await startSession(res, row.user_id, req);
   res.json({ user: publicUser((await get<User>("SELECT * FROM users WHERE id = ?", row.user_id))!) });
@@ -253,7 +272,7 @@ export const freshSession = (req: Request) => !!req.sessionCreatedAt && Date.now
 export async function userByIngestToken(header: string | undefined): Promise<User | undefined> {
   const token = header?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return undefined;
-  return await get<User>("SELECT * FROM users WHERE ingest_token_hash = ?", sha256(token));
+  return await get<User>("SELECT * FROM users WHERE ingest_token_hash = ? OR ingest_wallet_hash = ?", sha256(token), sha256(token));
 }
 
 export { all };

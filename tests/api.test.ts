@@ -329,14 +329,14 @@ test("notifications: subscribe, preferences, alerts sent once, dead devices forg
     assert.match(key, /^[A-Za-z0-9_-]{80,}$/, "server signing key, generated once");
     assert.equal((await D("GET", "/push/key")).body.publicKey, key);
     assert.equal((await D("POST", "/push/subscribe", { subscription: { endpoint: "nope" } })).status, 400);
-    const sub = { endpoint: "https://push.example.com/device-a", keys: { p256dh: "BAAA", auth: "xyz" } };
+    const sub = { endpoint: "https://web.push.apple.com/device-a", keys: { p256dh: "BAAA", auth: "xyz" } };
     assert.equal((await D("POST", "/push/subscribe", { subscription: sub })).body.devices, 1);
     const me = (await D("GET", "/me")).body.user;
     assert.deepEqual(me.notify, { budget: true, scholarship: true, card: true, transactions: true, daily: false, weekly: true, investing: true, quiet: true });
     // Test notification reaches the device.
     const test = await D("POST", "/push/test", { endpoint: sub.endpoint });
     assert.equal(test.status, 200);
-    assert.deepEqual(test.body.devices.map((d: any) => [d.ok, d.thisDevice, d.service]), [[true, true, "push service"]]);
+    assert.deepEqual(test.body.devices.map((d: any) => [d.ok, d.thisDevice, d.service]), [[true, true, "Apple"]]);
     assert.equal(sent.at(-1)!.body.title, "Test from Folio 🔔");
     // Budget: set a tiny budget so this month's spending is over it → one alert, never repeated.
     await D("PATCH", "/me", { monthlyBudget: "1" });
@@ -392,7 +392,7 @@ test("notification wording: spending, top-ups, money in, low balance, quiet hour
   const sent: any[] = [];
   setPushSender(async (_sub, payload) => { sent.push(JSON.parse(payload)); });
   try {
-    const sub = { endpoint: "https://push.example.com/device-b", keys: { p256dh: "BAAA", auth: "xyz" } };
+    const sub = { endpoint: "https://web.push.apple.com/device-b", keys: { p256dh: "BAAA", auth: "xyz" } };
     await D("POST", "/push/subscribe", { subscription: sub, tz: "Asia/Tokyo" });
     const u = await get<any>("SELECT * FROM users WHERE email = 'same-day@example.com'");
     setPushClock(() => new Date("2026-11-21T03:00:00Z")); // noon in Tokyo
@@ -623,7 +623,7 @@ test("a reminder to paste bank texts after four quiet days, once per quiet spell
     const Q = withIp(client(), "10.0.5.1");
     await Q("POST", "/auth/register", { email: "quiet@example.com", name: "Q", password: "quiet password 1" });
     await Q("PATCH", "/me", { notify: { quiet: false } });
-    await Q("POST", "/push/subscribe", { subscription: { endpoint: "https://push.example.com/quiet", keys: { p256dh: "BAAA", auth: "xyz" } } });
+    await Q("POST", "/push/subscribe", { subscription: { endpoint: "https://web.push.apple.com/quiet", keys: { p256dh: "BAAA", auth: "xyz" } } });
     const t = (await Q("POST", "/transactions", { amount: "500", merchant: "Lawson", force: true })).body.transaction;
     const u = (await get<any>("SELECT * FROM users WHERE email = ?", "quiet@example.com"))!;
     const reminders = () => sent.filter((p) => p.title === "Any bank texts to add?");
@@ -744,7 +744,8 @@ test("Japanese shop names: chains are recognised and filed; unknown ones keep th
   assert.equal(identifyMerchant("マクドナルド 赤池店").name, "McDonald's");
   assert.equal(identifyMerchant("スギ薬局 日進店").category, "health");
   const u = identifyMerchant("ラーメン一番 本店");
-  assert.equal(u.name, "ラーメン一番 本店"); assert.equal(u.known, false);
+  assert.equal(u.name, "ラーメン一番 本店"); assert.equal(u.category, "food"); // the word is enough to file it
+  assert.equal(identifyMerchant("青空商店 本店").known, false);
   // End to end: the Wallet notification as Apple writes it.
   const J = withIp(client(), "10.0.8.1");
   await J("POST", "/auth/register", { email: "ja@example.com", name: "J", password: "japanese pw 1", baseCurrency: "JPY" });

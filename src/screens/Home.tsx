@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { fmtDate, fmtMonth, formatMoney, usedPct, initial } from "../format.ts";
+import { fmtDate, fmtMonth, formatMoney, usedPct, initial, veilText } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";
@@ -87,7 +87,7 @@ function OverviewScreen() {
       <div>
         <h1>{greet()}, {first}</h1>
         <p>{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
-        {data?.insights?.change && <p className="insight">{data.insights.change}</p>}
+        {data?.insights?.change && <p className="insight">{veilText(data.insights.change)}</p>}
       </div>
       <div className="hello-actions">
         <PillSelect className="ccy-glass" align="end" label="Show amounts in" value={d.display} onChange={d.setShown} options={d.ccys.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}`, disabled: c !== user.baseCurrency && !d.rates?.rates[c] }))} face={<><Flag ccy={d.display} size={26} />{d.display}<Icon name="chevDown" /></>} />
@@ -138,7 +138,7 @@ function OverviewScreen() {
       </section>
 
       <section className="g8 tiles rise d2" aria-label="Summary" data-tour="summary">
-        <button className="tile2" onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show amounts" : "Hide amounts"}>
+        <button className="tile2" onClick={() => d.setHide(!d.hide)} aria-pressed={d.hide} title={d.hide ? "Show amounts" : "Hide amounts"}>
           <span className="tk"><span className="ti"><Icon name="wallet" /></span>Total balance<Delta pct={pctChange(bal.minor, bal.minor - monthNet)} /></span>
           <span className="tv"><Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} /></span>
           <span className="tsub">{bal.counted} account{bal.counted === 1 ? "" : "s"}{d.display !== bal.currency ? ` · converted from ${bal.currency}` : ""}</span>

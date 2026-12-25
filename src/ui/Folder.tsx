@@ -46,7 +46,7 @@ export function Folder({ cards, frontId, onPick, onOpen, onFlap, masked, childre
           );
         })}
       </div>
-      <div className="f-flap" onClick={(e) => { if (onFlap && !(e.target as Element).closest("button, select, label, input")) onFlap(); }}>
+      <div className="f-flap" onClick={(e) => { if (onFlap && e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest("button, select, label, input")) onFlap(); }}>
         {onFlap && <button className="sr" onClick={onFlap}>All cards</button>}
         <svg className="f-rim" viewBox="0 0 100 64" preserveAspectRatio="none" aria-hidden="true"><path d={FLAP} /></svg>
         <div className="f-body">{children}</div>

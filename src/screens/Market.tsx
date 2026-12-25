@@ -5,6 +5,7 @@
  */
 import { Btn, IconBtn, TextInput } from "../ui/controls.tsx";
 import { useEffect, useMemo, useState } from "react";
+import { takeHandoff } from "../ui/prefs.ts";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { NSE_NAMES } from "../../shared/nseNames.ts";
@@ -31,7 +32,8 @@ export function Market() {
   const mv = useLoad(() => call("live", "nse_get_market_movers", { indexName: "NIFTY", limit: 6 }), []);
   const [side, setSide] = useState<"gainers" | "losers">("gainers");
   const [q, setQ] = useState("");
-  const [stock, setStock] = useState<string | null>(null);
+  const [stock, setStock] = useState<string | null>(() => takeHandoff("share"));
+  useEffect(() => { const on = () => { const s = takeHandoff("share"); if (s) setStock(s); }; addEventListener("folio:handoff", on); return () => removeEventListener("folio:handoff", on); }, []);
   const [tools, setTools] = useState(false);
   const all: any[] = useMemo(() => Object.values(idx.data?.data?.indices ?? {}).flat(), [idx.data]);
   const main = MAIN.map((n) => all.find((i) => i.indexName === n)).filter(Boolean);
@@ -51,13 +53,13 @@ export function Market() {
             <div className="panel" key={i.indexName}><small>{i.indexName === "INDIA VIX" ? "India VIX" : i.indexName.replace(/^NIFTY/, "Nifty").replace(/BANK|NEXT|MIDCAP|AUTO|PHARMA/g, (w: string) => w[0] + w.slice(1).toLowerCase()).replace("SMLCAP", "Smallcap")}</small><b className="num">{num(i.last)}</b><span className={`num ${cls(i.percChange)}`}><Arrow n={i.percChange} />{pct(i.percChange)}</span></div>
           ))}</div>}
         </section>
-        <section aria-label="Movers in the Nifty 50">
+        {!mv.error && <section aria-label="Movers in the Nifty 50">
           <div className="sec-head"><h2>Nifty 50 movers</h2><div style={{ width: 190 }}><Segmented label="Movers" value={side} onChange={setSide} options={[{ value: "gainers", label: "Gainers" }, { value: "losers", label: "Losers" }]} /></div></div>
-          {mv.error && !idx.error && <p className="error">{mv.error}</p>}
           {!mv.data && !mv.error && <Skeleton h={300} />}
           {mv.data && <div className="panel" style={{ padding: "6px 10px" }}>{rows.map((s) => <StockRow key={s.symbol} symbol={s.symbol} price={s.ltp} change={s.perChange} onClick={() => setStock(s.symbol)} />)}{rows.length === 0 && <Empty icon="trend" title={side === "gainers" ? "Nothing is up" : "Nothing is down"} />}</div>}
           {mv.data && <p className="mk-foot">{mv.data.stale ? "Last saved copy. " : ""}Checked {at(mv.data.data.gainersUpdatedAt ?? mv.data.fetchedAt)}. The market is open Monday to Friday, 9:15 to 15:30 IST; outside that these are the last trading day's.</p>}
-        </section>
+        </section>}
+        {mv.error && !idx.error && <p className="error">{mv.error}</p>}
         <button className="upgrade mk-all" onClick={() => setTools(true)}><span className="ic"><Icon name="grid" /></span><span className="grow"><b>All NSE data</b><small>Dividends, volatility, comparisons, volumes and more</small></span><Icon name="chevron" width={18} height={18} /></button>
       </>}
       <p className="mk-foot">Data from NSE. For information only, not investment advice.</p>

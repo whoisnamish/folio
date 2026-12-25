@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { amountsHidden } from "../format.ts";
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -57,9 +58,9 @@ export function Donut({ segments, active, onActive, center }: { segments: Segmen
 
 export interface Point { label: string; value: number }
 /** Single-series line with crosshair tooltip and an optional reference line (e.g. the budget). */
-export function LineChart({ points, format, reference, color = "var(--accent)", height = 180, area = true, cutoff }: {
+export function LineChart({ points, format, reference, color = "var(--accent)", height = 180, area = true, cutoff, unit = 1 }: {
   points: Point[]; format: (v: number) => string; reference?: { value: number; label: string }; color?: string; height?: number; area?: boolean;
-  /** Points after this index are not drawn (future days). */ cutoff?: number;
+  /** How many of the values make one on the axis: 100 for paise. */ unit?: number; /** Points after this index are not drawn (future days). */ cutoff?: number;
 }) {
   const [ref, W] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -85,7 +86,7 @@ export function LineChart({ points, format, reference, color = "var(--accent)", 
     <div className="chart" ref={ref}>
       <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)} role="img" aria-label="Line chart">
         {ticks.map((t, i) => (
-          <g key={i}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={W - pad.r + 6} y={y(t) + 4}>{compact(t)}</text></g>
+          <g key={i}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={W - pad.r + 6} y={y(t) + 4}>{amountsHidden() ? "••" : compact(t / unit)}</text></g>
         ))}
         {reference && reference.value <= hi && (
           <g><line x1={pad.l} x2={W - pad.r} y1={y(reference.value)} y2={y(reference.value)} stroke="var(--label-3)" strokeDasharray="4 4" />
@@ -107,8 +108,8 @@ export function LineChart({ points, format, reference, color = "var(--accent)", 
 
 export interface Bar { key: string; label: string; value: number; tip?: string }
 /** Thin rounded bars anchored to the baseline; tap or hover for the value, click to select. */
-export function BarChart({ bars, format, selected, onSelect, height = 170, color = "var(--s1)", labelEvery = 1 }: {
-  bars: Bar[]; format: (v: number) => string; selected?: string; onSelect?: (key: string) => void; height?: number; color?: string; labelEvery?: number;
+export function BarChart({ bars, format, selected, onSelect, height = 170, color = "var(--s1)", labelEvery = 1, unit = 1 }: {
+  bars: Bar[]; format: (v: number) => string; selected?: string; onSelect?: (key: string) => void; height?: number; color?: string; labelEvery?: number; unit?: number;
 }) {
   const [ref, W] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -122,7 +123,7 @@ export function BarChart({ bars, format, selected, onSelect, height = 170, color
   return (
     <div className="chart" ref={ref}>
       <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} onPointerLeave={() => setHover(null)} role="img" aria-label="Bar chart">
-        {[0, hi / 2, hi].map((t, i) => <g key={i}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={W - pad.r + 6} y={y(t) + 4}>{compact(t)}</text></g>)}
+        {[0, hi / 2, hi].map((t, i) => <g key={i}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={W - pad.r + 6} y={y(t) + 4}>{amountsHidden() ? "••" : compact(t / unit)}</text></g>)}
         {bars.map((b, i) => {
           const top = y(b.value), hh = Math.max(b.value > 0 ? 2 : 0, base - top), r = Math.min(4, bw / 2, hh);
           const on = hover === i || (hover == null && selected === b.key);

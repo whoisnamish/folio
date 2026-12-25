@@ -11,7 +11,7 @@ import { syncPush } from "./ui/push.ts";
 import { haptic } from "./ui/haptics.ts";
 import { Sky } from "./ui/Sky.tsx";
 import { Flag, currencyName } from "./ui/parts.tsx";
-import { handOff, usePref } from "./ui/prefs.ts";
+import { handOff, useHideAmounts, usePref } from "./ui/prefs.ts";
 import { initial } from "./format.ts";
 import { applyIntro } from "./screens/intro.ts";
 import { Home } from "./screens/Home.tsx";
@@ -92,6 +92,7 @@ async function enter(change: () => void) {
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
+  const signedIn = useRef(false); signedIn.current = !!user;
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const [lit, setLit] = useState<Tab>(tabFromHash);
   const [mainItem, setMainItem] = useState<string | null>(null); // which sidebar entry opened Activity
@@ -168,7 +169,11 @@ export function App() {
 
   useEffect(() => {
     api("/me").then((r) => applyIntro(r.user)).then(setUser).catch(() => setUser(null));
-    const out = () => setUser(null), hash = () => goRef.current(tabFromHash());
+    const out = () => setUser(null), hash = () => {
+      // A reset link opened in a tab that is already on Folio.
+      if (/^#reset\?/.test(location.hash)) { location.reload(); return; }
+      if (signedIn.current) goRef.current(tabFromHash());
+    };
     window.addEventListener("folio:signed-out", out);
     window.addEventListener("hashchange", hash);
     return () => { window.removeEventListener("folio:signed-out", out); window.removeEventListener("hashchange", hash); };
@@ -193,7 +198,24 @@ export function App() {
     api("/categories").then((r) => setCategories(r.categories)).catch(() => {});
   }, [user?.id, version]);
 
-  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  const fresh = useRef(Date.now());
+  const refresh = useCallback(() => { fresh.current = Date.now(); setVersion((v) => v + 1); }, []);
+  // Coming back to Folio, or back online, shows what other devices and shortcuts added meanwhile.
+  useEffect(() => {
+    if (!user) return;
+    const back = () => { if (document.visibilityState === "visible" && navigator.onLine !== false && Date.now() - fresh.current > 15_000) refresh(); };
+    const online = () => refresh();
+    document.addEventListener("visibilitychange", back); addEventListener("focus", back); addEventListener("online", online);
+    return () => { document.removeEventListener("visibilitychange", back); removeEventListener("focus", back); removeEventListener("online", online); };
+  }, [user?.id]);
+  // The + is a step the phone's Back undoes, like any other window.
+  useEffect(() => {
+    if (!adding) return;
+    history.pushState({ folio: "add" }, "");
+    let went = false; const back = () => { went = true; setAdding(null); };
+    addEventListener("popstate", back);
+    return () => { removeEventListener("popstate", back); if (!went && history.state?.folio === "add") history.back(); };
+  }, [!!adding]);
   setCacheOwner(user?.id ?? null);
   // Launch: the logo shows until the account is known, then fades as the first screen rises in.
   const veil = <BootSplash key="boot" ready={user !== undefined} />;
@@ -213,7 +235,7 @@ export function App() {
   goRef.current = go;
   const ctx = useMemo(() => ({
     user: user!, setUser, version, refresh, accounts, categories, go,
-    startTour: () => setSetup("replay"),
+    startTour: () => { goRef.current("home"); setTimeout(() => setTour({ mode: "replay", start: 1 }), 350); },
     openTxn: (t: Txn | "new" | "new-income" | "new-transfer", how?: { edit?: boolean; copy?: boolean }) => {
       if (typeof t === "string") setAdding({ start: t === "new" ? "expense" : t === "new-income" ? "income" : "transfer" });
       else if (how?.copy) setAdding({ start: "expense", copy: t });
@@ -223,7 +245,8 @@ export function App() {
   }), [user, version, refresh, accounts, categories, go]);
 
   // Opening something over the page (the +, a sheet) doesn't draw the page again: it only listens to what it uses.
-  const page = useMemo(() => { const Screen = SCREENS[tab]; return <Catch key={tab}><Screen /></Catch>; }, [tab]);
+  const [hidden] = useHideAmounts();
+  const page = useMemo(() => { const Screen = SCREENS[tab]; return <Catch key={tab}><Screen /></Catch>; }, [tab, hidden]);
 
   if (user === undefined) return <><Sky />{veil}</>;
   if (!user) return <><Sky night />{veil}<Suspense fallback={null}><Welcome onDone={(u) => { applyIntro(u).then((v) => enter(() => { setUser(v); go("home"); })); }} /></Suspense><ToastHost /></>;

@@ -15,9 +15,10 @@ const lastDay = (m: string) => `${m}-${String(new Date(Number(m.slice(0, 4)), Nu
 
 /** How a transaction moves this account's balance (minor units, account currency). */
 export function effect(t: Txn, id: number): number {
-  if (t.type === "income" || t.type === "refund") return t.accountId === id ? t.amountMinor : 0;
-  if (t.type === "transfer") return t.transferAccountId === id ? t.amountMinor : t.accountId === id ? -t.amountMinor : 0;
-  return t.accountId === id ? -t.amountMinor : 0;
+  const left = !t.accountCurrency || t.accountCurrency === t.currency ? t.amountMinor : t.accountMinor ?? 0;
+  if (t.type === "transfer" && t.transferAccountId === id) return !t.transferCurrency || t.transferCurrency === t.currency ? t.amountMinor : t.transferMinor ?? 0;
+  if (t.accountId !== id) return 0;
+  return t.type === "income" || t.type === "refund" ? left : -left;
 }
 
 /**
@@ -33,7 +34,7 @@ export function CardSheet({ account: a, onClose }: { account: Account; onClose: 
   const [menu, setMenu] = useState(false);
   // Everything from the chosen month's start to today: the month's list, and the walk back from today's balance.
   const { data, error } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?account=${a.id}&from=${month}-01`), [a.id, month, version]);
-  const all = (data?.transactions ?? []).filter((t) => t.currency === a.currency);
+  const all = data?.transactions ?? [];
   const inMonth = all.filter((t) => t.date <= lastDay(month));
   const after = all.filter((t) => t.date > lastDay(month));
   const stats = useMemo(() => {

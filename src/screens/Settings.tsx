@@ -117,8 +117,8 @@ function DisplaySheet({ fx, onClose }: { fx: any; onClose: () => void }) {
   const theme = useTheme(), { user, setUser, refresh } = useApp(), [feel, setFeel] = useState(hapticsOn);
   async function base(c: string) {
     if (c === user.baseCurrency) return;
-    if (!(await confirmAction({ title: `Use ${c}?`, message: `Your monthly budget is cleared, and category limits are read in ${c}.`, confirm: `Use ${c}` }))) return;
-    try { const r = await api("/me", { method: "PATCH", body: { baseCurrency: c, monthlyBudget: null } }); setUser(r.user); refresh(); toast(`Budgets are in ${c}`); } catch (e: any) { toast(e.message); }
+    if (!(await confirmAction({ title: `Use ${c}?`, message: `Your budget, category limits, plans and savings goal are converted to ${c} at today's rate.`, confirm: `Use ${c}` }))) return;
+    try { const r = await api("/me", { method: "PATCH", body: { baseCurrency: c } }); setUser(r.user); refresh(); toast(`Folio now counts in ${c}`); } catch (e: any) { toast(e.message); }
   }
   return (
     <SimpleSheet title="Display" onClose={onClose}>
@@ -130,8 +130,9 @@ function DisplaySheet({ fx, onClose }: { fx: any; onClose: () => void }) {
   );
 }
 function SecuritySheet({ onClose }: { onClose: () => void }) {
+  const { user, setUser } = useApp();
   const [current, setCurrent] = useState(""), [next, setNext] = useState(""), [error, setError] = useState("");
-  async function save(e: React.FormEvent) { e.preventDefault(); setError(""); try { await api("/me/password", { body: { current, next } }); setCurrent(""); setNext(""); toast("Password changed. Other devices were signed out."); } catch (x: any) { setError(x.message); } }
+  async function save(e: React.FormEvent) { e.preventDefault(); setError(""); try { const sub = await navigator.serviceWorker?.getRegistration().then((r) => r?.pushManager?.getSubscription()).catch(() => null); await api("/me/password", { body: { current, next, endpoint: sub?.endpoint } }); setCurrent(""); setNext(""); toast(user.hasIngestToken ? "Password changed. Other devices are signed out, and your shortcuts need a new link." : "Password changed. Other devices were signed out."); setUser({ ...user, hasIngestToken: false }); } catch (x: any) { setError(x.message); } }
   return (
     <SimpleSheet title="Security" onClose={onClose}>
       <form className="stack" style={{ gap: 12 }} onSubmit={save}>

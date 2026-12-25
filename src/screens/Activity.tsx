@@ -1,11 +1,11 @@
 import { Btn, HeadBtn, IconBtn, Select, TextInput } from "../ui/controls.tsx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { takeHandoff } from "../ui/prefs.ts";
 import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { dayLabel, formatMoney } from "../format.ts";
+import { dayLabel, formatMoney, todayIso } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Empty, Field, Skeleton, toast, useLoad } from "../ui/kit.tsx";
+import { Empty, Field, Skeleton, toast, useHiddenRows, useLoad } from "../ui/kit.tsx";
 import { TxRow } from "../ui/parts.tsx";
 import { LiquidPill } from "../ui/Liquid.tsx";
 import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
@@ -38,11 +38,14 @@ export function Activity() {
   }, [q, type, f]);
   const { data, error, loading } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${query}`), [query, version]);
 
+  const showing = useRef(query); if (!loading) showing.current = query;
   const days = useMemo(() => {
     const map = new Map<string, Txn[]>();
     for (const t of data?.transactions ?? []) map.set(t.date, [...(map.get(t.date) ?? []), t]);
     return [...map];
   }, [data]);
+  const gone = useHiddenRows(), capped = !(f.from) && (data?.transactions.length ?? 0) >= 500;
+  const shownDays = days.map(([d, ts]) => [d, ts.filter((t) => !gone(t.id))] as const).filter(([, ts]) => ts.length);
   const dayTotal = (ts: Txn[]) => {
     const by = new Map<string, number>();
     for (const t of ts) if (t.type === "expense" || t.type === "refund") by.set(t.currency, (by.get(t.currency) ?? 0) + (t.type === "refund" ? -t.amountMinor : t.amountMinor));
@@ -50,13 +53,15 @@ export function Activity() {
   };
 
   /** The filtered list as a CSV statement (what "Statements" means in Folio: your own record, exported). */
-  function exportCsv() {
-    const rows = data?.transactions ?? [];
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  async function exportCsv() {
+    let rows: Txn[];
+    try { rows = (await api<{ transactions: Txn[] }>(`/transactions?${query}${query ? "&" : ""}all=1`)).transactions; } catch (e: any) { toast(e.message); return; }
+    // A name starting with = or + would run as a formula in a spreadsheet; the mark keeps it as text.
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/^(?=[-=+@\t])/, "'").replace(/"/g, '""')}"`;
     const lines = [["Date", "Time", "Type", "Merchant", "Category", "Account", "Amount", "Currency", "Note"].join(",")]
       .concat(rows.map((t) => [t.date, t.time ?? "", t.type, t.merchant, t.categoryName ?? "", t.accountName ?? "", String(fromMinor(t.amountMinor, t.currency)), t.currency, t.note ?? ""].map(esc).join(",")));
-    const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
-    Object.assign(document.createElement("a"), { href: url, download: `folio-statement-${new Date().toISOString().slice(0, 10)}.csv` }).click();
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv" }));
+    Object.assign(document.createElement("a"), { href: url, download: `folio-statement-${todayIso()}.csv` }).click();
     URL.revokeObjectURL(url);
   }
   const title = type === "transfer" ? "Transfers" : type === "income" ? "Money in" : "Activity";
@@ -72,7 +77,7 @@ export function Activity() {
         </div>
       </header>
       <div className="row">
-        <div className="search grow"><TextInput className="input" type="search" placeholder="Search merchant, category or note" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
+        <div className="search grow"><TextInput className="input" type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
         {/* Unfolds out of its button and folds back into it. */}
         <GlassPopover tempo="quick" surface="frosted">
           <GlassPopoverTrigger className="fl-btn" data-tap="filters">Filters{active ? ` · ${active}` : ""}</GlassPopoverTrigger>
@@ -101,7 +106,7 @@ export function Activity() {
       </div>
       {error && <p className="error">{error}</p>}
       {!data && !error && <Skeleton h={300} />}
-      {data && days.length === 0 && (
+      {data && shownDays.length === 0 && (
         <div className="card">
           <Empty icon={query ? "search" : "tray"} title={query ? "No matching transactions" : "No transactions yet"}>
             {!query && <><p className="subhead">Import bank messages or add one by hand.</p><Btn className="btn primary small" onClick={() => openImport()}>Import bank messages</Btn></>}
@@ -109,15 +114,15 @@ export function Activity() {
         </div>
       )}
       {/* New results cross-fade in; while a new filter loads, the old list dims instead of jumping. */}
-      <motion.div key={listKey(data)} className="stack-days" initial={{ opacity: 0, y: 6 }} animate={{ opacity: loading ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
-      {days.map(([date, ts]) => (
+      <motion.div key={listKey(data)} className="stack-days" initial={{ opacity: 0, y: 6 }} animate={{ opacity: loading && showing.current !== query ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
+      {shownDays.map(([date, ts], i) => (
         <section key={date}>
-          <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{dayTotal(ts)}</span></div>
+          <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{capped && i === shownDays.length - 1 ? "" : dayTotal(ts)}</span></div>
           <div className="panel" style={{ padding: "6px 10px" }}><div className="tx-list" style={{ margin: 0 }}>{ts.map((t) => <TxRow key={t.id} t={t} onClick={() => openTxn(t)} />)}</div></div>
         </section>
       ))}
       </motion.div>
-      {data && data.transactions.length >= 500 && <p className="caption faint" style={{ textAlign: "center" }}>Showing the latest 500. Narrow the dates to see older ones.</p>}
+      {capped && <p className="caption faint" style={{ textAlign: "center" }}>Showing the latest 500. Narrow the dates to see older ones.</p>}
     </div>
   );
 }

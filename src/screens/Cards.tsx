@@ -33,8 +33,8 @@ export function Cards() {
   const month = monthNow();
   const { data } = useLoad(() => (a ? api<{ transactions: Txn[] }>(`/transactions?account=${a.id}&from=${month}-01`) : Promise.resolve({ transactions: [] as Txn[] })), [a?.id, version]);
   const stats = useMemo(() => {
-    const ts = (data?.transactions ?? []).filter((t) => a && t.currency === a.currency);
-    return { used: ts.reduce((s, t) => s + Math.max(0, -effect(t, a!.id)), 0), moneyIn: ts.reduce((s, t) => s + Math.max(0, effect(t, a!.id)), 0), count: ts.length };
+    const ts = data?.transactions ?? [];
+    return { used: ts.reduce((s, t) => s + Math.max(0, -effect(t, a!.id)), 0), moneyIn: ts.reduce((s, t) => s + Math.max(0, effect(t, a!.id)), 0), count: ts.filter((t) => t.type !== "transfer").length };
   }, [data, a?.id]);
 
   // Swipe between cards (horizontal drag with a small threshold; vertical scrolling is left alone).

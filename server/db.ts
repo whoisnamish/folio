@@ -145,12 +145,20 @@ CREATE INDEX IF NOT EXISTS plans_user ON plans(user_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ingest_last TEXT;
 -- The person's own photo: a small square picture, kept as a data link.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT;
+-- The clock the person's phone is on, for work no phone is asking for.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS tz TEXT;
+-- Set once the address is proved (Google, or a link sent to it).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_proved INTEGER NOT NULL DEFAULT 0;
+-- Apple Wallet has its own key, so making one shortcut doesn't stop the other.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ingest_wallet_hash TEXT;
+-- Names one press of Save, so sending it again after a lost reply adds nothing twice.
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS req_id TEXT;
 `;
 /**
  * Detects whether the newest schema change is already in place (one query on a warm database).
  * When adding to SCHEMA, write the change idempotently and point this check at it.
  */
-const SCHEMA_CHECK = "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.users') AND attname = 'avatar' AND NOT attisdropped) AS t";
+const SCHEMA_CHECK = "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.transactions') AND attname = 'req_id' AND NOT attisdropped) AS t";
 const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue", "password_resets", "plans"];
 /**
  * Supabase exposes the public schema through its Data API. Row-level security with no policies

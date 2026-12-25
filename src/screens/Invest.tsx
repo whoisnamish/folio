@@ -52,6 +52,13 @@ export function Invest() {
   const side = picked ?? (priced.length && !priced.some((h: any) => h.dayChangePct > 0) ? "down" : "up"); // on a red day, start with what moved
   const movers = [...priced].filter((h: any) => (side === "up" ? h.dayChangePct >= 0 : h.dayChangePct < 0)).sort((a: any, b: any) => (side === "up" ? b.dayChangePct - a.dayChangePct : a.dayChangePct - b.dayChangePct)).slice(0, 6);
   const others = data.totals.filter((t: any) => t.currency !== "INR");
+  const indian = data.holdings.filter((h: any) => h.currency === "INR"), live = indian.filter((h: any) => h.price != null);
+  const paid = inr ? null : data.totals.find((t: any) => t.currency === "INR") ?? data.totals[0]; // no price to go by: what was paid
+  const foot = !indian.length ? "Only shares on NSE and BSE get a price; these are shown at what you paid."
+    : !live.length ? "NSE can't be reached right now, so this is what you paid. Prices come back by themselves."
+    : live.some((h: any) => h.stale) ? "NSE can't be reached right now, so these are the last prices saved."
+    : live.length < indian.length ? "Prices from NSE, a few minutes behind. Shares without a price are left out of the total."
+    : "Prices from NSE, a few minutes behind.";
 
   return (
     <div className="screen stack" style={{ gap: 20 }}>
@@ -68,8 +75,8 @@ export function Invest() {
       ) : (<>
         <div className="panel inv-top rise">
         <section className="inv-hero" aria-label="Portfolio value">
-          <div className="k">Portfolio value</div>
-          <div className="big-num num">{inr ? (hide ? MASK : <CountUp id="pf-value" value={inr.value} format={(v) => plain(v, "INR")} />) : "—"}</div>
+          <div className="k">{paid ? "What you paid" : "Portfolio value"}</div>
+          <div className="big-num num">{inr ? (hide ? MASK : <CountUp id="pf-value" value={inr.value} format={(v) => plain(v, "INR")} />) : paid ? (hide ? MASK : plain(paid.cost, paid.currency)) : "—"}</div>
           {inr && <div className={`chg ${(rangeChg ?? inr.dayChange ?? 0) >= 0 ? "up" : "down"}`}>
             <span className="pill num">{pct(rangePct ?? inr.dayChangePct)}</span>
             <span className={`num ${cls(rangeChg ?? inr.dayChange)}`}>{hide ? "" : signed(rangeChg ?? inr.dayChange ?? 0, "INR")}</span>
@@ -79,7 +86,7 @@ export function Invest() {
 
         {hist.length > 1 && <LineChart key={range} points={hist.map((p) => ({ t: p.t, v: p.value }))} range={range} hide={hide} />}
         <Segmented label="Chart range" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: r }))} />
-        <p className="mk-foot">Prices from NSE, a few minutes behind. For information only, not investment advice.</p>
+        <p className="mk-foot">{foot} For information only, not investment advice.</p>
         </div>
 
         {priced.length > 0 && <section aria-label="Top movers" className="rise">
@@ -101,7 +108,7 @@ export function Invest() {
             {data.holdings.map((h: any) => (
               <button className="r" key={h.id} onClick={() => (h.currency === "INR" && h.price != null ? setStock(h.symbol) : setEdit(h))}>
                 <ShareLogo symbol={h.symbol} />
-                <span className="rt">{h.name && h.name !== h.symbol ? h.name : bare(h.symbol)}<small>{h.quantity} shares · avg {plain(h.avgPrice, h.currency)}{h.plan ? ` · ${h.plan}` : ""}</small></span>
+                <span className="rt">{h.name && h.name !== h.symbol ? h.name : bare(h.symbol)}<small className="wrap">{h.quantity} {h.quantity === 1 ? "share" : "shares"} · avg {plain(h.avgPrice, h.currency)}{h.plan ? ` · ${h.plan}` : ""}</small></span>
                 <span style={{ textAlign: "right" }}>
                   <span className="num" style={{ display: "block", fontWeight: 600 }}>{hide ? "••••" : h.value != null ? plain(h.value, h.currency) : plain(h.cost, h.currency)}</span>
                   <span className={`caption num ${cls(h.gain)}`}>{h.value != null ? pct(h.gainPct) : h.error ? "At cost" : "—"}</span>
@@ -109,7 +116,7 @@ export function Invest() {
               </button>
             ))}
           </div>
-          {others.length > 0 && <p className="footnote muted" style={{ padding: "8px 4px" }}>Holdings outside India are shown at cost: only shares on NSE and BSE are priced.</p>}
+          {others.length > 0 && indian.length > 0 && <p className="footnote muted" style={{ padding: "8px 4px" }}>Holdings outside India are shown at cost: only shares on NSE and BSE are priced.</p>}
         </section>
       </>)}
       <section aria-label="Market watch" className="rise">
@@ -164,7 +171,7 @@ export function LineChart({ points, range, hide }: { points: { t: number; v: num
     <div className="line-chart chart-draw" ref={box} style={{ ["--accent" as any]: up ? "var(--positive)" : "var(--negative)" }}
       onPointerDown={(e) => { setActive(true); move(e.clientX); }} onPointerMove={(e) => (active || e.pointerType === "mouse") && (setActive(true), move(e.clientX))}
       onPointerLeave={() => setActive(false)} onPointerUp={(e) => e.pointerType !== "mouse" && setActive(false)} onPointerCancel={() => setActive(false)}
-      role="img" aria-label={`Portfolio value over ${range}: from ${plain(points[0].v, "INR")} to ${plain(points[points.length - 1].v, "INR")}`}>
+      role="img" aria-label={`Portfolio value over ${range}: ${hide ? "amounts hidden" : `from ${plain(points[0].v, "INR")} to ${plain(points[points.length - 1].v, "INR")}`}`}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: H }}>
         <defs><linearGradient id="lc-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity="0.22" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
         <g style={{ color: up ? "var(--positive)" : "var(--negative)" }}><path className="area" d={area} /><path className="stroke" d={d} /></g>

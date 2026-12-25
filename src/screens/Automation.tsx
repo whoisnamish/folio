@@ -2,7 +2,7 @@
  * Automatic logging on iPhone, two ways, each a Shortcuts automation that sends to Folio:
  *  - Bank SMS: "When I get a message containing <bank>" sends the message text.
  *  - Apple Wallet: "When I tap <card>" sends the amount, merchant and card.
- * Both use the same private key. It's shown once, when made; only a hash of it is kept.
+ * Each has its own private key, so setting one up never stops the other. A key is shown once, when made; only a hash of it is kept.
  */
 import { Btn, IconBtn } from "../ui/controls.tsx";
 import { useState } from "react";
@@ -23,7 +23,7 @@ const BANKS = [
 ];
 
 interface Attempt { kind: "sms" | "wallet"; ok: boolean; at: string; result?: string; error?: string; got?: Record<string, string> }
-interface Status { hasToken: boolean; sms: { count: number; last: string | null }; wallet: { count: number; last: string | null }; needsReview: number; last: Attempt | null }
+interface Status { hasToken: boolean; keys: { sms: boolean; wallet: boolean }; sms: { count: number; last: string | null }; wallet: { count: number; last: string | null }; needsReview: number; last: Attempt | null }
 
 /** The latest time a shortcut reached Folio, and what happened, so a failed tap isn't a mystery. */
 function LastAttempt({ a }: { a: Attempt }) {
@@ -48,9 +48,9 @@ export function Automation({ onDone }: { onDone?: () => void }) {
   const { version, go, user, setUser, refresh } = useApp();
   const { data } = useLoad(() => api<Status>("/automation"), [version]);
   const [open, setOpen] = useState<"sms" | "wallet" | null>(null);
-  const [token, setToken] = useState("");
-  if (open) return <Setup kind={open} token={token} setToken={setToken} hasToken={!!data?.hasToken} onBack={() => setOpen(null)} />;
-  const state = (s?: { count: number; last: string | null }) => !s ? "" : s.count ? `Active · last ${fmtDate(s.last!.slice(0, 10), { day: "numeric", month: "short" })}` : data?.hasToken ? "Not used yet" : "Not set up";
+  const [tokens, setTokens] = useState({ sms: "", wallet: "" });
+  if (open) return <Setup kind={open} token={tokens[open]} setToken={(t) => setTokens({ ...tokens, [open]: t })} hasToken={!!(tokens[open] || data?.keys?.[open])} onBack={() => setOpen(null)} />;
+  const state = (k: "sms" | "wallet", s?: { count: number; last: string | null }) => !s ? "" : s.count ? `Active · last ${fmtDate(s.last!.slice(0, 10), { day: "numeric", month: "short" })}` : data?.keys?.[k] ? "Not used yet" : "Not set up";
   return (
     <div className="au">
       <div className="au-review">
@@ -62,17 +62,17 @@ export function Automation({ onDone }: { onDone?: () => void }) {
         <button className="au-tile" onClick={() => setOpen("sms")}>
           <span className="au-ic" style={{ ["--tint" as any]: "var(--s1)" }}><Icon name="chat" /></span>
           {data?.sms.count ? <span className="au-ok" aria-label="Active"><Icon name="check" /></span> : <span className="au-go" aria-hidden="true"><Icon name="chevron" /></span>}
-          <b>Bank SMS</b><small>{state(data?.sms)}</small>
+          <b>Bank SMS</b><small>{state("sms", data?.sms)}</small>
         </button>
         <button className="au-tile" onClick={() => setOpen("wallet")}>
           <span className="au-ic" style={{ ["--tint" as any]: "var(--s2)" }}><Icon name="wallet" /></span>
           {data?.wallet.count ? <span className="au-ok" aria-label="Active"><Icon name="check" /></span> : <span className="au-go" aria-hidden="true"><Icon name="chevron" /></span>}
-          <b>Apple Wallet</b><small>{state(data?.wallet)}</small>
+          <b>Apple Wallet</b><small>{state("wallet", data?.wallet)}</small>
         </button>
       </div>
       <p className="au-foot">Both run on your iPhone through the Shortcuts app. Messages and taps go straight to Folio; nothing else on your phone is read.</p>
       {data?.hasToken && <div className="xp-center"><Btn className="btn plain small" style={{ color: "var(--negative)" }} onClick={async () => {
-        if (!(await confirmAction({ title: "Turn off automations?", message: "Your key is deleted, so both automations stop adding transactions. You can make a new key any time.", confirm: "Turn Off", destructive: true }))) return;
+        if (!(await confirmAction({ title: "Turn off automations?", message: "Your links are deleted, so both automations stop adding transactions. You can make new ones any time.", confirm: "Turn Off", destructive: true }))) return;
         try { await api("/me/ingest-token", { method: "DELETE" }); setUser({ ...user, hasIngestToken: false }); refresh(); toast("Automations turned off"); } catch (e: any) { toast(e.message); }
       }}>Turn off automations</Btn></div>}
     </div>
@@ -115,8 +115,8 @@ function Setup({ kind, token, setToken, hasToken, onBack }: { kind: "sms" | "wal
   const preset = usePreset(kind);
 
   async function makeKey(): Promise<string | null> {
-    if (hasToken && !(await confirmAction({ title: "Make a new link?", message: "Shortcuts using your old link stop working until you give them the new one.", confirm: "New Link" }))) return null;
-    try { const r = await api("/me/ingest-token", { method: "POST" }); setToken(r.token); setUser({ ...user, hasIngestToken: true }); haptic("success"); return r.token; }
+    if (hasToken && !(await confirmAction({ title: "Make a new link?", message: `Your ${kind === "sms" ? "Bank SMS" : "Apple Wallet"} shortcut stops working until you give it the new one.`, confirm: "New Link" }))) return null;
+    try { const r = await api("/me/ingest-token", { body: { kind } }); setToken(r.token); setUser({ ...user, hasIngestToken: true }); haptic("success"); return r.token; }
     catch (e: any) { toast(e.message); return null; }
   }
   const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); haptic("light"); toast(`${what} copied`); return true; } catch { toast("Couldn't copy. Press and hold to copy instead."); return false; } };

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { all, get, run, insert, now } from "../db.js";
 import { h, bad, idOf } from "./core.js";
+import { rates } from "../services/summary.js";
 import { HttpError, type User } from "../auth.js";
 import { CURRENCIES } from "../../shared/money.js";
 import { nseHistory, nseQuote } from "../services/nse.js";
@@ -90,6 +91,11 @@ portfolio.get("/fx/live", h(async (req, res) => {
   const to = String(req.query.to ?? "INR,USD,JPY").split(",").filter((x) => CURRENCIES.includes(x.toUpperCase()));
   if (!CURRENCIES.includes(base)) bad("Unsupported currency.");
   const latest = await liveRates(base, to);
+  // The person's own rate wins here too, as it does in their budget.
+  if (base === req.user.base_currency) {
+    const own = await rates(req.user);
+    latest.rates = { ...latest.rates, ...Object.fromEntries(to.filter((c) => own[c] && c !== base).map((c) => [c, 1 / own[c]])) };
+  }
   // ?change=1 adds the previous reference day's rates, for a daily % change.
   res.json(req.query.change === "1" ? { ...latest, previous: await previousRates(base, to, latest.date) } : latest);
 }));
@@ -98,9 +104,11 @@ function holdingFields(b: any, prev?: any) {
   const symbol = b.symbol !== undefined ? String(b.symbol).trim().toUpperCase() : prev?.symbol;
   if (!/^[A-Z0-9:&.\-]{1,24}$/.test(symbol ?? "")) bad("Enter a valid NSE symbol, for example RELIANCE.");
   const quantity = b.quantity !== undefined ? Number(b.quantity) : prev?.quantity;
+  if (b.avgPrice !== undefined && !String(b.avgPrice ?? "").trim()) bad("Enter your average purchase price.");
   const avgPrice = b.avgPrice !== undefined ? Number(b.avgPrice) : prev?.avg_price;
   if (!(quantity > 0) || !isFinite(quantity)) bad("Enter a quantity greater than zero.");
   if (!(avgPrice >= 0) || !isFinite(avgPrice)) bad("Enter your average purchase price.");
+  if (quantity > 1e9 || avgPrice > 1e9) bad("That number is too large.");
   const name = b.name !== undefined ? String(b.name).trim().slice(0, 80) : prev?.name;
   if (!name) bad("Enter the company name.");
   const currency = b.currency !== undefined ? String(b.currency).toUpperCase() : prev?.currency;
@@ -108,9 +116,23 @@ function holdingFields(b: any, prev?: any) {
   const plan = b.plan !== undefined ? String(b.plan ?? "").trim().slice(0, 60) || null : prev?.plan ?? null;
   return { symbol, quantity, avgPrice, name, currency, plan };
 }
+/** RELIANCE, NSE:RELIANCE and RELIANCE.NS are one company. */
+async function notTwice(userId: number, f: { symbol: string; currency: string }, except = 0) {
+  const same = (s: string, c: string) => (c === "INR" ? nseSymbol(s) : s);
+  const rows = await all<{ id: number; symbol: string; currency: string }>("SELECT id, symbol, currency FROM holdings WHERE user_id = ? AND id != ?", userId, except);
+  if (rows.some((r) => r.symbol === f.symbol || (r.currency === f.currency && same(r.symbol, r.currency) === same(f.symbol, f.currency)))) bad("You already have this holding. Edit it instead.");
+}
+/** Refuses a symbol NSE says it doesn't have. If NSE can't be reached, the holding is still saved. */
+async function onNse(f: { symbol: string; currency: string }) {
+  if (f.currency !== "INR") return;
+  const symbol = nseSymbol(f.symbol);
+  const wait = new Promise<null>((r) => setTimeout(() => r(null), 4000).unref?.());
+  const said = await Promise.race([nseQuote(symbol).then(() => null, (e) => e), wait]);
+  if (said instanceof HttpError && said.status === 404) bad(`NSE has no share called ${symbol}. Check the symbol.`);
+}
 portfolio.post("/holdings", h(async (req, res) => {
   const f = holdingFields(req.body);
-  if (await get("SELECT 1 FROM holdings WHERE user_id = ? AND symbol = ?", req.user.id, f.symbol)) bad("You already have this holding. Edit it instead.");
+  await notTwice(req.user.id, f); await onNse(f);
   await run("INSERT INTO holdings(user_id,symbol,name,quantity,avg_price,currency,plan,created_at) VALUES (?,?,?,?,?,?,?,?)", req.user.id, f.symbol, f.name, f.quantity, f.avgPrice, f.currency, f.plan, now());
   res.status(201).json({ ok: true });
 }));
@@ -118,6 +140,8 @@ portfolio.patch("/holdings/:id", h(async (req, res) => {
   const prev = await get<any>("SELECT * FROM holdings WHERE id = ? AND user_id = ?", idOf(req.params.id), req.user.id);
   if (!prev) throw new HttpError(404, "Not found.");
   const f = holdingFields(req.body, prev);
+  await notTwice(req.user.id, f, prev.id);
+  if (f.symbol !== prev.symbol) await onNse(f);
   await run("UPDATE holdings SET symbol=?, name=?, quantity=?, avg_price=?, currency=?, plan=? WHERE id=?", f.symbol, f.name, f.quantity, f.avgPrice, f.currency, f.plan, prev.id);
   res.json({ ok: true });
 }));

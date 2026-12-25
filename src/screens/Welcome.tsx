@@ -25,10 +25,10 @@ const FLOW: Step[] = ["welcome", "problem", "missing", "fix", "account"];
 
 export const PROBLEMS = [
   { id: "spending", obj: "receipt", tint: "#ff4f9a", chip: "Where it goes", sticker: "Where'd it go?", sub: "I lose track of what I spend", x: 6, y: 12, r: -8 },
-  { id: "bills", obj: "spiral-calendar", tint: "#ff8a1f", chip: "Surprise bills", sticker: "Surprise bill", sub: "Renewals and dues catch me out", x: 44, y: 34, r: 7 },
-  { id: "spread", obj: "credit-card", tint: "#3d8bff", chip: "Too many cards", sticker: "Card chaos", sub: "Spread over cards and currencies", x: 8, y: 58, r: 5 },
-  { id: "overspend", obj: "money-with-wings", tint: "#ff4747", chip: "Overspending", sticker: "Broke by the 25th", sub: "It's gone before month-end", x: 40, y: 8, r: -5 },
-  { id: "saving", obj: "money-bag", tint: "#1fbf6a", chip: "Not saving", sticker: "Savings: zero", sub: "Nothing left to put aside", x: 38, y: 64, r: -9 },
+  { id: "bills", obj: "calendar", tint: "#ff8a1f", chip: "Surprise bills", sticker: "Surprise bill", sub: "Renewals and dues catch me out", x: 44, y: 34, r: 7 },
+  { id: "spread", obj: "card", tint: "#3d8bff", chip: "Too many cards", sticker: "Card chaos", sub: "Spread over cards and currencies", x: 8, y: 58, r: 5 },
+  { id: "overspend", obj: "moneyout", tint: "#ff4747", chip: "Overspending", sticker: "Broke by the 25th", sub: "It's gone before month-end", x: 40, y: 8, r: -5 },
+  { id: "saving", obj: "moneybag", tint: "#1fbf6a", chip: "Not saving", sticker: "Savings: zero", sub: "Nothing left to put aside", x: 38, y: 64, r: -9 },
 ] as const;
 type ProblemId = (typeof PROBLEMS)[number]["id"];
 
@@ -55,6 +55,7 @@ const ERRORS: Record<string, string> = {
   "google-cancelled": "Google sign-in was cancelled.",
   "google-state": "That sign-in took too long. Try again.",
   "google-unverified": "That Google account's email isn't verified.",
+  "google-password": "This email already has a password. Sign in with that instead.",
   "google-failed": "Couldn't finish signing in with Google. Try again.",
 };
 
@@ -268,7 +269,7 @@ function Account({ returning, mode, setMode, currency, setCurrency, total, error
   if (done) return (
     <div className="ob-hero" role="status">
       <div style={{ display: "grid", justifyItems: "center", gap: 16 }}>
-        <motion.span initial={{ scale: 0.6, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.45, bounce: 0.4 }}><Obj name="check-mark-button" size={96} /></motion.span>
+        <motion.span initial={{ scale: 0.6, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.45, bounce: 0.4 }}><Obj name="done" size={96} /></motion.span>
         <Title center lead={mode === "login" ? "Welcome" : "Saved,"} rest={mode === "login" ? "back." : `${cap(done.name.split(" ")[0])}.`} />
       </div>
     </div>

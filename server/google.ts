@@ -12,7 +12,7 @@
 import { mailEnabled } from "./mail.js";
 import crypto from "node:crypto";
 import type { Request, Response } from "express";
-import { get } from "./db.js";
+import { get, run } from "./db.js";
 import { createUser, HttpError, startSession } from "./auth.js";
 import { hashPassword, randomToken } from "./crypto.js";
 import { CURRENCIES } from "../shared/money.js";
@@ -66,10 +66,14 @@ export async function googleCallback(req: Request, res: Response) {
 
   const email = String(profile.email ?? "").trim().toLowerCase();
   if (!email || profile.email_verified !== true) return fail("google-unverified");
-  const existing = await get<{ id: number }>("SELECT id FROM users WHERE email = ?", email);
+  const existing = await get<{ id: number; pass_hash: string; email_proved: number }>("SELECT id, pass_hash, email_proved FROM users WHERE email = ?", email);
+  // Someone made an account with this address and a password, and never showed it was theirs. Joining it
+  // would hand them this person's money, so it stays shut to Google until a link sent to the address opens it.
+  if (existing && !existing.email_proved && !existing.pass_hash.startsWith("google$")) return fail("google-password");
   const id = existing?.id ?? await createUser(email, (profile.name || profile.given_name || email.split("@")[0]).slice(0, 60),
     // No password of its own: a marker no password can match (a reset link can set one later).
     "google$" + randomToken(), CURRENCIES.includes(ccy) ? ccy : "JPY");
+  await run("UPDATE users SET email_proved = 1 WHERE id = ?", id);
   await startSession(res, id, req);
   res.redirect(302, "/#home");
 }

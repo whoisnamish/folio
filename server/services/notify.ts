@@ -13,6 +13,7 @@
  * The wording is conversational and approved by the owner; every figure comes from the person's own
  * records, and comparisons are only ever with their own history.
  */
+import { asPerson } from "../zone.js";
 import webpush from "web-push";
 import { all, get, run, now } from "../db.js";
 import { decrypt, encrypt } from "../crypto.js";
@@ -55,6 +56,12 @@ async function defaultSender(): Promise<Sender> {
   return (sub, payload) => webpush.sendNotification(sub, payload, { vapidDetails: { subject, publicKey: k.publicKey, privateKey: k.privateKey }, TTL: 60 * 60 * 24, urgency: "normal" }).then(() => {});
 }
 
+/** Notifications only ever go to the real push services, never to an address someone made up. */
+const PUSH_HOSTS = /(^|\.)(push\.apple\.com|googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
+export function isPushAddress(endpoint: string) {
+  try { const u = new URL(endpoint); return endpoint.length <= 2000 && u.protocol === "https:" && !u.port && !u.username && PUSH_HOSTS.test(u.hostname); } catch { return false; }
+}
+
 /** 11 pm to 7 am on the device's own clock (unknown time zone: never quiet). */
 export function isQuiet(tz: string | null | undefined, at = clock()): boolean {
   if (!tz) return false;
@@ -66,6 +73,7 @@ export function isQuiet(tz: string | null | undefined, at = clock()): boolean {
 
 export interface Delivery { ok: boolean; status?: number; reason?: string; removed?: boolean }
 async function deliver(subRow: { id: number; endpoint: string; p256dh: string; auth: string }, payload: string): Promise<Delivery> {
+  if (!isPushAddress(subRow.endpoint)) { await run("DELETE FROM push_subs WHERE id = ?", subRow.id); return { ok: false, reason: "Not a notification address.", removed: true }; }
   const send = sender ?? (await defaultSender());
   try { await send({ endpoint: subRow.endpoint, keys: { p256dh: subRow.p256dh, auth: subRow.auth } }, payload); return { ok: true }; }
   catch (e: any) {
@@ -398,7 +406,7 @@ export async function scheduledRun(kind: "daily" | "weekly" = "daily") {
   const users = await all<User>("SELECT u.* FROM users u WHERE EXISTS (SELECT 1 FROM push_subs s WHERE s.user_id = u.id)");
   let sent = 0;
   for (const u of users) {
-    try { sent += kind === "weekly" ? ((await weeklyRecap(u)) ? 1 : 0) : (await dailyChecks(u)).length; }
+    try { sent += await asPerson(u, async () => (kind === "weekly" ? ((await weeklyRecap(u)) ? 1 : 0) : (await dailyChecks(u)).length)); }
     catch { /* one person's failure doesn't stop the rest */ }
   }
   // Keep the log small: alerts older than 120 days can't recur.

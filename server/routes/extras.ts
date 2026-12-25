@@ -20,9 +20,9 @@ extras.get("/quick", h(async (req, res) => {
      FROM transactions t
      JOIN (SELECT merchant_key, COUNT(*) n, MAX(date) latest FROM transactions WHERE user_id = ? AND type = 'expense' AND date >= ? GROUP BY merchant_key) n ON n.merchant_key = t.merchant_key
      LEFT JOIN categories c ON c.id = t.category_id
-     WHERE t.user_id = ? AND t.type = 'expense' AND t.needs_review = 0
+     WHERE t.user_id = ? AND t.date >= ? AND t.type = 'expense' AND t.needs_review = 0
        AND t.merchant <> 'Expense' AND NOT EXISTS (SELECT 1 FROM categories x WHERE x.user_id = t.user_id AND x.name = t.merchant)
-     ORDER BY t.merchant_key, t.date DESC, t.id DESC`, uid, since, uid);
+     ORDER BY t.merchant_key, t.date DESC, t.id DESC`, uid, since, uid, since);
   const last = await get<{ account_id: number | null }>(
     "SELECT t.account_id FROM transactions t JOIN accounts a ON a.id = t.account_id AND a.archived = 0 WHERE t.user_id = ? AND t.type = 'expense' ORDER BY t.created_at DESC, t.id DESC LIMIT 1", uid);
   res.json({
