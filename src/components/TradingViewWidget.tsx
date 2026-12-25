@@ -56,7 +56,7 @@ function TradingViewWidget({ symbols }: { symbols: string[] }) {
       chartOnly: true,
       scalePosition: "right",
       scaleMode: "Normal",
-      fontFamily: "-apple-system, BlinkMacSystemFont, Trebuchet MS, Roboto, Ubuntu, sans-serif",
+      fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Roboto, sans-serif",
       valuesTracking: "1",
       changeMode: "price-and-percent",
       symbols: symbols.map((s) => [s]),

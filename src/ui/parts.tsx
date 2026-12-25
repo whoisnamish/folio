@@ -47,7 +47,7 @@ export function Flag({ ccy, size }: { ccy: string; size?: number }) {
       case "USD": return <><rect width="40" height="40" fill="#fff" />{[0, 2, 4, 6, 8, 10, 12].map((i) => <rect key={i} y={i * 3.08} width="40" height="3.08" fill="#b22234" />)}<rect width="19" height="21.5" fill="#3c3b6e" />{Array.from({ length: 12 }, (_, i) => <circle key={i} cx={3 + (i % 4) * 4.4} cy={3.5 + Math.floor(i / 4) * 6} r="0.9" fill="#fff" />)}</>;
       case "EUR": return <><rect width="40" height="40" fill="#003399" />{Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return <circle key={i} cx={20 + Math.cos(a) * 10} cy={20 + Math.sin(a) * 10} r="1.4" fill="#ffcc00" />; })}</>;
       case "GBP": return <><rect width="40" height="40" fill="#012169" /><path d="M0 0L40 40M40 0L0 40" stroke="#fff" strokeWidth="7" /><path d="M0 0L40 40M40 0L0 40" stroke="#c8102e" strokeWidth="2.5" /><path d="M20 0v40M0 20h40" stroke="#fff" strokeWidth="11" /><path d="M20 0v40M0 20h40" stroke="#c8102e" strokeWidth="6" /></>;
-      default: return <><rect width="40" height="40" fill="#dfe9ee" /><text x="20" y="25" textAnchor="middle" fontSize="12" fontWeight="700" fill="#17221f" fontFamily="system-ui">{ccy}</text></>;
+      default: return <><rect width="40" height="40" fill="#dfe9ee" /><text x="20" y="25" textAnchor="middle" fontSize="12" fontWeight="700" fill="#17221f" fontFamily="var(--font)">{ccy}</text></>;
     }
   })();
   return <span className="flag" style={style} aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid slice">{body}</svg></span>;

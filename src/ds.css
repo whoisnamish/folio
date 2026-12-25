@@ -4,9 +4,9 @@
    ===================================================================================== */
 :root {
   color-scheme: light;
-  --font: "SF Pro Text", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro", system-ui, "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
   /* ink and greens (from the reference) */
   --ink: #17221f;
@@ -795,8 +795,8 @@ button.gl-card:active { transform: scale(0.97); }
 .logo-loader { animation: loader-breathe 2.8s var(--ease-in-out) infinite; }
 @keyframes loader-breathe { 50% { transform: scale(1.04); } }
 @media (prefers-reduced-motion: reduce) { .logo-loader .ray, .logo-loader { animation: none; } }
-/* wordmark in Outfit (bundled) */
-.brand b { font: 600 21px/1 "Outfit", var(--font-display); letter-spacing: -0.02em; text-transform: none; }
+/* wordmark */
+.brand b { font: 600 21px/1 var(--font-display); letter-spacing: -0.02em; text-transform: none; }
 .brand svg { border-radius: 9px; box-shadow: 0 4px 10px -4px rgba(233, 122, 80, 0.55); }
 .auth-icon { background: none; box-shadow: none; width: auto; height: auto; }
 .auth-icon svg { border-radius: 20px; box-shadow: 0 16px 30px -14px rgba(233, 122, 80, 0.7); }
@@ -1099,7 +1099,7 @@ html, body { overflow-x: clip; }
 .settings-grid .group-label { margin: 0 4px 10px; }
 @media (max-width: 1099px) { .profile-side .tile-duo { grid-template-columns: 1fr 1fr; } .profile-side .tile-duo small { white-space: normal; } }
 .tile-duo .gl-card { min-width: 0; text-align: left; } .tile-duo .gl-card > span:last-child { min-width: 0; } .tile-duo small { overflow-wrap: anywhere; line-height: 1.25; }
-.input.masked { -webkit-text-security: disc; font-family: ui-monospace, monospace; letter-spacing: 0.04em; }
+.input.masked { -webkit-text-security: disc; font-family: var(--font-mono); letter-spacing: 0.04em; }
 
 /* ---------- statements: a till receipt on screen ---------- */
 .st-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1399,7 +1399,7 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 .td-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .td-main b { font-weight: 600; font-size: 16px; letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .td-main small { font-size: 13px; color: var(--ink-2); }
-.td-mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 500 !important; font-size: 14.5px !important; letter-spacing: 0.02em !important; }
+.td-mono { font-family: var(--font-mono); font-weight: 500 !important; font-size: 14.5px !important; letter-spacing: 0.02em !important; }
 .td-note { font-weight: 500 !important; white-space: pre-wrap; }
 .td-source { cursor: pointer; transition: background-color 120ms; border-radius: 0; }
 .td-source:active { background: rgb(var(--k) / 0.05); }
@@ -1439,7 +1439,7 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 .xp-amount span { color: var(--ink-2); opacity: 0.6; }
 .xp-amount input { border: 0; outline: none; background: none; font: inherit; letter-spacing: inherit; color: inherit; min-width: 1ch; max-width: 11ch; padding: 0; text-align: left; caret-color: var(--accent); }
 .xp-amount input::placeholder { color: var(--ink-2); opacity: 0.45; }
-.xp-name { width: 100%; border: 0; outline: none; background: none; text-align: center; font: 500 19px/1.3 var(--font-text, inherit); color: var(--ink); padding: 6px 12px; }
+.xp-name { width: 100%; border: 0; outline: none; background: none; text-align: center; font: 500 19px/1.3 var(--font); color: var(--ink); padding: 6px 12px; }
 .xp-name::placeholder { color: var(--ink-2); opacity: 0.55; }
 .xp-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 18px; }
 .xp-pill { position: relative; display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 16px; border-radius: 999px; font-size: 16px; font-weight: 550; color: var(--ink);
