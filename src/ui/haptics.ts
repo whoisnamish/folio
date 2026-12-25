@@ -4,7 +4,7 @@
  *
  *  - Causality: a haptic only answers something real happening, on the same frame as the visual
  *    change: a refresh starting, a switch flipping, a task finishing (or failing).
- *    Never on ordinary taps, scrolling or typing.
+ *    Never on scrolling. Taps only where the owner asked: the tab bar, the amount keypad, menu choices.
  *  - Harmony: the weight matches the event, using the iPhone's own vocabulary —
  *      light      a refresh starts (Groww sync, live prices)                 .sensoryFeedback(.impact(weight: .light))
  *      selection  a switch flips                                              .sensoryFeedback(.selection)
@@ -53,6 +53,12 @@ function tick() {
 }
 
 const canVibrate = () => typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
+
+/**
+ * An iPhone only plays a tick in answer to a finger lifting or a tap, not in the middle of a press. This is for
+ * things that happen mid-press: Android has already felt them, an iPhone feels them as the finger lifts.
+ */
+export function hapticOnLift(kind: Haptic) { if (!canVibrate()) haptic(kind); }
 
 export function haptic(kind: Haptic) {
   if (typeof window === "undefined" || !hapticsOn()) return;

@@ -45,8 +45,8 @@ const PAD = 8;
 
 type Rect = { top: number; left: number; width: number; height: number; radius: number };
 
-export function Tour({ mode, start, onClose }: { mode: "first" | "replay"; start: number; onClose: () => void }) {
-  const { user, setUser, go, tab, openImport, accounts } = useApp();
+export function Tour({ tab, mode, start, onClose }: { tab: Tab; mode: "first" | "replay"; start: number; onClose: () => void }) {
+  const { user, setUser, go, openImport, accounts } = useApp();
   const first = user.name.split(" ")[0];
   // Only the parts this person said they care about in setup (everything, for accounts set up before it).
   const goals = user.profile?.goals ?? [], incomes = user.profile?.incomes ?? [], answered = !!user.profile?.setupDone;

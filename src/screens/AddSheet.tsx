@@ -14,7 +14,7 @@ import { Btn } from "../ui/controls.tsx";
 import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
 import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 import { Pill, PillSelect } from "../ui/Pills.tsx";
-import { markAdded } from "../ui/parts.tsx";
+import { markAdded, Odometer } from "../ui/parts.tsx";
 import { takeHandoff } from "../ui/prefs.ts";
 import { addDay } from "./sheets.tsx";
 
@@ -72,6 +72,7 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
   const cats = categories.filter((c) => (f.type === "transfer" ? c.kind === "transfer" : c.kind === "expense"));
 
   function key(k: string) {
+    haptic("selection");
     setError("");
     setF((p) => {
       let a = p.amount;
@@ -136,7 +137,7 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
     <div className={`ad ${typing && touch ? "typing" : ""}`}>
       <Segmented label="Type" value={f.type} onChange={(type) => setF({ ...f, type, categoryId: 0 })} options={kinds} />
       <div className="xp-hero">
-        <div className="xp-amount num" role="status" aria-label={`Amount ${symbol}${shown}`}><span aria-hidden="true">{symbol}</span><i className={f.amount ? "" : "none"}>{shown}</i></div>
+        <div className="xp-amount num" role="status" aria-label={`Amount ${symbol}${shown}`}><span aria-hidden="true">{symbol}</span><i className={f.amount ? "" : "none"}><Odometer text={shown} /></i></div>
         <input className="xp-name" value={f.merchant} maxLength={80} onChange={(e) => setF({ ...f, merchant: e.target.value })} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={blur} enterKeyHint="done"
           aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"} placeholder={cash ? "Cash withdrawal" : f.type === "transfer" ? "What for?" : f.type === "income" ? "Who paid you?" : "Where?"} />
       </div>

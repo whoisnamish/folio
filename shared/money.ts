@@ -40,12 +40,16 @@ export function fromMinor(minor: number, currency: string): number {
 
 const SYMBOL: Record<string, string> = { JPY: "¥", INR: "₹", USD: "$", EUR: "€", GBP: "£", CNY: "CN¥", KRW: "₩" };
 
+// Building a formatter is slow and a screen shows hundreds of amounts, so each kind is built once.
+const compactFmt = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const plainFmt = [0, 1, 2, 3].map((d) => new Intl.NumberFormat("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
+
 export function formatMoney(minor: number, currency: string, opts: { sign?: boolean; compact?: boolean } = {}): string {
   const d = decimals(currency);
   const abs = Math.abs(minor) / 10 ** d;
   const body = opts.compact && abs >= 100000
-    ? new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(abs)
-    : abs.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+    ? compactFmt.format(abs)
+    : plainFmt[d].format(abs);
   const sym = SYMBOL[currency.toUpperCase()];
   const text = sym ? `${sym}${body}` : `${currency.toUpperCase()} ${body}`;
   if (minor < 0) return `−${text}`;

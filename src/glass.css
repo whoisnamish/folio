@@ -4,8 +4,14 @@
 :root[data-theme="dark"] { --ctl: #232a31; --lift: 0 18px 44px -12px rgb(0 0 0 / 0.75); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ctl: #232a31; --lift: 0 18px 44px -12px rgb(0 0 0 / 0.75); } }
 
+/* The library lays its insides out with Tailwind's `block` and `grid`, which tailwind.css keeps off Folio's own classes of the same name. */
+:is([data-glass-host], [data-glass-popup]) .block { display: block; } :is([data-glass-host], [data-glass-popup]) .grid { display: grid; }
+.sky-still .sky * { animation-play-state: paused !important; }
+
 /* ---- buttons, fields, selects */
 .gb { font-family: var(--font); letter-spacing: -0.012em; }
+.plain-glass, .pm.plain { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.16); }
+.plain-gi { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0 18px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); } .plain-gi svg { flex: none; opacity: 0.6; } .plain-gi input { flex: 1; width: 100%; height: 100%; border: 0; outline: none; padding: 0; background: none; -webkit-appearance: none; appearance: none; } .plain-gi input::-webkit-search-cancel-button { display: none; }
 .plain-glass { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 22px; border-radius: 999px; font-size: 16px; font-weight: 600; white-space: nowrap; flex: none; }
 .plain-glass.gb-sm { height: 40px; padding: 0 16px; font-size: 14px; }
 .plain-glass:disabled { opacity: 0.4; }
@@ -28,7 +34,7 @@
 
 /* ---- menus */
 .pm { justify-content: center; } .pm > span:not([aria-hidden]) { display: inline-flex; align-items: center; gap: 8px; min-width: 0; } .pm-chev { width: 15px !important; height: 15px !important; opacity: 0.55; }
-.xp-pill.pm { height: 44px; padding: 0 14px; border: 0; }
+.pm.plain { background: var(--ctl); } .xp-pill.pm { height: 44px; min-height: 44px; padding: 0 14px; gap: 8px; border: 0; font: 550 15px/1 var(--font); letter-spacing: -0.012em; } .xp-pill.pm svg { width: 18px; height: 18px; flex: none; }
 .gm { min-width: 190px; max-width: min(300px, calc(100vw - 28px)); font-family: var(--font); } .gm svg { width: 20px; height: 20px; } .gm [role^="menuitem"] { height: 44px; font-size: 16px; font-weight: 500; }
 .gm-scroll { max-height: min(320px, 46vh); overflow-y: auto; overscroll-behavior: contain; } .gm-scroll [role^="menuitem"] { flex: none; }
 
@@ -67,8 +73,12 @@ button.fab:not([data-glass-host]) { background: var(--ctl); box-shadow: var(--li
 
 /* ---- press and hold: the row lifts, the page dims, the menu grows out of the finger */
 .rm { position: fixed; inset: 0; z-index: 75; pointer-events: none; }
-.rm-dim { position: absolute; inset: 0; background: rgb(5 10 16 / 0.5); opacity: 0; transition: opacity 220ms var(--ease-out); } .rm.open .rm-dim { opacity: 1; }
+.rm, .rm * { touch-action: none; } .rm * { outline: none !important; -webkit-tap-highlight-color: transparent; }
+/* The page behind goes out of focus. The blur itself never changes; only its opacity does, over a page that is standing still. */
+.rm-dim { position: absolute; inset: 0; background: rgb(5 10 16 / 0.34); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); opacity: 0; transition: opacity 220ms var(--ease-out); } .rm.open .rm-dim { opacity: 1; }
 .rm-row { position: absolute; border-radius: 20px; background: var(--ctl); opacity: 0; transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 160ms var(--ease-out); } .rm.open .rm-row { transform: scale(1.025); opacity: 1; } .rm-row .tx { animation: none !important; }
+.rm.going { opacity: 0; transition: opacity 130ms var(--ease-out); } .hold-gone [data-glass-popup] { opacity: 0 !important; transition: opacity 90ms linear; }
+.gm { outline: none !important; }
 .rm-from { position: absolute; width: 44px; height: 44px; } .rm-from > button { width: 44px; height: 44px; padding: 0; opacity: 0; } .rm.open { pointer-events: auto; }
 
 /* ---- category picker, and "are you sure?" */
@@ -85,7 +95,7 @@ button.fab:not([data-glass-host]) { background: var(--ctl); box-shadow: var(--li
 .add-pop .ad-rep small { color: inherit; opacity: 0.65; } .add-pop .xp-note { background: rgb(127 127 127 / 0.14); box-shadow: none; color: inherit; }
 
 /* ---- search */
-.m-top.finding > :not(.gs):not(.gs-dim) { visibility: hidden; } .gs [role="option"] { gap: 10px; }
+.m-top.finding > :not(.gs):not(.gs-dim) { visibility: hidden; } .gs [role="option"] { gap: 10px; } @media (max-width: 480px) { .gs [role="option"] > span:last-child:not(:first-child).shrink-0 { display: none; } }
 .m-top { position: relative; } .gs { position: absolute; z-index: 60; top: 0; left: 0; right: 0; display: flex; align-items: flex-start; gap: 10px; } .gs-field { flex: 1; min-width: 0; }
 .gs-dim { position: fixed; inset: 0; z-index: 59; background: rgb(5 10 16 / 0.42); animation: gs-in 200ms var(--ease-out) both; } @keyframes gs-in { from { opacity: 0; } }
 .gs-close { height: 48px; padding: 0 4px; font: 550 16px var(--font); color: #fff; } .gs-mark { display: grid; place-items: center; width: 32px !important; height: 32px !important; border-radius: 50%; overflow: hidden; flex: none; } .gs-mark svg { width: 17px; height: 17px; }
@@ -121,3 +131,6 @@ button.fab:not([data-glass-host]) { background: var(--ctl); box-shadow: var(--li
 /* ---- the main button at the foot of a sheet, and the round one beside it */
 .ad-bar { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 10px; padding: 4px 0 12px; margin-bottom: -12px; background: var(--sheet-bg); }
 .sheet-go.gb { flex: 1 1 auto; min-width: 0; height: 54px; font-size: 16px; font-variant-numeric: tabular-nums; } .sheet-more.gb { flex: none; width: 54px; height: 54px; } .sheet-more.del { color: #e5342b; }
+/* ---- the amount rolls to its new value, like the totals on Home */
+.ad .xp-amount .odo-wrap, .ad .xp-amount .odo-wrap span { opacity: 1; } .ad .xp-amount .none .odo-wrap { opacity: 1; } .ad .xp-amount .odo-sizer { opacity: 0; }
+.ad .odo-col { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); } @starting-style { .ad .odo-col { transform: translateY(0); } }

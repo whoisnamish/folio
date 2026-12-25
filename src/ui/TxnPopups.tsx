@@ -20,24 +20,32 @@ export function RowMenu({ t, at, hide, onGone }: { t: Txn; at: HoldAt; hide: boo
   const [open, setOpen] = useState(false);
   // Closed for one frame, so the glass has a place to grow from.
   useEffect(() => { const r = requestAnimationFrame(() => setOpen(true)); return () => cancelAnimationFrame(r); }, []);
+  // While it's up the page stands still: a finger that is still down can't drag it.
+  useEffect(() => { const stop = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); }; document.addEventListener("touchmove", stop, { passive: false }); return () => document.removeEventListener("touchmove", stop); }, []);
+  const [going, setGoing] = useState(false);
+  /** The menu goes first, all at once; only then does what was chosen open, so the two never move together. */
+  const pick = (f: () => void) => () => {
+    haptic("selection"); setGoing(true); document.documentElement.classList.add("hold-gone");
+    setTimeout(() => { onGone(); f(); requestAnimationFrame(() => document.documentElement.classList.remove("hold-gone")); }, 130);
+  };
   const gone = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(gone.current), []);
   const change = (o: boolean) => { setOpen(o); if (!o) gone.current = setTimeout(onGone, 340); };
   const up = at.rect.bottom > innerHeight - 270;
   const x = Math.max(28, Math.min(innerWidth - 28, at.x));
   return createPortal(
-    <div className={`rm ${open ? "open" : ""}`} aria-hidden={!open}>
+    <div className={`rm ${open ? "open" : ""} ${going ? "going" : ""}`} aria-hidden={!open}>
       <div className="rm-dim" />
       <div className="rm-row" style={{ top: at.rect.top, left: at.rect.left, width: at.rect.width }}><TxRow t={t} hide={hide} still onClick={() => {}} /></div>
       <div className="rm-from" style={{ left: x - 22, top: up ? at.rect.top + 4 : at.rect.bottom - 48 }}>
         <GlassMenu open={open} onOpenChange={change} tempo="quick">
           <GlassMenuTrigger aria-label={`${t.merchant} actions`} className="w-11 h-11 px-0"><span /></GlassMenuTrigger>
           <GlassMenuContent side={up ? "top" : "bottom"} align={x > innerWidth / 2 ? "end" : "start"} className="gm">
-            <GlassMenuItem onSelect={() => openTxn(t, { edit: true })}><Icon name="pencil" />Edit</GlassMenuItem>
-            {canFile(t) && <GlassMenuItem onSelect={() => openCategory(t)}><Icon name="grid" />Change category</GlassMenuItem>}
-            <GlassMenuItem onSelect={() => openTxn(t, { copy: true })}><Icon name="copy" />Add it again</GlassMenuItem>
+            <GlassMenuItem onSelect={pick(() => openTxn(t, { edit: true }))}><Icon name="pencil" />Edit</GlassMenuItem>
+            {canFile(t) && <GlassMenuItem onSelect={pick(() => openCategory(t))}><Icon name="grid" />Change category</GlassMenuItem>}
+            <GlassMenuItem onSelect={pick(() => openTxn(t, { copy: true }))}><Icon name="copy" />Add it again</GlassMenuItem>
             <GlassMenuSeparator />
-            <GlassMenuItem destructive onSelect={() => deleteTxn(t, refresh)}><Icon name="trash" />Delete</GlassMenuItem>
+            <GlassMenuItem destructive onSelect={pick(() => deleteTxn(t, refresh))}><Icon name="trash" />Delete</GlassMenuItem>
           </GlassMenuContent>
         </GlassMenu>
       </div>

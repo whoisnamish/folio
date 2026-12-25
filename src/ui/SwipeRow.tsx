@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "./Icon.tsx";
-import { haptic } from "./haptics.ts";
+import { haptic, hapticOnLift } from "./haptics.ts";
 import { reducedMotion, rubberband, springSamples, VelocityTracker } from "./spring.ts";
 
 const REST = 74, HOLD_MS = 380, EDGE = 20;
@@ -20,7 +20,7 @@ export function SwipeRow({ children, left, right, onHold }: { children: ReactNod
   const box = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), del = useRef<HTMLButtonElement>(null), alt = useRef<HTMLButtonElement>(null);
   const x = useRef(0), w = useRef(360), run = useRef<{ stop: () => void } | null>(null);
   const g = useRef<{ id: number; x0: number; y0: number; from: number; swiping: boolean; armed: boolean; v: VelocityTracker; hold: number } | null>(null);
-  const ate = useRef(false);
+  const ate = useRef(false), heldNow = useRef(false);
   /** A delete that is still sliding away: done at once if the app or the screen is left before it lands. */
   const owed = useRef<(() => void) | null>(null);
 
@@ -67,14 +67,22 @@ export function SwipeRow({ children, left, right, onHold }: { children: ReactNod
   };
   useEffect(() => () => { owed.current?.(); run.current?.stop(); clearTimeout(g.current?.hold); if (openRow?.el === box.current) openRow = null; }, []);
 
+  // Once held, the finger belongs to the menu: the page must not scroll under it. (Has to be listening before the touch starts, and not passively, or an iPhone ignores it.)
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const move = (e: TouchEvent) => { if (heldNow.current && e.cancelable) e.preventDefault(); };
+    const end = () => { if (heldNow.current) { heldNow.current = false; hapticOnLift("light"); } };
+    el.addEventListener("touchmove", move, { passive: false }); el.addEventListener("touchend", end); el.addEventListener("touchcancel", end);
+    return () => { el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
+  }, []);
   const hold = (cx: number, cy: number) => {
     const rect = face.current?.getBoundingClientRect();
     if (!rect || !onHold) return;
-    ate.current = true; g.current = null; box.current?.removeAttribute("data-press");
+    ate.current = true; g.current = null; heldNow.current = true; box.current?.removeAttribute("data-press");
     haptic("light"); onHold({ rect, x: cx, y: cy });
   };
   const down = (e: React.PointerEvent) => {
-    ate.current = false;
+    ate.current = false; heldNow.current = false;
     if (e.pointerType === "mouse" || !e.isPrimary || (e.target as Element).closest(".sw-act") || e.clientX < EDGE) return; // the screen's edge is the browser's back gesture
     run.current?.stop(); w.current = box.current?.offsetWidth ?? 360;
     const cx = e.clientX, cy = e.clientY;
@@ -107,6 +115,7 @@ export function SwipeRow({ children, left, right, onHold }: { children: ReactNod
     if (!(Math.abs(aim) > REST * 0.5 && Math.sign(aim) === Math.sign(x.current) && (side === "left" ? left : right))) { if (openRow?.el === box.current) openRow = null; return to(0, vel); }
     if (openRow && openRow.el !== box.current) openRow.close();
     openRow = { el: box.current!, close };
+    haptic("light");
     to(side === "left" ? -REST : REST, vel);
   };
   const cancel = () => { const s = g.current; g.current = null; box.current?.removeAttribute("data-press"); if (s) { clearTimeout(s.hold); box.current?.removeAttribute("data-armed"); if (x.current) close(); } };

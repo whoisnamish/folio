@@ -64,7 +64,7 @@ export function Settings() {
         <div className="list rows2 rise">
           <Row icon="lock" title="Security" onClick={() => setSheet("security")} />
           <Row icon="shield" title="Privacy and data" onClick={() => setSheet("privacy")} />
-          <Row icon="question" title="Help" onClick={() => setSheet("help")} />
+          <Row icon="help" title="Help" onClick={() => setSheet("help")} />
           <Row icon="out" title="Sign out" onClick={signOut} />
         </div>
       </div>

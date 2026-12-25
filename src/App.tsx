@@ -196,6 +196,7 @@ export function App() {
     setMainItem(null);
     if (location.hash.slice(1) !== t) history.pushState(null, "", `#${t}`);
     if (t === tabRef.current) { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return; }
+    haptic("selection");
     setLit(t); // the bar answers at once
     startTransition(() => setTab(t)); // the screen follows without ever holding up the bar's motion; scrolled to the top after the new screen is in place (below), so the old one never jumps
   }, []);
@@ -203,7 +204,7 @@ export function App() {
   const goRef = useRef(go);
   goRef.current = go;
   const ctx = useMemo(() => ({
-    user: user!, setUser, version, refresh, accounts, categories, go, tab,
+    user: user!, setUser, version, refresh, accounts, categories, go,
     startTour: () => setSetup("replay"),
     openTxn: (t: Txn | "new" | "new-income" | "new-transfer", how?: { edit?: boolean; copy?: boolean }) => {
       if (typeof t === "string") setAdding({ start: t === "new" ? "expense" : t === "new-income" ? "income" : "transfer" });
@@ -211,7 +212,7 @@ export function App() {
       else setTxn({ t, edit: !!how?.edit });
     },
     openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openCard: setCard,
-  }), [user, version, refresh, accounts, categories, go, tab]);
+  }), [user, version, refresh, accounts, categories, go]);
 
   if (user === undefined) return <><Sky />{veil}</>;
   if (!user) return <><Sky night />{veil}<Suspense fallback={null}><Welcome onDone={(u) => { applyIntro(u).then((v) => enter(() => { setUser(v); go("home"); })); }} /></Suspense><ToastHost /></>;
@@ -303,7 +304,7 @@ export function App() {
       {adding && !phone && <AddSheet start={adding.start} copy={adding.copy} onClose={() => setAdding(null)} />}
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
-      {tour && <Tour mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}
+      {tour && <Tour tab={tab} mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}
       {setup && <Setup mode={setup} onFinish={finishSetup} />}
       {lesson && <Lesson onClose={() => setLesson(false)} />}
       </Suspense>

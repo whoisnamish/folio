@@ -13,7 +13,8 @@ result against every one of them before saying something is done.
    groups, selects, menus, pop-ups, dialogs, search, inputs, switches, sliders, toasts, date picker. Install, never
    re-implement; never edit the files in that folder; customise only by props and classes. Panels stay plain.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
-   shadow or `backdrop-filter`, no SVG filters on scrolling content. Heavy work (changing screen, loading) must never
+   shadow or `backdrop-filter`, no SVG filters on scrolling content.
+   (One exception, asked for: press and hold blurs the page behind with a fixed blur that only fades in.) Heavy work (changing screen, loading) must never
    run in the same frames as an animation. Measure it, don't assume it.
 5. **Gestures behave as they do in Apple's Messages and WhatsApp**: swipe actions, press and hold, pull to close.
 6. **Pop-ups are small.** They grow out of what was tapped and cover only what they need. Never most of the screen

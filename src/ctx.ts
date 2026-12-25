@@ -8,8 +8,6 @@ export interface AppCtx {
   version: number; refresh: () => void;
   accounts: Account[]; categories: Category[];
   go: (tab: Tab) => void;
-  /** The current tab (the tour navigates between them). */
-  tab: Tab;
   /** Replay the guided tour (Settings). */
   startTour: () => void;
   /** A transaction's details (or straight to editing, or a new one copied from it), or the add screen. */

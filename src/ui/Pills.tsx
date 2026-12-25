@@ -2,10 +2,10 @@
  * Pills for the add and plan sheets: each opens a small glass menu (dates open the phone's own wheel),
  * and a row of category chips with "All" to show the rest.
  */
-import { startTransition, Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import type { Category } from "../api.ts";
 import { slotColor } from "../format.ts";
-import { bringGlass, lazyGlass } from "./calm.ts";
+import { bringGlass, lazyGlass, useStill } from "./calm.ts";
 import { Icon } from "./Icon.tsx";
 
 const PillMenu = lazyGlass(() => import("./PillMenu.tsx").then((m) => m.default));
@@ -22,31 +22,19 @@ export function Pill({ icon, label, children, chevron = "down", className = "" }
   );
 }
 
-/**
- * Building a menu costs a few milliseconds. A screen full of them would pay that in the middle of its own
- * opening motion, so each waits until things are still, then they are built one at a time.
- */
-let queue: (() => void)[] = [], running = false;
-const step = () => { const f = queue.shift(); if (!f) { running = false; return; } f(); setTimeout(step, 48); };
-const whenStill = (f: () => void) => {
-  const t = setTimeout(() => { queue.push(f); if (!running) { running = true; step(); } }, 700);
-  return () => { clearTimeout(t); queue = queue.filter((x) => x !== f); };
-};
-
 /** Opens as a small glass menu that grows out of what was tapped. `face` replaces the pill's own look. */
 export function PillSelect<T extends string>({ icon, value, onChange, options, label, face, className = "xp-pill", align = "start" }: {
   icon?: string; value: T; onChange: (v: T) => void; options: { value: T; label: string; disabled?: boolean }[]; label: string; chevron?: "down" | "updown"; face?: ReactNode; className?: string; align?: "start" | "end";
 }) {
   const shown = options.find((o) => o.value === value)?.label ?? options[0]?.label;
   const inside = face ?? <>{icon && <Icon name={icon} />}<span className="xp-label">{shown}</span><Icon name="chevDown" className="pm-chev" /></>;
-  const [built, setBuilt] = useState<false | "still" | "tapped">(false);
-  useEffect(() => whenStill(() => startTransition(() => setBuilt((b) => b || "still"))), []);
+  const [tapped, setTapped] = useState(false), { still, wait } = useStill();
   // Looks the same as the real thing; a tap before it's ready opens it straight away.
-  const standIn = <button type="button" className={`pm plain ${className}`} aria-haspopup="menu" aria-label={`${label}: ${shown}`} onClick={() => { bringGlass(); setBuilt("tapped"); }}>{inside}</button>;
-  if (!built) return standIn;
+  const standIn = <button type="button" data-wait={wait} className={`pm plain ${className}`} aria-haspopup="menu" aria-label={`${label}: ${shown}`} onClick={() => { bringGlass(); setTapped(true); }}><span>{inside}</span></button>;
+  if (!still && !tapped) return standIn;
   return (
     <Suspense fallback={standIn}>
-      <PillMenu label={label} shown={shown} value={value} onChange={onChange as (v: string) => void} options={options} className={className} align={align} startOpen={built === "tapped"}>{inside}</PillMenu>
+      <PillMenu label={label} shown={shown} value={value} onChange={onChange as (v: string) => void} options={options} className={className} align={align} startOpen={tapped}>{inside}</PillMenu>
     </Suspense>
   );
 }

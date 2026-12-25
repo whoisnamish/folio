@@ -2,8 +2,8 @@
  * Folio's controls, all from Liquid Glass UI (rule 3 in CLAUDE.md). In the page they are tinted glass,
  * which takes its own colour; what floats over the page (bar, menus, pop-ups) is the library's own glass.
  */
-import { Children, isValidElement, Suspense, useRef, type ComponentProps, type ReactElement, type ReactNode } from "react";
-import { lazyGlass } from "./calm.ts";
+import { Children, isValidElement, Suspense, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { lazyGlass, useStill } from "./calm.ts";
 import { Icon } from "./Icon.tsx";
 import { useDark } from "./prefs.ts";
 
@@ -22,8 +22,11 @@ type Kind = keyof typeof KIND;
 type ButtonProps = Omit<ComponentProps<"button">, "ref">;
 function Glass({ kind, size, cls, children, type, ...rest }: ButtonProps & { kind: Kind; size: "md" | "lg"; cls: string }) {
   const t = type ?? (rest.onClick ? "button" : "submit");
+  const { still, wait } = useStill();
+  const plain = <button type={t} data-wait={wait} className={`gb plain-glass ${KIND[kind]} ${cls}`} {...rest}>{children}</button>;
+  if (!still) return plain;
   return (
-    <Suspense fallback={<button type={t} className={`gb plain-glass ${KIND[kind]} ${cls}`} {...rest}>{children}</button>}>
+    <Suspense fallback={plain}>
       <GlassButton material="tinted" pull={false} size={size} type={t} className={`gb ${KIND[kind]} ${cls}`} {...rest}>{children}</GlassButton>
     </Suspense>
   );
@@ -48,10 +51,12 @@ export function HeadBtn({ icon, children, kind = "soft", ...rest }: { icon: stri
 /** A text field. `search` puts the magnifier in and a clear button at its end. */
 export function TextInput({ className = "", type, ...rest }: Omit<ComponentProps<"input">, "ref" | "size">) {
   const search = type === "search", extra = className.split(/\s+/).filter((x) => x && x !== "input").join(" ");
-  const typing = useRef(false); // the glass may arrive while someone is typing: it keeps the focus
+  const { still, wait } = useStill();
+  const plain = <span className={`gi plain-gi bg-[var(--ctl)] text-[color:var(--ink)] ${extra}`}>{search && <Icon name="search" />}<input data-wait={wait} type={type} {...rest} /></span>;
+  if (!still) return plain;
   return (
-    <Suspense fallback={<input className={`input ${extra}`} type={type} {...rest} onFocus={(e) => { typing.current = true; rest.onFocus?.(e); }} />}>
-      <GlassInput material="tinted" size="lg" type={type} clearable={search} start={search ? <Icon name="search" /> : undefined} className={`gi w-full bg-[var(--ctl)] text-[color:var(--ink)] ${extra}`} {...rest} autoFocus={rest.autoFocus || typing.current} />
+    <Suspense fallback={plain}>
+      <GlassInput material="tinted" size="lg" type={type} clearable={search} start={search ? <Icon name="search" /> : undefined} className={`gi w-full bg-[var(--ctl)] text-[color:var(--ink)] ${extra}`} {...rest} autoFocus={false} />
     </Suspense>
   );
 }

@@ -58,7 +58,7 @@ const ICONS: Record<string, any> = {
   plane: Airplane01Icon,
   percent: PercentIcon,
   dots: MoreHorizontalIcon,
-  question: HelpCircleIcon,
+  question: Tag01Icon, // stored as the icon of "Uncategorised"; nothing in Folio is drawn as a question mark
   wallet: Wallet03Icon,
   swap: ArrowDataTransferHorizontalIcon,
   undo: Undo02Icon,
