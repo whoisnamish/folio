@@ -12,6 +12,8 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { api, type User } from "../api.ts";
 import { CURRENCIES, toMinor } from "../../shared/money.ts";
 import { Icon } from "../ui/Icon.tsx";
+import { Select, Slider, TextInput } from "../ui/controls.tsx";
+import { bringGlass } from "../ui/calm.ts";
 import { Odometer } from "../ui/parts.tsx";
 import { haptic } from "../ui/haptics.ts";
 import { cap, readIntro, writeIntro } from "./intro.ts";
@@ -71,6 +73,7 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
   const [fixAt, setFixAt] = useState(0);
 
   useEffect(() => { if (problems.length) writeIntro({ problems, spend, currency }); }, [problems, spend, currency]);
+  useEffect(() => { const t = setTimeout(bringGlass, 1500); return () => clearTimeout(t); }, []); // once the first page has arrived
   useEffect(() => { document.documentElement.dataset.onboarding = "1"; return () => { delete document.documentElement.dataset.onboarding; }; }, []);
 
   const chosen = PROBLEMS.filter((p) => problems.includes(p.id));
@@ -128,11 +131,11 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
                   <b><Odometer text={money(monthly * 12, currency)} /></b><small>a year, slipping away</small>
                 </motion.div>
                 <div className="ob-hero"><div className="ob-widget"><SavingsChart monthly={monthly} ccy={currency} /></div></div>
-                <label className="ob-range">
+                <div className="ob-range">
                   <span className="row"><span>You spend about <b><Odometer text={money(spend, currency)} /></b> a month</span>
-                    <select value={currency} onChange={(e) => pickCurrency(e.target.value)} aria-label="Currency">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></span>
-                  <input type="range" min={spendRange(currency).min} max={spendRange(currency).max} step={spendRange(currency).step} value={spend} onChange={(e) => setSpend(Number(e.target.value))} aria-label="Monthly spending" />
-                </label>
+                    <Select className="ob-ccy" label="Currency" value={currency} onChange={(e) => pickCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select></span>
+                  <Slider label="Monthly spending" {...spendRange(currency)} value={spend} onChange={setSpend} />
+                </div>
                 <Foot><button className="ob-cta" onClick={next}>Show me the fix</button></Foot>
               </>}
 
@@ -235,7 +238,7 @@ function Account({ returning, mode, setMode, currency, setCurrency, total, error
     <>
       <Title lead="Choose a new" rest="password." sub="At least 10 characters. Every device signed in to Folio will be signed out." />
       <form className="ob-form" onSubmit={chooseNew} id="ob-reset">
-        <input className="ob-input" type="password" value={f.password} onChange={set("password")} placeholder="New password (10+ characters)" aria-label="New password" autoComplete="new-password" minLength={10} maxLength={256} required autoFocus />
+        <TextInput className="ob-gi" type="password" value={f.password} onChange={set("password")} placeholder="New password (10+ characters)" aria-label="New password" autoComplete="new-password" minLength={10} maxLength={256} required autoFocus />
       </form>
       {error && <p className="ob-error" role="alert">{error}</p>}
       <Foot>
@@ -251,7 +254,7 @@ function Account({ returning, mode, setMode, currency, setCurrency, total, error
         sub={forgot === "sent" ? `If ${f.email} has a Folio account, a link to choose a new password is on its way. It works for 30 minutes.` : "Enter the email you signed up with and we'll send you a link."} />
       {forgot === "ask" && (
         <form className="ob-form" onSubmit={sendReset} id="ob-forgot">
-          <input className="ob-input" type="email" value={f.email} onChange={set("email")} placeholder="Email" aria-label="Email" autoComplete="email" required autoFocus />
+          <TextInput className="ob-gi" type="email" value={f.email} onChange={set("email")} placeholder="Email" aria-label="Email" autoComplete="email" required autoFocus />
         </form>
       )}
       {error && <p className="ob-error" role="alert">{error}</p>}
@@ -277,15 +280,15 @@ function Account({ returning, mode, setMode, currency, setCurrency, total, error
       <Title lead={mode === "register" ? "Save your" : "Welcome"} rest={mode === "register" ? "plan." : "back."} sub={mode === "register" ? "So everything you picked is here tomorrow." : "Sign in to pick up where you left off."} />
       <AnimatePresence initial={false}>
         {email && (
-          <motion.form key="form" className="ob-form" onSubmit={submit} id="ob-auth" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}>
-            {mode === "register" && <input className="ob-input" value={f.name} onChange={set("name")} placeholder="Your name" aria-label="Your name" autoComplete="name" required />}
-            <input className="ob-input" type="email" value={f.email} onChange={set("email")} placeholder="Email" aria-label="Email" autoComplete="email" required />
-            <input className="ob-input" type="password" value={f.password} onChange={set("password")} placeholder={mode === "register" ? "Password (10+ characters)" : "Password"} aria-label="Password"
+          <motion.form key="form" className="ob-form" onSubmit={submit} id="ob-auth" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}>
+            {mode === "register" && <TextInput className="ob-gi" value={f.name} onChange={set("name")} placeholder="Your name" aria-label="Your name" autoComplete="name" required />}
+            <TextInput className="ob-gi" type="email" value={f.email} onChange={set("email")} placeholder="Email" aria-label="Email" autoComplete="email" required />
+            <TextInput className="ob-gi" type="password" value={f.password} onChange={set("password")} placeholder={mode === "register" ? "Password (10+ characters)" : "Password"} aria-label="Password"
               autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={mode === "register" ? 10 : undefined} required />
             {mode === "register" && (
-              <label className="ob-input ob-select"><span>Main currency</span>
-                <select value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
-              </label>
+              <div className="ob-line"><span>Main currency</span>
+                <Select className="ob-ccy" label="Main currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
+              </div>
             )}
           </motion.form>
         )}

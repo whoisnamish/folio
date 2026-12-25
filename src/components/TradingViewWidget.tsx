@@ -75,7 +75,7 @@ function TradingViewWidget({ symbols }: { symbols: string[] }) {
   }, [theme, accent, symbols.join(",")]);
 
   return (
-    <div className="tradingview-widget-container" ref={container}>
+    <div className="tradingview-widget-container" ref={container} style={{ colorScheme: "normal" }}>
       <div className="tradingview-widget-container__widget"></div>
       <div className="tradingview-widget-copyright">
         {symbols.slice(0, 3).map((s, i) => (

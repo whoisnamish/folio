@@ -1,6 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Btn, IconBtn, TextInput } from "./controls.tsx";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { project, reducedMotion, rubberband, spring, springSamples, SPRING, VelocityTracker, type SpringHandle } from "./spring.ts";
+import { bringGlass, lazyGlass } from "./calm.ts";
 import { Icon } from "./Icon.tsx";
 
 /** Load data, re-running when `deps` change. Keeps the previous data visible while refreshing. */
@@ -216,7 +218,7 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
       <div className={`sheet ${variant === "sheet" ? "" : variant}`} role="dialog" aria-modal="true" aria-label={title} data-layer={layer} tabIndex={-1} ref={ref} style={{ outline: "none" }}>
         {variant === "sheet" ? (
           <div className="sheet-head" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-            <button className="circle" aria-label={cancelLabel} data-tap="sheet-close" onClick={() => close()}><Icon name="x" /></button>
+            <IconBtn icon="x" label={cancelLabel} data-tap="sheet-close" onClick={() => close()} />
             <span className="sheet-title">{title}</span>
             <span className="sheet-act">{action}</span>
           </div>
@@ -235,32 +237,12 @@ export interface ConfirmOptions { title: string; message?: string; confirm: stri
 let openConfirm: (o: ConfirmOptions) => Promise<boolean> = async () => false;
 /** Ask before a destructive, non-undoable action. Resolves true only on an explicit confirm. */
 export const confirmAction = (o: ConfirmOptions) => openConfirm(o);
+const ConfirmDialog = lazyGlass(() => import("./ConfirmDialog.tsx").then((m) => m.default));
 export function ConfirmHost() {
   const [req, setReq] = useState<(ConfirmOptions & { resolve: (v: boolean) => void }) | null>(null);
-  const [typed, setTyped] = useState("");
-  const [pw, setPw] = useState("");
-  const answer = useRef(false);
-  useEffect(() => { openConfirm = (o) => new Promise((resolve) => { answer.current = false; setTyped(""); setPw(""); setReq({ ...o, resolve }); }); }, []);
+  useEffect(() => { openConfirm = (o) => new Promise((resolve) => { bringGlass(); setReq({ ...o, resolve }); }); }, []);
   if (!req) return null;
-  const finish = () => { req.resolve(answer.current); setReq(null); };
-  const ok = !req.requireText || typed.trim() === req.requireText;
-  return (
-    <Sheet title={req.title} onClose={finish} variant="action">
-      {(close: () => void) => (
-        <div className="action-sheet">
-          <div className="action-text">
-            <div className="headline">{req.title}</div>
-            {req.message && <p className="footnote muted">{req.message}</p>}
-            {req.password && <input className="input" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Your password" aria-label="Your password" autoFocus />}
-            {req.password && <p className="caption faint">{req.password.hint}</p>}
-            {req.requireText && <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={`Type ${req.requireText} to confirm`} aria-label={`Type ${req.requireText} to confirm`} autoFocus={!req.password} autoCapitalize="characters" />}
-          </div>
-          <button className={`btn block ${req.destructive ? "destructive" : "primary"}`} disabled={!ok} onClick={() => { answer.current = true; req.password?.onPassword(pw); close(); }}>{req.confirm}</button>
-          <button className="btn block gray" onClick={() => close()} autoFocus={!req.requireText}>Cancel</button>
-        </div>
-      )}
-    </Sheet>
-  );
+  return <Suspense fallback={null}><ConfirmDialog req={req} answer={(yes, pw) => { if (yes) req.password?.onPassword(pw); req.resolve(yes); setReq(null); }} /></Suspense>;
 }
 
 export const currentTheme = (): "light" | "dark" => {
@@ -333,7 +315,7 @@ export function Ring({ pct, size = 128, tone = "", children }: { pct: number; si
 }
 
 /** Two to four choices where one is on: the highlight slides between them as glass, and rests flat. */
-const GlassTabs = lazy(() => import("@/components/liquid-glass/glass-tabs").then((m) => ({ default: m.GlassTabs as any })));
+const GlassTabs = lazyGlass<any>(() => import("@/components/liquid-glass/glass-tabs").then((m) => m.GlassTabs));
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
   const plain = (
     <div className="segmented" role="group" aria-label={label}>
@@ -363,22 +345,23 @@ export function Provenance({ kind }: { kind: "verified" | "estimate" | "ai" | "n
 }
 
 type ToastAction = { label: string; onClick: () => void };
-let pushToast: (m: string, action?: ToastAction, ms?: number) => void = () => {};
+export type ToastKind = "delete";
+let pushToast: (m: string, action?: ToastAction, ms?: number, kind?: ToastKind) => void = () => {};
 /** A short status message. With an action (e.g. Undo) it stays a little longer. */
-export const toast = (m: string, action?: ToastAction, ms?: number) => (glass ?? pushToast)(m, action, ms);
+export const toast = (m: string, action?: ToastAction, ms?: number, kind?: ToastKind) => (glass ?? pushToast)(m, action, ms, kind);
 /** The liquid-glass toaster takes over once it has loaded (ui/GlassNews.tsx); until then, and without it, the plain one shows. */
 let glass: typeof pushToast | null = null;
 export const setGlassToaster = (f: typeof pushToast | null) => { glass = f; };
 export function ToastHost() {
-  const [msg, setMsg] = useState<{ text: string; action?: ToastAction; key: number } | null>(null);
+  const [msg, setMsg] = useState<{ text: string; action?: ToastAction; key: number; kind?: ToastKind } | null>(null);
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
-    pushToast = (text, action, ms) => { setMsg({ text, action, key: Date.now() }); clearTimeout(t); t = setTimeout(() => setMsg(null), ms ?? (action ? 5000 : 3000)); };
+    pushToast = (text, action, ms, kind) => { setMsg({ text, action, kind, key: Date.now() }); clearTimeout(t); t = setTimeout(() => setMsg(null), ms ?? (action ? 5000 : 3000)); };
     return () => clearTimeout(t);
   }, []);
   if (!msg) return null;
   return (
-    <div className="toast" role="status" key={msg.key}>
+    <div className={`toast ${msg.kind ?? ""}`} role="status" key={msg.key}>
       <span>{msg.text}</span>
       {msg.action && <button className="toast-action" onClick={() => { msg.action!.onClick(); setMsg(null); }}>{msg.action.label}</button>}
     </div>

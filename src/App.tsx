@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, type Account, type Category, type Txn, type User } from "./api.ts";
 import { Ctx, type Tab } from "./ctx.ts";
@@ -6,7 +6,7 @@ import { Icon } from "./ui/Icon.tsx";
 import { LogoMark } from "./ui/Logo.tsx";
 import { BootSplash } from "./ui/Boot.tsx";
 import { reducedMotion } from "./ui/spring.ts";
-import { ConfirmHost, setCacheOwner, toast, ToastHost } from "./ui/kit.tsx";
+import { ConfirmHost, setCacheOwner, toast, ToastHost, useMedia } from "./ui/kit.tsx";
 import { syncPush } from "./ui/push.ts";
 import { haptic } from "./ui/haptics.ts";
 import { Sky } from "./ui/Sky.tsx";
@@ -16,10 +16,11 @@ import { initial } from "./format.ts";
 import { applyIntro } from "./screens/intro.ts";
 import { Home } from "./screens/Home.tsx";
 import { LiquidPill, useLiquidGlass } from "./ui/Liquid.tsx";
-import { FlingBlur } from "./ui/Fling.tsx";
 import { MotionConfig } from "motion/react";
+import type { Adding } from "./screens/AddSheet.tsx";
+import { bringGlass, lazyGlass } from "./ui/calm.ts";
+import { Avatar } from "./ui/controls.tsx";
 import { TxnActionsHost } from "./ui/txnActions.tsx";
-import { BellSheet, NewBell } from "./screens/Bell.tsx";
 
 /* Screens and sheets other than Home load on demand (and are fetched in the background after launch).
  * Home stays in the first download, so the app appears as fast as possible. */
@@ -38,7 +39,9 @@ const ImportSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ def
 const AddSheet = lazy(() => import("./screens/AddSheet.tsx").then((m) => ({ default: m.AddSheet })));
 const Lesson = lazy(() => import("./screens/Lesson.tsx").then((m) => ({ default: m.Lesson })));
 const Market = lazy(() => import("./screens/Market.tsx").then((m) => ({ default: m.Market })));
-const SearchSheet = lazy(() => import("./screens/SearchSheet.tsx").then((m) => ({ default: m.SearchSheet })));
+const GlassTabs = lazyGlass(() => import("./ui/GlassTabs.tsx").then((m) => m.default));
+const AddPopover = lazyGlass(() => import("./screens/AddSheet.tsx").then((m) => m.default));
+export const Bell = lazyGlass(() => import("./screens/Bell.tsx").then((m) => m.default));
 const GlassNews = lazy(() => import("./ui/GlassNews.tsx"));
 const TxnSheet = lazy(() => import("./screens/sheets.tsx").then((m) => ({ default: m.TxnSheet })));
 const CardSheet = lazy(() => import("./screens/CardSheet.tsx").then((m) => ({ default: m.CardSheet })));
@@ -67,7 +70,6 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 /** Screens reached from a tab keep that tab lit. */
 const UNDER: Partial<Record<Tab, Tab>> = { statements: "activity", market: "invest", settings: "home", cards: "home" };
-type Adding = { start: "expense" | "income" | "transfer"; copy?: Txn };
 
 /** Signing in is the one moment the whole page turns: a green glass wave carries Home in. Anywhere it can't play, Home just appears. */
 async function enter(change: () => void) {
@@ -83,28 +85,23 @@ async function enter(change: () => void) {
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [tab, setTab] = useState<Tab>(tabFromHash);
+  const [lit, setLit] = useState<Tab>(tabFromHash);
   const [mainItem, setMainItem] = useState<string | null>(null); // which sidebar entry opened Activity
   const [version, setVersion] = useState(0);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [txn, setTxn] = useState<{ t: Txn; edit: boolean } | null>(null);
   const [adding, setAdding] = useState<Adding | null>(null);
-  const [bell, setBell] = useState(false);
   const [lesson, setLesson] = useState(false);
-  const [searching, setSearching] = useState(false);
   // Glass is drawn by the graphics chip and takes a moment to prepare: it waits until Home is up and quiet.
   const [settled, setSettled] = useState(false);
   useEffect(() => {
     if (!user) { setSettled(false); return; }
     let idle = 0;
-    const t = setTimeout(() => { const f = () => setSettled(true); const r = (window as any).requestIdleCallback; if (r) idle = r(f, { timeout: 3000 }); else f(); }, 1800);
+    const t = setTimeout(() => { const f = () => { bringGlass(); setSettled(true); }; const r = (window as any).requestIdleCallback; if (r) idle = r(f, { timeout: 3000 }); else f(); }, 1800);
     return () => { clearTimeout(t); if (idle) (window as any).cancelIdleCallback?.(idle); };
   }, [user?.id]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && userRef.current) { e.preventDefault(); setSearching(true); } };
-    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
-  }, []);
-  const userRef = useRef(user); userRef.current = user;
+  const phone = useMedia("(max-width: 899px)");
   const [card, setCard] = useState<Account | null>(null);
   const [importing, setImporting] = useState<{ text?: string } | null>(null);
   const [account, setAccount] = useState<Account | "new" | null>(null);
@@ -169,7 +166,7 @@ export function App() {
     return () => { window.removeEventListener("folio:signed-out", out); window.removeEventListener("hashchange", hash); };
   }, []);
   // The three gestures, once, on a phone: after setup and the tour, when nothing else is open.
-  const busy = !!(setup || tour || txn || adding || importing || account || card || bell || searching);
+  const busy = !!(setup || tour || txn || adding || importing || account || card);
   useEffect(() => {
     if (!user?.onboarded || user.profile?.gesturesSeen || busy || !matchMedia("(pointer: coarse) and (max-width: 899px)").matches) return;
     const t = setTimeout(() => setLesson(true), 1400);
@@ -199,7 +196,8 @@ export function App() {
     setMainItem(null);
     if (location.hash.slice(1) !== t) history.pushState(null, "", `#${t}`);
     if (t === tabRef.current) { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return; }
-    setTab(t); // scrolled to the top after the new screen is in place (below), so the old one never jumps
+    setLit(t); // the bar answers at once
+    startTransition(() => setTab(t)); // the screen follows without ever holding up the bar's motion; scrolled to the top after the new screen is in place (below), so the old one never jumps
   }, []);
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [tab]);
   const goRef = useRef(go);
@@ -212,7 +210,7 @@ export function App() {
       else if (how?.copy) setAdding({ start: "expense", copy: t });
       else setTxn({ t, edit: !!how?.edit });
     },
-    openBell: () => setBell(true), openSearch: () => setSearching(true), openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openCard: setCard,
+    openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openCard: setCard,
   }), [user, version, refresh, accounts, categories, go, tab]);
 
   if (user === undefined) return <><Sky />{veil}</>;
@@ -226,21 +224,12 @@ export function App() {
   const showCard = (a: Account) => { handOff("card", String(a.id)); go("cards"); };
   const search = (q: string) => { handOff("q", q); go("activity"); };
 
-  const tabBar = (
-    <nav className="tabbar" aria-label="Main">
-      <LiquidPill item=".tab" />
-      {TABS.map((t) => (
-        <button key={t.id} className="tab" aria-label={t.label} title={t.label} aria-current={(UNDER[tab] ?? tab) === t.id ? "page" : undefined} onClick={() => go(t.id)}>
-          <Icon name={t.icon} />
-        </button>
-      ))}
-    </nav>
-  );
+  // Holds the bar's place for the moment before the glass is ready.
+  const standIn = <><div className="gt stand-in" role="group" aria-label="Main">{TABS.map((t) => <button key={t.id} aria-label={t.label} className={(UNDER[lit] ?? lit) === t.id ? "on" : ""} onClick={() => go(t.id)}><Icon name={t.icon} /></button>)}</div><button className="fab" aria-label="Add a transaction" onClick={() => { bringGlass(); setAdding({ start: "expense" }); }}><Icon name="plus" /></button></>;
 
   return (<>
     <Sky />
     {veil}
-    <FlingBlur />
     <Ctx.Provider value={ctx}>
       <MotionConfig reducedMotion="user" transition={{ type: "spring", bounce: 0, duration: 0.28 }}>
       <div className={`app ${collapsed === "1" ? "side-collapsed" : ""}`}>
@@ -294,24 +283,24 @@ export function App() {
               ))}
             </nav>
             <div className="top-icons">
-              <NewBell version={version} />
-              <button className="avatar" aria-label="Profile and settings" onClick={() => go("settings")}>{initial(first)}</button>
+              <Suspense fallback={<span className="bell stand" />}><Bell version={version} /></Suspense>
+              <button className="ava-btn" aria-label="Profile and settings" onClick={() => go("settings")}><Avatar name={first} src={user.avatar} /></button>
             </div>
           </header>
           <Suspense fallback={<div className="screen"><div className="skeleton" style={{ height: 320 }} /></div>}><Screen key={tab} /></Suspense>
         </main>
 
         <div className="dock">
-          {tabBar}
-          <button className="fab" data-tap="add" data-tour="add" aria-label="Add a transaction" onClick={() => setAdding({ start: "expense" })}><Icon name="plus" /></button>
+          {phone && <Suspense fallback={standIn}>
+            <GlassTabs tabs={TABS} current={UNDER[lit] ?? lit} exact={!UNDER[lit]} go={go} />
+            <AddPopover adding={adding} setAdding={setAdding} />
+          </Suspense>}
         </div>
       </div>
       <Suspense fallback={null}>
       {card && <CardSheet account={accounts.find((a) => a.id === card.id) ?? card} onClose={() => setCard(null)} />}
-      {searching && <SearchSheet onClose={() => setSearching(false)} />}
-      {bell && <BellSheet onClose={() => setBell(false)} />}
       {txn && <TxnSheet key={txn.t.id} txn={txn.t} edit={txn.edit} onClose={() => setTxn(null)} />}
-      {adding && <AddSheet start={adding.start} copy={adding.copy} onClose={() => setAdding(null)} />}
+      {adding && !phone && <AddSheet start={adding.start} copy={adding.copy} onClose={() => setAdding(null)} />}
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
       {tour && <Tour mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}

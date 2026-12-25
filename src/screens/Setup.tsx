@@ -23,6 +23,7 @@ import { toast, useLeave } from "../ui/kit.tsx";
 import { haptic } from "../ui/haptics.ts";
 import { Notice, STEP_MOTION } from "../ui/Showcase.tsx";
 import { Chip, Obj, StickerBoard, Title, TopBar, Wallet, type Sticker } from "../ui/Bento.tsx";
+import { Select, Slider, TextInput } from "../ui/controls.tsx";
 import { Odometer } from "../ui/parts.tsx";
 import { WalletCard } from "../ui/WalletCard.tsx";
 import { cap } from "./intro.ts";
@@ -168,11 +169,9 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
                 <div className="ob-hero"><motion.span key={currency} initial={{ scale: 0.6, rotate: -16, opacity: 0 }} animate={{ scale: 1, rotate: -6, opacity: 1 }} transition={{ type: "spring", visualDuration: 0.4, bounce: 0.45 }}><Obj name={(MAIN_CURRENCIES.find(([c]) => c === currency) ?? ["", "coin"])[1]} size={150} /></motion.span></div>
                 <div className="ob-chips">
                   {MAIN_CURRENCIES.map(([c, obj, tint], i) => <Chip key={c} i={i} obj={obj} tint={tint} label={c} on={currency === c} onClick={pick(() => setCurrency(c))} />)}
-                  <label className="ob-chip"><span className="ob-chip-ic" style={{ background: "#3a3a3d" }}><Obj name="coin" size={22} /></span>
-                    <select className="ob-chip-select" value={MAIN_CURRENCIES.some(([c]) => c === currency) ? "" : currency} onChange={(e) => { if (e.target.value) { haptic("selection"); setCurrency(e.target.value); } }} aria-label="Another currency">
-                      <option value="">Other</option>{CURRENCIES.filter((c) => !MAIN_CURRENCIES.some(([m]) => m === c)).map((c) => <option key={c}>{c}</option>)}
-                    </select>
-                  </label>
+                  <Select className="ob-more" label="Another currency" value={MAIN_CURRENCIES.some(([c]) => c === currency) ? "" : currency} onChange={(e) => { if (e.target.value) { haptic("selection"); setCurrency(e.target.value); } }}>
+                    <option value="">Other</option>{CURRENCIES.filter((c) => !MAIN_CURRENCIES.some(([m]) => m === c)).map((c) => <option key={c}>{c}</option>)}
+                  </Select>
                 </div>
               </>}
               {s === "income" && <>
@@ -248,7 +247,7 @@ function Budget({ currency, spendMinor, value, chosen, onPick }: { currency: str
       <b>{v != null ? <Odometer text={whole(v, currency)} /> : "—"}</b>
       <small>{v != null ? <>about <b style={{ display: "inline", font: "inherit", color: "#fff" }}><Odometer text={whole(Math.round(v / days / unit / tens) * tens * unit, currency)} /></b> a day</> : chosen === "skip" ? "You can set one any time in Plan" : "Pick one or slide"}</small>
     </motion.div>
-    <div className="ob-range"><input type="range" min={min} max={max} step={st} value={v ?? presets[1] ?? presets[0]} onChange={(e) => onPick(Number(e.target.value))} aria-label="Monthly budget" /></div>
+    <div className="ob-range"><Slider label="Monthly budget" min={min} max={max} step={st} value={v ?? presets[1] ?? presets[0]} onChange={onPick} /></div>
     <div className="ob-chips">
       {presets.map((p, i) => <Chip key={p} i={i} obj={["seedling", "bullseye", "rocket"][i] ?? "coin"} tint={["#1fbf6a", "#3d8bff", "#a35cff"][i] ?? "#636366"} label={spendMinor ? `${names[i]} · ${whole(p, currency)}` : whole(p, currency)} on={v === p} onClick={() => { haptic("selection"); onPick(p); }} />)}
     </div>
@@ -283,11 +282,11 @@ function Cards({ currency, cards, refresh, name }: { currency: string; cards: Ac
         <WalletCard account={draft} />
       </motion.div>
     </div>
-    <input className="ob-input" list="setup-banks" placeholder="Bank, e.g. Axis Bank" value={f.bank} onChange={(e) => setF({ ...f, bank: e.target.value })} aria-label="Bank or issuer" />
+    <TextInput className="ob-gi" list="setup-banks" placeholder="Bank, e.g. Axis Bank" value={f.bank} onChange={(e) => setF({ ...f, bank: e.target.value })} aria-label="Bank or issuer" />
     <datalist id="setup-banks">{BANKS.map((b) => <option key={b} value={b} />)}</datalist>
     <div className="ob-pair">
-      <input className="ob-input" inputMode="numeric" maxLength={4} placeholder={isBank ? "Last 4 (optional)" : "Last 4 digits"} value={f.last4} onChange={(e) => setF({ ...f, last4: e.target.value.replace(/\D/g, "").slice(0, 4) })} aria-label="Last four digits" />
-      <label className="ob-input ob-select"><select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} aria-label="Card currency">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></label>
+      <TextInput className="ob-gi" inputMode="numeric" maxLength={4} placeholder={isBank ? "Last 4 (optional)" : "Last 4 digits"} value={f.last4} onChange={(e) => setF({ ...f, last4: e.target.value.replace(/\D/g, "").slice(0, 4) })} aria-label="Last four digits" />
+      <Select label="Card currency" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
     </div>
     <div className="ob-dots" role="group" aria-label="Type">{CARD_KINDS.map((k) => <button key={k.id} className={`ob-dot ${f.kind === k.id ? "on" : ""}`} aria-pressed={f.kind === k.id} onClick={() => { haptic("selection"); setF({ ...f, kind: k.id }); }}>{k.label}</button>)}</div>
     <div className="ob-dots" role="group" aria-label="Finish">{FINISHES.map(([id, label, c]) => <button key={id} className={`ob-dot ${f.theme === id ? "on" : ""}`} aria-pressed={f.theme === id} onClick={() => { haptic("selection"); setF({ ...f, theme: id }); }}><i style={{ background: c }} />{label}</button>)}</div>

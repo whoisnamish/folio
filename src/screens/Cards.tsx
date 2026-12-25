@@ -1,3 +1,4 @@
+import { Btn, IconBtn } from "../ui/controls.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../ctx.ts";
 import { api, type Account, type Txn } from "../api.ts";
@@ -44,12 +45,12 @@ export function Cards() {
   return (
     <div className="screen stack" style={{ gap: 22 }}>
       <header className="top-bar">
-        <div className="row" style={{ gap: 10 }}><button className="circle-btn phone-only" aria-label="Back to Home" onClick={() => go("home")}><Icon name="back" /></button><h1 className="page-title">Cards</h1></div>
-        <button className="circle-btn" aria-label="Add a card or wallet" onClick={() => openAccount("new")}><Icon name="plus" /></button>
+        <div className="row" style={{ gap: 10 }}><IconBtn icon="back" className="phone-only" label="Back to Home" onClick={() => go("home")} /><h1 className="page-title">Cards</h1></div>
+        <IconBtn icon="plus" label="Add a card or wallet" onClick={() => openAccount("new")} />
       </header>
 
       {list.length === 0 || !a ? (
-        <div className="card"><Empty icon="card" title="No cards yet"><p className="subhead">Add a card, bank account or wallet to track its balance.</p><button className="btn primary small" onClick={() => openAccount("new")}>Add a card</button></Empty></div>
+        <div className="card"><Empty icon="card" title="No cards yet"><p className="subhead">Add a card, bank account or wallet to track its balance.</p><Btn className="btn primary small" onClick={() => openAccount("new")}>Add a card</Btn></Empty></div>
       ) : (<>
         <section className="cflow rise" data-tour="cardstage" aria-roledescription="carousel" aria-label="Your cards" tabIndex={0}
           onKeyDown={(e) => { if (e.key === "ArrowLeft") move(-1); if (e.key === "ArrowRight") move(1); }}

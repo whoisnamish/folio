@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chromium, type Browser, type Page } from "playwright";
 
-const PORT = 8899, BASE = `http://localhost:${PORT}`, API = `${BASE}/api`;
+const PORT = Number(process.env.UI_PORT) || 8899, BASE = `http://localhost:${PORT}`, API = `${BASE}/api`;
 const LOGIN = { email: "ui@example.com", password: "correct horse battery" };
 let server: ChildProcess, browser: Browser;
 
@@ -166,18 +166,18 @@ test("a short swipe only opens the button; scrolling and small moves do nothing"
   await touch("touchStart", 200, 40); await touch("touchEnd", 200, 40); await sleep(500);
   assert.ok(!(await page.locator(".sw-act.del").first().isVisible()), "touching elsewhere closes it");
   await touch("touchStart", 200, r.y); for (let i = 1; i < 8; i++) { await touch("touchMove", 200 + i, r.y - i * 14); await sleep(16); } await touch("touchEnd", 0, 0); await sleep(500);
-  assert.equal(await page.locator(".rm, .sheet").count(), 0, "scrolling opens nothing");
+  assert.equal(await page.locator("[role=menu], .sheet").count(), 0, "scrolling opens nothing");
   assert.equal((await txns(page)).length, before);
   await ctx.close();
 });
 
 test("swipe right and one tap changes the category; press and hold shows every action", async () => {
   const { page, ctx, row, swipe, touch, taps } = await phone("activity");
-  let r = await row(); await swipe(60, 350, r.y); await page.getByRole("dialog", { name: "Change category" }).waitFor(); await sleep(500);
+  let r = await row(); await swipe(60, 350, r.y); await page.getByRole("dialog", { name: /^Move / }).waitFor(); await sleep(500);
   await page.getByRole("dialog").getByRole("button", { name: "Health", exact: true }).click(); await sleep(1200);
   assert.equal(await taps(), 1);
   assert.ok((await txns(page)).some((x) => x.categoryName === "Health"));
-  r = await row(); await touch("touchStart", 200, r.y); await sleep(650); await touch("touchEnd", 200, r.y); await sleep(300);
+  r = await row(); await touch("touchStart", 200, r.y); await sleep(650); await touch("touchEnd", 200, r.y); await page.getByRole("menuitem", { name: "Delete" }).waitFor();
   assert.deepEqual(await page.getByRole("menuitem").allInnerTexts(), ["Edit", "Change category", "Add it again", "Delete"]);
   assert.equal(await page.locator(".sheet").count(), 0, "holding doesn't also open it");
   await page.getByRole("menuitem", { name: "Edit" }).click();
@@ -187,14 +187,16 @@ test("swipe right and one tap changes the category; press and hold shows every a
 
 test("search offers suggestions, finds things as you type, and the lit tab leads back", async () => {
   const { page, ctx } = await phone("home");
-  await page.getByRole("button", { name: "Search", exact: true }).click(); const d = page.getByRole("dialog", { name: "Search" });
-  for (const n of ["Add expense", "Statements", "Lawson"]) await d.getByRole("button", { name: n }).first().waitFor();
-  await d.getByLabel("Search Folio").fill("laws"); await d.locator(".sw").first().waitFor();
-  await d.getByLabel("Search Folio").fill("reli"); await d.getByText("Reliance Industries").waitFor();
-  await d.getByLabel("Search Folio").fill("state"); await d.getByRole("button", { name: "Statements" }).click(); await sleep(1500);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const box = page.locator(".gs input").first(); await box.waitFor(); await sleep(400);
+  const size = (await page.locator(".gs").boundingBox())!; assert.ok(size.height < 844 / 3, `it starts small, not as a page (${size.height}px)`);
+  await box.fill("laws"); await page.getByRole("option", { name: /Lawson/ }).first().waitFor();
+  await box.fill("reli"); await page.getByRole("option", { name: /Reliance/ }).first().waitFor();
+  await box.fill("state"); await page.getByRole("option", { name: /Statements/ }).first().click(); await sleep(1500);
   assert.equal(await page.evaluate(() => location.hash), "#statements");
-  for (const [name, hash] of [["Activity", "#activity"], ["Budget", "#plan"], ["Home", "#home"]]) { await page.locator(".tabbar").getByRole("button", { name }).click(); await sleep(900); assert.equal(await page.evaluate(() => location.hash), hash); }
-  await page.getByRole("button", { name: "All cards" }).click(); await sleep(900);
+  for (const [name, hash] of [["Activity", "#activity"], ["Budget", "#plan"], ["Home", "#home"]]) { await page.locator(".dock").getByRole("tab", { name }).click(); await sleep(900); assert.equal(await page.evaluate(() => location.hash), hash); }
+  assert.equal(await page.locator(".m-folder").getByText("All cards", { exact: true }).filter({ visible: true }).count(), 1, "for screen readers only");
+  const f = (await page.locator(".m-folder").boundingBox())!; await page.touchscreen.tap(f.x + f.width * 0.45, f.y + f.height * 0.62); await sleep(900);
   assert.equal(await page.evaluate(() => location.hash), "#cards");
   await ctx.close();
 });
@@ -223,12 +225,13 @@ test("filters open from their button and narrow the list", async () => {
 
 test("the bell shows the overspend and what was added, and clears once seen", async () => {
   const { page, ctx } = await phone("home");
-  const bell = page.locator("[data-tap=bell]:visible");
-  assert.match((await bell.getAttribute("aria-label"))!, /\d+ new/);
-  await bell.click(); const d = page.getByRole("dialog", { name: "Notifications" }); await d.locator(".tx").first().waitFor(); await sleep(600);
+  const bell = page.getByRole("button", { name: /^Notifications:/ }).filter({ visible: true }).first();
+  await page.getByRole("button", { name: /^Notifications: \d+ new/ }).filter({ visible: true }).first().waitFor();
+  await bell.click(); const d = page.getByRole("dialog", { name: "New" }); await d.waitFor(); await sleep(900);
   assert.match(await d.innerText(), /over budget/);
-  await d.getByRole("button", { name: "Close" }).click(); await sleep(1800);
-  assert.match((await bell.getAttribute("aria-label"))!, /caught up/);
+  assert.ok((await d.boundingBox())!.height < 844 * 0.6, "it stays small");
+  await page.keyboard.press("Escape"); await sleep(1800);
+  assert.match((await bell.getAttribute("aria-label"))!, /nothing new/);
   await ctx.close();
 });
 

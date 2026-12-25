@@ -1,3 +1,4 @@
+import { Btn, TextInput } from "../ui/controls.tsx";
 import { useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -26,12 +27,12 @@ export function MarketSheet({ onClose }: { onClose: () => void }) {
     catch (e: any) { setError(e.message); }
   }
   return (
-    <Sheet closeRef={sheet.ref} title="Market watch" onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</button>}>
+    <Sheet closeRef={sheet.ref} title="Market watch" onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</Btn>}>
       <p className="subhead muted" style={{ margin: 0 }}>Paste a link to any stock, index or crypto page on TradingView, or type its symbol. The chart follows your colour and light or dark mode.</p>
       <div className="row" style={{ gap: 8 }}>
-        <input className="input grow" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()}
+        <TextInput className="input grow" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()}
           placeholder="tradingview.com/symbols/NASDAQ-AAPL or BSE:TCS" aria-label="TradingView link or symbol" autoFocus />
-        <button className="btn tinted" onClick={add} disabled={!text.trim()}><Icon name="plus" />Add</button>
+        <Btn className="btn tinted" onClick={add} disabled={!text.trim()}><Icon name="plus" />Add</Btn>
       </div>
       {note && <p className="caption faint" style={{ margin: 0 }}>{note}</p>}
       {error && <p className="error" role="alert">{error}</p>}

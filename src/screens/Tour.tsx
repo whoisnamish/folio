@@ -6,6 +6,7 @@
  *  3. Done — a personalised "You're all set" screen.
  * Progress is saved to the account (tour_step), so a reload resumes where the user left off.
  */
+import { Btn } from "../ui/controls.tsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, useSpring, useTransform, type MotionValue } from "motion/react";
 import { api } from "../api.ts";
@@ -203,8 +204,8 @@ export function Tour({ mode, start, onClose }: { mode: "first" | "replay"; start
           </h1>
           <TextEffect per="word" preset="fade" delay={0.6} className="tour-sub">{`Hi ${first}. Here's a quick look around.`}</TextEffect>
           <div className={`tour-start ${ready ? "in" : ""}`} aria-hidden={!ready}>
-            <button className="btn tour-cta" onClick={startTour} disabled={!ready} tabIndex={ready ? 0 : -1}>Start Setup</button>
-            <button className="btn plain small tour-later" onClick={skip} disabled={!ready} tabIndex={ready ? 0 : -1}>Not now</button>
+            <Btn className="btn tour-cta" onClick={startTour} disabled={!ready} tabIndex={ready ? 0 : -1}>Start Setup</Btn>
+            <Btn className="btn plain small tour-later" onClick={skip} disabled={!ready} tabIndex={ready ? 0 : -1}>Not now</Btn>
           </div>
         </div>
       </div>
@@ -235,8 +236,8 @@ export function Tour({ mode, start, onClose }: { mode: "first" | "replay"; start
           <TextEffect per="word" preset="fade" delay={0.45} className="tour-sub">{personal.line}</TextEffect>
           {personal.chips.length > 0 && <div className="setup-summary tour-chips">{personal.chips.map((c) => <span key={c} className="badge">{c}</span>)}</div>}
           <div className="tour-start in" style={{ animationDelay: "1.4s" }}>
-            <button className="btn tour-cta" onClick={() => finish(true)}>Import bank messages</button>
-            <button className="btn plain small tour-later" onClick={() => finish()}>Start using Folio</button>
+            <Btn className="btn tour-cta" onClick={() => finish(true)}>Import bank messages</Btn>
+            <Btn className="btn plain small tour-later" onClick={() => finish()}>Start using Folio</Btn>
           </div>
         </div>
       </div>
@@ -253,7 +254,7 @@ export function Tour({ mode, start, onClose }: { mode: "first" | "replay"; start
       <motion.div className="tour-panel" ref={panel} tabIndex={-1} style={{ x: px, y: py, opacity: panelPos ? 1 : 0 }}>
         <div className="between">
           <span className="eyebrow">Step {step + 1} of {STEPS.length}</span>
-          <button className="btn plain small" style={{ minHeight: 28 }} onClick={skip}>Skip tour</button>
+          <Btn className="btn plain small" style={{ minHeight: 28 }} onClick={skip}>Skip tour</Btn>
         </div>
         <div className="tour-copy" key={s.id} aria-live="polite">
           <h1 className="tour-title"><Typed text={s.title} speed={20} delay={60} /></h1>
@@ -262,8 +263,8 @@ export function Tour({ mode, start, onClose }: { mode: "first" | "replay"; start
         <div className="tour-foot">
           <div className="ob-dots" aria-hidden="true">{STEPS.map((x, i) => <i key={x.id} className={i === step ? "on" : i < step ? "done" : ""} />)}</div>
           <div className="row" style={{ gap: 8 }}>
-            <button className="btn gray small" onClick={back} disabled={step === 0}>Back</button>
-            <button className="btn primary small" onClick={next} autoFocus>{step === STEPS.length - 1 ? "Finish" : "Next"}</button>
+            <Btn className="btn gray small" onClick={back} disabled={step === 0}>Back</Btn>
+            <Btn className="btn primary small" onClick={next} autoFocus>{step === STEPS.length - 1 ? "Finish" : "Next"}</Btn>
           </div>
         </div>
       </motion.div>

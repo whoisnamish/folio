@@ -1,7 +1,7 @@
 /** Small shared pieces of the reference look: amounts, flags, square sparklines, transaction rows. */
 import { useMemo } from "react";
 import type { Txn } from "../api.ts";
-import { fmtShort, formatMoney } from "../format.ts";
+import { fmtShort, formatMoney, slotColor } from "../format.ts";
 import { decimals, fromMinor } from "../../shared/money.ts";
 import { api } from "../api.ts";
 import { Icon } from "./Icon.tsx";
@@ -93,17 +93,25 @@ const added = { id: 0, at: 0 };
 export function markAdded(id: number) { added.id = id; added.at = Date.now(); }
 const justAdded = (id: number) => added.id === id && Date.now() - added.at < 6000;
 
+/** A transaction's picture: the shop's logo, else the category's icon in its colour, else the shop's initial. Never a question mark. */
+export function TxnMark({ t, className = "ic", children }: { t: Txn; className?: string; children?: React.ReactNode }) {
+  const ride = t.merchant === "Bus" ? "bus" : t.merchant === "Train" ? "train" : null, known = t.categoryKey && t.categoryKey !== "uncategorised";
+  const tint = t.type === "income" || t.type === "refund" ? "var(--positive)" : ride ? "#3d8bff" : slotColor(t.categorySlot);
+  return <MerchantLogo merchant={t.merchant} className={className} fallback={<span className={`${className} mark`} style={{ ["--tint" as any]: tint }}>{ride || t.type !== "expense" || known ? <Icon name={ride ?? txnIcon(t)} /> : <b>{[...t.merchant][0]?.toUpperCase()}</b>}{children}</span>}>{children}</MerchantLogo>;
+}
+
 /** Tap opens it; swipe left deletes, swipe right changes the category, press and hold shows every action. `still` is a plain copy. */
 export function TxRow({ t, onClick, hide = false, still = false }: { t: Txn; onClick: () => void; hide?: boolean; still?: boolean }) {
   const { openTxn, refresh } = useApp();
   if (useHidden(t.id) && !still) return null;
   const inflow = t.type === "income" || t.type === "refund";
   const where = t.type === "transfer" ? "Transfer" : t.last4 ? `Card ${t.last4}` : t.accountName ?? t.paymentMethod ?? "Cash";
+  const ride = t.rawDescriptor && t.rawDescriptor.includes("→") ? t.rawDescriptor : null; // "Kita → Minami"
   const what = t.needsReview ? "Needs review" : t.type === "income" ? "Income" : t.type === "transfer" ? (t.transferName ? `To ${t.transferName}` : "Moved") : (t.categoryName ?? "Uncategorised").split(" / ")[0];
   const row = (
     <button type="button" className={`tx${justAdded(t.id) ? " tx-arrive" : ""}`} onClick={onClick}>
-      <MerchantLogo merchant={t.merchant} className="ic" fallback={<span className="ic"><Icon name={txnIcon(t)} />{t.isNew && <i className="new" aria-label="New" />}</span>}>{t.isNew && <i className="new" aria-label="New" />}</MerchantLogo>
-      <span className="t"><b>{t.merchant}</b><small>{where} · {fmtShort(t.date)}</small></span>
+      <TxnMark t={t}>{t.isNew && <i className="new" aria-label="New" />}</TxnMark>
+      <span className="t"><b>{t.merchant}</b><small>{ride ?? where} · {fmtShort(t.date)}</small></span>
       <span className="a">
         <b className={inflow ? "in" : ""}><Amt minor={t.amountMinor} ccy={t.currency} hide={hide} sign={inflow ? "+" : t.type === "transfer" ? undefined : "−"} /></b>
         <small className={t.needsReview ? "pending" : ""}>{what}</small>

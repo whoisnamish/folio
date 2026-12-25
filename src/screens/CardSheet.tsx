@@ -1,3 +1,4 @@
+import { Btn, IconBtn, TextInput } from "../ui/controls.tsx";
 import { useMemo, useState } from "react";
 import { api, type Account, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -54,7 +55,7 @@ export function CardSheet({ account: a, onClose }: { account: Account; onClose: 
   return (
     <Sheet closeRef={sheet.ref} title={a.name} onClose={onClose} variant="plain">
       <div className="cs-top">
-        <button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="back" /></button>
+        <IconBtn icon="back" label="Close" onClick={() => sheet.dismiss()} />
         <div className="cs-month">
           <button aria-label="Previous month" onClick={() => setMonth(shift(month, -1))}><Icon name="back" /></button>
           <span>{fmtMonth(month).replace(/(\w{3})\w*/, "$1")}</span>
@@ -88,7 +89,7 @@ export function CardSheet({ account: a, onClose }: { account: Account; onClose: 
         </div>
       </section>
 
-      {q != null && <div className="search"><Icon name="search" /><input className="input" type="search" autoFocus placeholder={`Search ${a.name}`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search this card's transactions" /></div>}
+      {q != null && <div className="search"><TextInput className="input" type="search" autoFocus placeholder={`Search ${a.name}`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search this card's transactions" /></div>}
 
       {error && <p className="error">{error}</p>}
       {!data && !error && <Skeleton h={200} />}
@@ -104,8 +105,8 @@ export function CardSheet({ account: a, onClose }: { account: Account; onClose: 
       })}
       <div style={{ height: 76 }} />
       <div className="cs-bar">
-        <button className="cs-transfer" onClick={() => newTxn("new-transfer")}><Icon name="arrowUR" style={{ transform: "rotate(45deg)" }} />Transfer</button>
-        <button className="cs-add" aria-label="Add a transaction to this card" onClick={() => newTxn("new")}><Icon name="plus" /></button>
+        <Btn className="primary sheet-go" onClick={() => newTxn("new-transfer")}><Icon name="arrowUR" style={{ transform: "rotate(45deg)" }} />Transfer</Btn>
+        <IconBtn className="sheet-more" icon="plus" label="Add a transaction to this card" onClick={() => newTxn("new")} />
       </div>
     </Sheet>
   );

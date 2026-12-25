@@ -4,6 +4,7 @@
  *  - Apple Wallet: "When I tap <card>" sends the amount, merchant and card.
  * Both use the same private key. It's shown once, when made; only a hash of it is kept.
  */
+import { Btn, IconBtn } from "../ui/controls.tsx";
 import { useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -54,7 +55,7 @@ export function Automation({ onDone }: { onDone?: () => void }) {
     <div className="au">
       <div className="au-review">
         <span><b>{data?.needsReview ? `${data.needsReview} waiting` : "Nothing waiting"}</b><small>Transactions that need a check</small></span>
-        <button className="btn small" disabled={!data?.needsReview} onClick={() => { handOff("type", "review"); onDone?.(); go("activity"); }}>Review</button>
+        <Btn className="btn small" disabled={!data?.needsReview} onClick={() => { handOff("type", "review"); onDone?.(); go("activity"); }}>Review</Btn>
       </div>
       {data?.last && <LastAttempt a={data.last} />}
       <div className="au-tiles">
@@ -70,10 +71,10 @@ export function Automation({ onDone }: { onDone?: () => void }) {
         </button>
       </div>
       <p className="au-foot">Both run on your iPhone through the Shortcuts app. Messages and taps go straight to Folio; nothing else on your phone is read.</p>
-      {data?.hasToken && <div className="xp-center"><button className="btn plain small" style={{ color: "var(--negative)" }} onClick={async () => {
+      {data?.hasToken && <div className="xp-center"><Btn className="btn plain small" style={{ color: "var(--negative)" }} onClick={async () => {
         if (!(await confirmAction({ title: "Turn off automations?", message: "Your key is deleted, so both automations stop adding transactions. You can make a new key any time.", confirm: "Turn Off", destructive: true }))) return;
         try { await api("/me/ingest-token", { method: "DELETE" }); setUser({ ...user, hasIngestToken: false }); refresh(); toast("Automations turned off"); } catch (e: any) { toast(e.message); }
-      }}>Turn off automations</button></div>}
+      }}>Turn off automations</Btn></div>}
     </div>
   );
 }
@@ -145,7 +146,7 @@ function Setup({ kind, token, setToken, hasToken, onBack }: { kind: "sms" | "wal
   return (
     <div className="au">
       <div className="au-head">
-        <button className="circle" aria-label="Back" onClick={onBack}><Icon name="back" /></button>
+        <IconBtn icon="back" label="Back" onClick={onBack} />
         <h2>{kind === "sms" ? "Bank SMS" : "Apple Wallet"}</h2>
       </div>
       <p className="au-lead">{kind === "sms" ? "Log every bank text as it arrives." : "Log every Apple Pay tap as you pay."}</p>
@@ -159,11 +160,11 @@ function Setup({ kind, token, setToken, hasToken, onBack }: { kind: "sms" | "wal
       </ol>
 
       {preset ? (
-        <button className="btn primary block au-open" onClick={addShortcut}>Add shortcut</button>
+        <Btn className="btn primary block au-open" onClick={addShortcut}>Add shortcut</Btn>
       ) : link ? (
         <button className="au-copy" onClick={() => copy(link, "Your link")}><span><small>Your link · tap to copy</small><code>{link.replace(/^https?:\/\//, "")}</code></span><Icon name="copy" /></button>
       ) : (
-        <button className="btn primary block au-open" onClick={async () => { const t = await makeKey(); if (t) copy(`${location.origin}/api/ingest/${kind}/${t}`, "Your link"); }}>{hasToken ? "Make a new link" : "Make your link"}</button>
+        <Btn className="btn primary block au-open" onClick={async () => { const t = await makeKey(); if (t) copy(`${location.origin}/api/ingest/${kind}/${t}`, "Your link"); }}>{hasToken ? "Make a new link" : "Make your link"}</Btn>
       )}
       {link && !preset && <p className="au-note">Your link is private: anyone with it can add transactions to your Folio. It's shown only now, so paste it into the shortcut.</p>}
       <p className="au-foot">{kind === "sms"

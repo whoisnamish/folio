@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { fmtDate, fmtMonth, formatMoney, usedPct, initial } from "../format.ts";
@@ -11,7 +11,11 @@ const WalletCardMini = ({ account }: { account: Account }) => <WalletCard accoun
 import { Amt, Delta, Flag, MASK, Odometer, Squares, TxRow, convMinor, currencyName, useRates } from "../ui/parts.tsx";
 import { pushState } from "../ui/push.ts";
 import { useHideAmounts, usePref } from "../ui/prefs.ts";
-import { NewBell } from "./Bell.tsx";
+import { Bell } from "../App.tsx";
+import { Search } from "./Search.tsx";
+import { Avatar, Btn, IconBtn } from "../ui/controls.tsx";
+import { flushSync } from "react-dom";
+import { PillSelect } from "../ui/Pills.tsx";
 
 const greet = () => { const h = new Date().getHours(); return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 const monthShort = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short" });
@@ -74,11 +78,9 @@ function OverviewScreen() {
         {data?.insights?.change && <p className="insight">{data.insights.change}</p>}
       </div>
       <div className="hello-actions">
-        <label className="ccy-glass" title="Show amounts in another currency"><Flag ccy={d.display} size={26} />{d.display}<Icon name="chevDown" />
-          <select value={d.display} onChange={(e) => d.setShown(e.target.value)} aria-label="Show amounts in">{d.ccys.map((c) => <option key={c} value={c} disabled={c !== user.baseCurrency && !d.rates?.rates[c]}>{c} · {currencyName(c)}</option>)}</select>
-        </label>
-        <button className="btn gray" onClick={() => openTxn("new-income")}><Icon name="in" />Add Income</button>
-        <button className="btn primary" onClick={addExpense}><Icon name="plus" />Add Expense</button>
+        <PillSelect className="ccy-glass" align="end" label="Show amounts in" value={d.display} onChange={d.setShown} options={d.ccys.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}`, disabled: c !== user.baseCurrency && !d.rates?.rates[c] }))} face={<><Flag ccy={d.display} size={26} />{d.display}<Icon name="chevDown" /></>} />
+        <Btn className="btn gray" onClick={() => openTxn("new-income")}><Icon name="in" />Add Income</Btn>
+        <Btn className="btn primary" onClick={addExpense}><Icon name="plus" />Add Expense</Btn>
       </div>
     </div>
   );
@@ -109,7 +111,7 @@ function OverviewScreen() {
       {hello}
 
       <section className="panel g4 cards-panel rise d1" aria-label="Your cards" data-tour="cards">
-        <div className="panel-h"><h3>Your cards</h3><button className="btn plain small" onClick={() => go("cards")}>Manage</button></div>
+        <div className="panel-h"><h3>Your cards</h3><Btn className="btn plain small" onClick={() => go("cards")}>Manage</Btn></div>
         {cards.length ? (
           <Folder cards={cards} frontId={front?.id ?? null} onPick={setFrontId} onOpen={openCard} masked={d.hide}>
             <div className="row2">
@@ -120,7 +122,7 @@ function OverviewScreen() {
               <button className="f-open" onClick={() => openCard(front)} aria-label={`Open ${front.name}`}><Icon name="chevron" /></button>
             </div>
           </Folder>
-        ) : <Empty icon="card" title="No cards yet"><button className="btn tinted small" onClick={() => openAccount("new")}>Add a card</button></Empty>}
+        ) : <Empty icon="card" title="No cards yet"><Btn className="btn tinted small" onClick={() => openAccount("new")}>Add a card</Btn></Empty>}
       </section>
 
       <section className="g8 tiles rise d2" aria-label="Summary" data-tour="summary">
@@ -157,11 +159,11 @@ function OverviewScreen() {
       <section className="panel g8 rise d5" aria-label="Transactions" data-tour="transactions">
         <div className="panel-h">
           <div className="tx-head"><h3>Transactions</h3><small><Amt minor={Math.abs(ov.week.net)} ccy={ov.currency} hide={d.hide} sign={ov.week.net >= 0 ? "+" : "−"} /> net this week</small></div>
-          <div className="row" style={{ gap: 4 }}><button className="btn plain small" onClick={() => openImport()}>Import</button><button className="btn plain small" style={{ color: "var(--ink)" }} onClick={() => go("activity")}>View all</button></div>
+          <div className="row" style={{ gap: 4 }}><Btn className="btn plain small" onClick={() => openImport()}>Import</Btn><Btn className="btn plain small" style={{ color: "var(--ink)" }} onClick={() => go("activity")}>View all</Btn></div>
         </div>
         <div className="tx-list">
           {data.recent.slice(0, 6).map((t: any) => <TxRow key={t.id} t={t} hide={d.hide} onClick={() => openTxn(t)} />)}
-          {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><button className="btn primary small" onClick={() => openImport()}>Import bank messages</button></Empty>}
+          {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><Btn className="btn primary small" onClick={() => openImport()}>Import bank messages</Btn></Empty>}
         </div>
       </section>
     </div>
@@ -198,9 +200,7 @@ export function MoneyFlow({ ov, hide, className = "" }: { ov: Overview; hide: bo
     <section className={`panel flow2 rise d3 ${className}`} aria-label="Money flow" data-tour="money">
       <div className="panel-h">
         <div><h3>Money Flow</h3><small className="faint">Money in and out by month · {fmtMonth(months[0].month).split(" ")[0]} – {fmtMonth(months[months.length - 1].month)}</small></div>
-        <label className="month-select">{fmtMonth(m.month)}<Icon name="chevDown" />
-          <select value={m.month} onChange={(e) => setSel(e.target.value)} aria-label="Month">{months.map((x) => <option key={x.month} value={x.month}>{fmtMonth(x.month)}</option>)}</select>
-        </label>
+        <PillSelect className="month-select" align="end" label="Month" value={m.month} onChange={setSel} options={months.map((x) => ({ value: x.month, label: fmtMonth(x.month) }))} />
       </div>
       <div className="flow-sum">
         <div><small><i style={{ background: "var(--green-500)" }} />Money in</small><b className="pos"><Amt roll minor={m.in} ccy={ov.currency} hide={hide} /></b>{expectedBy(m.month) > 0 && <span className="faint">+ <Amt minor={expectedBy(m.month)} ccy={ov.currency} hide={hide} /> expected</span>}</div>
@@ -310,18 +310,20 @@ function BalancesPanel({ accounts, base, rates, hide, className = "" }: { accoun
 /* ================================ Phone: Home ================================ */
 
 function Cash() {
-  const { user, go, openTxn, openImport, openAccount, openCard, openSearch, version } = useApp();
+  const { user, go, openTxn, openImport, openAccount, openCard, version } = useApp();
+  const [finding, setFinding] = useState(false);
   const d = useHomeData();
   const [frontId, setFrontId] = useState<number | null>(null);
   const data = d.home.data;
   const first = user.name.split(" ")[0];
   const top = (
-    <header className="m-top">
+    <header className={`m-top ${finding ? "finding" : ""}`}>
+      {finding && <Search onClose={() => setFinding(false)} />}
       <span className="brand"><LogoMark size={30} /><b>Folio</b></span>
       <div className="r">
-        <button className="circle" data-tap="search" aria-label="Search" onClick={openSearch}><Icon name="search" /></button>
-        <NewBell version={version} />
-        <button className="avatar" data-tap="profile" aria-label="Profile and settings" onClick={() => go("settings")}>{initial(first)}</button>
+        <IconBtn icon="search" label="Search" onClick={() => { flushSync(() => setFinding(true)); }} />
+        <Suspense fallback={<span className="bell stand" />}><Bell version={version} /></Suspense>
+        <button className="ava-btn" aria-label="Profile and settings" onClick={() => go("settings")}><Avatar name={first} src={user.avatar} /></button>
       </div>
     </header>
   );
@@ -344,19 +346,15 @@ function Cash() {
 
       <section className="rise" aria-label="Balance and cards" data-tour="cards">
         {cards.length ? (
-          <Folder cards={cards} frontId={front?.id ?? null} onPick={setFrontId} onOpen={openCard} masked={d.hide} className="m-folder">
-            <div className="k">Balance<button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button><button className="all" onClick={() => go("cards")}>All cards<Icon name="chevron" /></button></div>
+          <Folder cards={cards} frontId={front?.id ?? null} onPick={setFrontId} onOpen={openCard} onFlap={() => go("cards")} masked={d.hide} className="m-folder">
+            <div className="k">Balance<button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button></div>
             <div className="row2">
               {/* A long balance shrinks to fit beside the currency pill instead of pushing it off the card. */}
               <div className="v" style={{ ["--fit" as string]: Math.min(1, 11 / Math.max(11, formatMoney(d.toDisplay(bal.minor), d.display).length)) }}><Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /></div>
-              <label className="ccy-pill"><Flag ccy={d.display} />{d.display}<Icon name="chevDown" className="chev" />
-                <select value={d.display} onChange={(e) => d.setShown(e.target.value)} aria-label="Show balance in">
-                  {d.ccys.map((c) => <option key={c} value={c} disabled={c !== user.baseCurrency && !d.rates?.rates[c]}>{c} · {currencyName(c)}</option>)}
-                </select>
-              </label>
+              <PillSelect className="ccy-pill" align="end" label="Show balance in" value={d.display} onChange={d.setShown} options={d.ccys.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}`, disabled: c !== user.baseCurrency && !d.rates?.rates[c] }))} face={<><Flag ccy={d.display} />{d.display}<Icon name="chevDown" className="chev" /></>} />
             </div>
           </Folder>
-        ) : <div className="card"><Empty icon="card" title="No cards yet"><button className="btn primary small" onClick={() => openAccount("new")}>Add your first card</button></Empty></div>}
+        ) : <div className="card"><Empty icon="card" title="No cards yet"><Btn className="btn primary small" onClick={() => openAccount("new")}>Add your first card</Btn></Empty></div>}
       </section>
 
       {data.recent.length === 0 && <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn={false} />}
@@ -382,7 +380,7 @@ function Cash() {
       <section className="panel rise d2" style={{ padding: "8px 10px" }} aria-label="Recent transactions" data-tour="transactions">
         <div className="tx-list" style={{ margin: 0 }}>
           {data.recent.slice(0, 5).map((t: any) => <TxRow key={t.id} t={t} hide={d.hide} onClick={() => openTxn(t)} />)}
-          {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><p className="footnote muted">Paste your bank messages and Folio reads the amount, merchant and card.</p><button className="btn gray small" onClick={() => openImport()}>Import bank messages</button></Empty>}
+          {data.recent.length === 0 && <Empty icon="tray" title="No transactions yet"><p className="footnote muted">Paste your bank messages and Folio reads the amount, merchant and card.</p><Btn className="btn gray small" onClick={() => openImport()}>Import bank messages</Btn></Empty>}
         </div>
       </section>
 

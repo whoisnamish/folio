@@ -8,14 +8,14 @@ import { WalletCard } from "./WalletCard.tsx";
  * Cards stand in the folder like papers; the front card is the chosen one. Tapping a card behind
  * brings it forward; tapping the front card opens it. The flap's frosted glass blurs whatever is behind.
  */
-export function Folder({ cards, frontId, onPick, onOpen, masked, children, className = "" }: {
-  cards: Account[]; frontId: number | null; onPick: (id: number) => void; onOpen: (a: Account) => void; masked: boolean; children: ReactNode; className?: string;
+export function Folder({ cards, frontId, onPick, onOpen, onFlap, masked, children, className = "" }: {
+  cards: Account[]; frontId: number | null; onPick: (id: number) => void; onOpen: (a: Account) => void; masked: boolean; /** Tapping the folder itself, anywhere that isn't a button. */ onFlap?: () => void; children: ReactNode; className?: string;
 }) {
   const front = cards.find((a) => a.id === frontId) ?? cards[0];
   // Up to three papers: the two behind fan out slightly, the front one sits lowest.
   const back = cards.filter((a) => a.id !== front?.id).slice(0, 2);
   const stack = front ? [...back, front] : [];
-  // A card brought forward travels on an arc: it lifts and grows (1.3× at the peak, shadow deepening)
+  // A card brought forward travels on an arc: it lifts and grows (1.3× at the peak)
   // while the CSS slot transition carries it to the front, then settles. `translate`/`scale` compose
   // with the slot's own transform, so the two motions add up.
   const papers = useRef(new Map<number, HTMLDivElement>());
@@ -27,9 +27,9 @@ export function Folder({ cards, frontId, onPick, onOpen, masked, children, class
     const el = papers.current.get(id);
     if (!el || reducedMotion() || document.documentElement.dataset.kbd || typeof el.animate !== "function") return;
     el.animate([
-      { translate: "0 0", scale: "1", filter: "drop-shadow(0 6px 10px rgb(0 0 0 / 0.25))" },
-      { translate: "0 -46px", scale: "1.3", filter: "drop-shadow(0 30px 34px rgb(0 0 0 / 0.45))", offset: 0.5 },
-      { translate: "0 0", scale: "1", filter: "drop-shadow(0 6px 10px rgb(0 0 0 / 0.25))" },
+      { translate: "0 0", scale: "1" },
+      { translate: "0 -46px", scale: "1.3", offset: 0.5 },
+      { translate: "0 0", scale: "1" },
     ], { duration: 300, easing: "cubic-bezier(0.645, 0.045, 0.355, 1)" });
   }, [front?.id]);
   return (
@@ -46,7 +46,8 @@ export function Folder({ cards, frontId, onPick, onOpen, masked, children, class
           );
         })}
       </div>
-      <div className="f-flap">
+      <div className="f-flap" onClick={(e) => { if (onFlap && !(e.target as Element).closest("button, select, label, input")) onFlap(); }}>
+        {onFlap && <button className="sr" onClick={onFlap}>All cards</button>}
         <svg className="f-rim" viewBox="0 0 100 64" preserveAspectRatio="none" aria-hidden="true"><path d={FLAP} /></svg>
         <div className="f-body">{children}</div>
       </div>

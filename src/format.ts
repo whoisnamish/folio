@@ -2,10 +2,14 @@ import { formatMoney } from "../shared/money.ts";
 export { formatMoney };
 
 const parse = (d: string) => new Date(d.length === 10 ? `${d}T00:00:00` : d);
-export const fmtDate = (d: string, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) => parse(d).toLocaleDateString("en-GB", opts);
+// Building a formatter is slow and using one is fast, so each is built once.
+const dates = new Map<string, Intl.DateTimeFormat>(), monies = new Map<string, Intl.NumberFormat>();
+const dateFmt = (o: Intl.DateTimeFormatOptions) => { const k = JSON.stringify(o); let f = dates.get(k); if (!f) dates.set(k, (f = new Intl.DateTimeFormat("en-GB", o))); return f; };
+const moneyFmt = (currency: string) => { let f = monies.get(currency); if (!f) monies.set(currency, (f = new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol", minimumFractionDigits: 2, maximumFractionDigits: 2 }))); return f; };
+export const fmtDate = (d: string, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) => dateFmt(opts).format(parse(d));
 export const fmtShort = (d: string) => fmtDate(d, { day: "numeric", month: "short" });
-export const fmtMonth = (m: string) => parse(`${m}-01`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-export const fmtMonthShort = (m: string) => parse(`${m}-01`).toLocaleDateString("en-GB", { month: "short" });
+export const fmtMonth = (m: string) => dateFmt({ month: "long", year: "numeric" }).format(parse(`${m}-01`));
+export const fmtMonthShort = (m: string) => dateFmt({ month: "short" }).format(parse(`${m}-01`));
 export function todayIso() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 export function dayLabel(d: string) {
   const t = todayIso();
@@ -27,7 +31,7 @@ export const slotColor = (slot: number | null | undefined) => `var(--s${slot ?? 
 /** Market amounts with two decimals and the currency's symbol: ₹1,23,456.00 (Indian grouping), ¥4,207.50, $12.30. */
 export const plain = (n: number, currency: string) => {
   try {
-    return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+    return moneyFmt(currency).format(n);
   } catch { return `${currency} ${n.toFixed(2)}`; }
 };
 export const signed = (n: number, currency: string) => `${n < 0 ? "−" : "+"}${plain(Math.abs(n), currency)}`;

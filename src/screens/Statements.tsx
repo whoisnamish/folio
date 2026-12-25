@@ -1,3 +1,4 @@
+import { HeadBtn, IconBtn } from "../ui/controls.tsx";
 import { useEffect, useMemo, useState, type JSX } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { api, type Account, type Txn } from "../api.ts";
@@ -39,13 +40,13 @@ export function Statements() {
     if (sAll) await pdf.downloadAllStatementsPdf(sAll, user.name, user.email); else if (st) await pdf.downloadStatementPdf(st, user.name, user.email);
   }
 
-  if (!accounts.length) return <div className="screen"><header className="top-bar"><div className="row" style={{ gap: 10 }}><button className="circle-btn phone-only" aria-label="Back to Activity" onClick={() => go("activity")}><Icon name="back" /></button><h1 className="page-title">Statements</h1></div></header><Empty icon="doc" title="No accounts yet">Add a card or account and its monthly statements appear here.</Empty></div>;
+  if (!accounts.length) return <div className="screen"><header className="top-bar"><div className="row" style={{ gap: 10 }}><IconBtn icon="back" className="phone-only" label="Back to Activity" onClick={() => go("activity")} /><h1 className="page-title">Statements</h1></div></header><Empty icon="doc" title="No accounts yet">Add a card or account and its monthly statements appear here.</Empty></div>;
 
   return (
     <div className="screen statements" style={{ gap: 16 }}>
       <header className="top-bar">
-        <div className="row" style={{ gap: 10 }}><button className="circle-btn phone-only" aria-label="Back to Activity" onClick={() => go("activity")}><Icon name="back" /></button><h1 className="page-title">Statements</h1></div>
-        <button className="hb dark" aria-label="Download PDF" onClick={async () => { try { await download(); toast("Statement downloaded"); } catch { toast("Couldn’t make it. Try again."); } }} disabled={!st && !sAll}><Icon name="download" />PDF</button>
+        <div className="row" style={{ gap: 10 }}><IconBtn icon="back" className="phone-only" label="Back to Activity" onClick={() => go("activity")} /><h1 className="page-title">Statements</h1></div>
+        <HeadBtn icon="download" kind="primary" aria-label="Download PDF" onClick={async () => { try { await download(); toast("Statement downloaded"); } catch { toast("Couldn’t make it. Try again."); } }} disabled={!st && !sAll}>PDF</HeadBtn>
       </header>
 
       <div className="st-controls">
@@ -83,7 +84,7 @@ function Receipt({ st, holder }: { st: Statement; holder: string }) {
       // Prints out of the slot: unrolls downward, then settles.
       initial={{ clipPath: "inset(0 0 100% 0)", y: -24 }}
       animate={{ clipPath: "inset(0 0 0% 0)", y: 0 }}
-      exit={{ opacity: 0, scale: 0.95, filter: "blur(2px)", transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
+      exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
       transition={{ type: "spring", bounce: 0, duration: 0.3 }}
     >
       <h2 className="rc-title">FOLIO</h2>
@@ -124,7 +125,7 @@ function AllReceipt({ s, holder }: { s: AllStatement; holder: string }) {
   const tag = (a: Statement["account"]) => (a.last4 ? `··${a.last4}` : a.name.split(" ")[0].toUpperCase().slice(0, 6));
   return (
     <motion.article className="receipt" aria-label={`All accounts statement for ${fmtMonth(s.month)}`}
-      initial={{ clipPath: "inset(0 0 100% 0)", y: -24 }} animate={{ clipPath: "inset(0 0 0% 0)", y: 0 }} exit={{ opacity: 0, scale: 0.95, filter: "blur(2px)", transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
+      initial={{ clipPath: "inset(0 0 100% 0)", y: -24 }} animate={{ clipPath: "inset(0 0 0% 0)", y: 0 }} exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
       transition={{ type: "spring", bounce: 0, duration: 0.3 }}>
       <h2 className="rc-title">FOLIO</h2>
       <p className="rc-sub">{fmtMonth(s.month).toUpperCase()}</p>

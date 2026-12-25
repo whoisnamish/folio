@@ -9,7 +9,7 @@
 /* dark: follows Folio's own theme (html[data-theme], or a component's data-theme), not only the OS setting. */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 /* The few utility classes Folio's screens pass to the liquid-glass components (the screens are not scanned). */
-@source inline("bg-[var(--green-900)] text-white w-full bg-white/75 dark:bg-black/60 dark:text-white");
+@source inline("bg-[var(--ctl)] bg-[var(--accent)] bg-[#e5484d] text-[color:var(--ink)] text-[color:var(--on-accent)] bg-[var(--green-900)] text-white w-full bg-white/75 dark:bg-black/60 dark:text-white");
 /* Folio's own class names that are also Tailwind utilities. A component mentioning one (a "ring"
    in a comment) would generate it, and it would then leak onto Folio's element: .ring drew a white
    square round the budget ring through its box-shadow. Never generate these. */

@@ -19,7 +19,7 @@
 .ob-dots i.done { background: var(--label-3); }
 .ob-dots i.on { width: 22px; background: var(--label); }
 .grad-words > span, .grad-words span { background: linear-gradient(100deg, var(--g1) 5%, var(--g2) 45%, var(--g3) 95%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.tour-veil { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 24px; background: rgba(4, 4, 8, 0.58); backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); animation: veil-in 300ms var(--ease-out) both; color: #fff; }
+.tour-veil { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 24px; background: rgba(4, 4, 8, 0.58); animation: veil-in 300ms var(--ease-out) both; color: #fff; }
 .tour-welcome { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; max-width: 520px; }
 .tour-welcome .logo-loader { margin-bottom: 14px; filter: drop-shadow(0 8px 30px rgba(32, 183, 201, 0.35)); animation: logo-rise 300ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .tour-hero { font-size: clamp(40px, 11vw, 64px); line-height: 1.05; font-weight: 800; letter-spacing: -0.045em; }
@@ -41,13 +41,13 @@
 .tour-spot::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 1.5px solid rgba(255, 255, 255, 0.9); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 22px 3px rgba(255, 255, 255, 0.4), inset 0 0 18px rgba(255, 255, 255, 0.12); animation: glow 2.4s var(--ease-in-out) infinite; }
 .tour-spot.none::before { display: none; }
 
-.tour-panel { position: fixed; width: min(420px, calc(100vw - 32px)); padding: 18px 18px 16px; border-radius: 24px; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.14) inset; color: var(--label); outline: none; transition: top 300ms var(--ease-in-out), left 300ms var(--ease-in-out), opacity 0.3s var(--ease-out); animation: panel-in 300ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.tour-panel { position: fixed; width: min(420px, calc(100vw - 32px)); padding: 18px 18px 16px; border-radius: 24px; background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.14) inset; color: var(--label); outline: none; transition: top 300ms var(--ease-in-out), left 300ms var(--ease-in-out), opacity 0.3s var(--ease-out); animation: panel-in 300ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .tour-copy { margin: 6px 0 14px; min-height: 110px; }
 .tour-title { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.025em; }
 .tour-body { margin-top: 6px; font-size: 15px; line-height: 21px; color: var(--label-2); letter-spacing: -0.015em; }
 .tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tour-foot .btn { min-width: 76px; }
-@media (prefers-reduced-transparency: reduce) { .tour-veil { backdrop-filter: none; background: rgba(4, 4, 8, 0.9); } .tour-panel { background: var(--surface); backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce) { .tour-veil { background: rgba(4, 4, 8, 0.9); } .tour-panel { background: var(--surface); } }
 .boot-veil { position: fixed; inset: 0; z-index: 100; }
 .tour-spot { top: 0; left: 0; transition: none; will-change: transform; }
 .tour-spot.none { top: 0; left: 0; }
@@ -67,7 +67,7 @@
 .setup-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-top: 12px; padding-bottom: 16px; }
 .setup-step { display: flex; flex-direction: column; gap: 22px; }
 .setup-foot { display: flex; flex-direction: column; gap: 6px; align-items: stretch; padding-top: 12px; padding-bottom: calc(env(safe-area-inset-bottom) + 18px);
-  border-top: 0.5px solid var(--separator); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  border-top: 0.5px solid var(--separator); background: color-mix(in srgb, var(--bg) 88%, transparent); }
 .guide { display: flex; align-items: center; gap: 14px; padding-top: 8px; }
 .guide.big { flex-direction: column; text-align: center; gap: 22px; padding-top: 12vh; }
 .guide-mark { flex: none; filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--g2) 35%, transparent)); }
@@ -114,7 +114,7 @@
 .setup-summary .badge { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: var(--fill); color: var(--label); }
 .confetti { position: absolute; left: 50%; top: 22vh; width: 0; height: 0; pointer-events: none; z-index: 1; }
 .confetti i { position: absolute; display: block; }
-.tour-panel { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.tour-panel { background: var(--surface); }
 .tour-spot { animation: tour-fade 300ms var(--ease-out) both; transition: none; }
 .tour-spot::before { animation: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 26px 4px rgba(255, 255, 255, 0.34), inset 0 0 18px rgba(255, 255, 255, 0.12); }
 .tour-spot::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; box-shadow: 0 0 40px 10px rgba(255, 255, 255, 0.22); opacity: 0; animation: glow-breathe 2.4s var(--ease-in-out) infinite alternate; }
@@ -138,22 +138,22 @@
   .boot-veil .logo-loader, .boot-veil.leaving .logo-loader { transform: none; }
   .setup.leaving, .tour-veil.leaving, .tour-layer.leaving { animation: overlay-fade 0.25s var(--ease-out) both; }
 }
-.tour-veil.leaving { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(4, 4, 8, 0.82); }
+.tour-veil.leaving { background: rgba(4, 4, 8, 0.82); }
 @keyframes lm-recede {
-  0%, 14% { transform: none; opacity: 1; filter: none; }
-  86%, 100% { transform: translate(33px, -37px) scale(0.2) rotate(-25deg); opacity: 0.75; filter: blur(0.4px); }
+  0%, 14% { transform: none; opacity: 1; }
+  86%, 100% { transform: translate(33px, -37px) scale(0.2) rotate(-25deg); opacity: 0.75; }
 }
 @keyframes lm-advance {
-  0%, 14% { transform: translate(33px, -37px) scale(0.2) rotate(25deg); opacity: 0.75; filter: blur(0.4px); }
-  86%, 100% { transform: none; opacity: 1; filter: none; }
+  0%, 14% { transform: translate(33px, -37px) scale(0.2) rotate(25deg); opacity: 0.75; }
+  86%, 100% { transform: none; opacity: 1; }
 }
   @keyframes lm-pulse { to { opacity: 0.6; } }
-@keyframes veil-in { from { opacity: 0; backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); } }
+@keyframes veil-in { from { opacity: 0; } }
 @keyframes logo-rise { from { opacity: 0; transform: translateY(14px) scale(0.9); } }
 @keyframes start-in { from { opacity: 0; transform: translateY(16px) scale(0.96); } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
-@keyframes spot-in { from { box-shadow: 0 0 0 200vmax rgba(3, 3, 8, 0); } }
-@keyframes glow { 50% { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.08), 0 0 36px 8px rgba(255, 255, 255, 0.28), inset 0 0 22px rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.7); } }
+@keyframes spot-in { from { opacity: 0; } }
+@keyframes glow { 50% { opacity: 0.6; } }
 @keyframes panel-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
 @keyframes panel-fade { from { opacity: 0; } }
 @keyframes copy-in { from { opacity: 0; transform: translateY(6px); } }

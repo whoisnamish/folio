@@ -2,6 +2,7 @@
  * Plans: an amount for a stretch of days (a trip, the rest of the month, a week), counting every
  * wallet and category unless some are picked, and leaving out any that shouldn't count.
  */
+import { Btn, IconBtn } from "../ui/controls.tsx";
 import { useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -30,7 +31,7 @@ export function PlansSection() {
   const plans = (data?.plans ?? []).filter((p) => p.status !== "ended" || p.repeat !== "once" || p.periodEnd >= addDays(todayIso(), -14));
   return (
     <section>
-      <div className="sec-head"><h2>Plans</h2><button className="btn small tinted" onClick={() => setOpen("new")}><Icon name="plus" />New plan</button></div>
+      <div className="sec-head"><h2>Plans</h2><Btn className="btn small tinted" onClick={() => setOpen("new")}><Icon name="plus" />New plan</Btn></div>
       {plans.length === 0 ? (
         <button className="pl-empty" onClick={() => setOpen("new")}>
           <Icon name="plane" />
@@ -99,7 +100,7 @@ export function PlanSheet({ plan, onClose }: { plan: PlanView | "new"; onClose: 
   return (
     <Sheet closeRef={sheet.ref} title={p ? p.name : "New plan"} onClose={onClose} variant="plain">
       <div className="cs-top xp-top">
-        <button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="x" /></button>
+        <IconBtn icon="x" label="Close" onClick={() => sheet.dismiss()} />
         <PillSelect label="Repeat" chevron="updown" value={f.repeat} onChange={setRepeat}
           options={[{ value: "once", label: "Once" }, { value: "weekly", label: "Every week" }, { value: "monthly", label: "Every month" }]} />
         <button className={`circle xp-done ${ok ? "on" : ""}`} aria-label="Save plan" disabled={!ok || busy} onClick={save}><Icon name="check" /></button>
@@ -138,7 +139,7 @@ export function PlanSheet({ plan, onClose }: { plan: PlanView | "new"; onClose: 
         <p className="xp-hint">So far: {formatMoney(p.spentMinor, p.currency)} spent{p.status === "active" && p.perDayMinor != null && p.remainingMinor > 0 ? `, ${formatMoney(p.perDayMinor, p.currency)} a day for the ${p.daysLeft} days left` : ""}.</p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
-      {p && <div className="xp-center"><button className="btn plain small" style={{ color: "var(--negative)" }} onClick={remove}><Icon name="trash" />Delete plan</button></div>}
+      {p && <div className="xp-center"><Btn className="btn plain small" style={{ color: "var(--negative)" }} onClick={remove}><Icon name="trash" />Delete plan</Btn></div>}
       <div style={{ height: 24 }} />
     </Sheet>
   );

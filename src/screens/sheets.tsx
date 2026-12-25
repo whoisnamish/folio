@@ -1,3 +1,4 @@
+import { Btn, IconBtn, Select, SwitchRow, TextInput } from "../ui/controls.tsx";
 import { haptic } from "../ui/haptics.ts";
 import { deleteTxn } from "../ui/txnActions.tsx";
 import { useEffect, useRef, useState } from "react";
@@ -85,7 +86,7 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
     return (
       <Sheet closeRef={sheet.ref} title={`${t.merchant} details`} onClose={onClose} variant="plain" layer="transaction">
         <div className="cs-top">
-          <button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="back" /></button>
+          <IconBtn icon="back" label="Close" onClick={() => sheet.dismiss()} />
           <div className="cs-month"><span>{fmtDate(t.date, { day: "numeric", month: "short", year: "numeric" })}</span></div>
           <span style={{ width: 44 }} aria-hidden="true" />
         </div>
@@ -152,19 +153,19 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
           <div className="card stack">
             <span className="footnote muted">This money is not counted as income until you say where it came from.</span>
             <div className="row">
-              <select className="input grow" value={sourceId} onChange={(e) => setSourceId(e.target.value)} aria-label="Income source">
+              <Select className="grow bare" label="Income source" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
                 <option value="">Choose a source</option>
                 {sources.data!.sources.filter((x: any) => x.currency === t.currency).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </select>
-              <button className="btn primary" disabled={!sourceId} onClick={linkIncome}>Record</button>
+              </Select>
+              <Btn className="btn primary" disabled={!sourceId} onClick={linkIncome}>Record</Btn>
             </div>
           </div>
         )}
         {error && <p className="error" role="alert">{error}</p>}
         <div style={{ height: 70 }} />
         <div className="cs-bar">
-          <button className="cs-transfer" onClick={() => setMode("edit")}><Icon name="pencil" />Edit transaction</button>
-          <button className="cs-add" aria-label="Delete transaction" onClick={remove} style={{ color: "var(--negative)" }}><Icon name="trash" /></button>
+          <Btn className="primary sheet-go" onClick={() => setMode("edit")}><Icon name="pencil" />Edit transaction</Btn>
+          <IconBtn className="sheet-more del" icon="trash" label="Delete transaction" onClick={remove} />
         </div>
       </Sheet>
     );
@@ -180,7 +181,7 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
   return (
     <Sheet closeRef={sheet.ref} title="Edit transaction" onClose={onClose} variant="plain" layer="edit">
       <div className="cs-top xp-top">
-        <button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="x" /></button>
+        <IconBtn icon="x" label="Close" onClick={() => sheet.dismiss()} />
         <PillSelect label="Type" chevron="updown" value={f.type} onChange={(type) => setF({ ...f, type, categoryId: "", merchant: type === "withdrawal" && !f.merchant ? "Cash withdrawal" : f.merchant })}
           options={TYPES.map((x) => ({ value: x.value as string, label: x.value === "expense" ? "Spent" : x.label }))} />
         <button className={`circle xp-done ${amountOk && !busy ? "on" : ""}`} aria-label="Save changes" disabled={busy || !amountOk} onClick={() => save()}><Icon name="check" /></button>
@@ -219,13 +220,10 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
       {cash && <p className="xp-hint">Cash withdrawals move money from your card into your Cash wallet and aren't counted as spending. Add what you buy with the cash as separate expenses.</p>}
       {f.type === "transfer" && <p className="xp-hint">Transfers and top-ups move money and aren't counted as spending. Add what you spend from the wallet as separate expenses.</p>}
       {categoryChanged && (
-        <label className="row footnote" style={{ gap: 10, padding: "12px 4px 0", justifyContent: "center" }}>
-          <input type="checkbox" checked={learn} onChange={(e) => setLearn(e.target.checked)} style={{ width: 20, height: 20, accentColor: "var(--accent)" }} />
-          <span>Always file <b>{f.merchant}</b> here, including past transactions</span>
-        </label>
+        <SwitchRow checked={learn} onChange={setLearn}>{`Always file ${f.merchant} here`}</SwitchRow>
       )}
       {error && <p className="error" role="alert" style={{ textAlign: "center" }}>{error}</p>}
-      {dup && <div className="xp-center"><button className="btn gray" onClick={() => save(true)}>Add anyway</button></div>}
+      {dup && <div className="xp-center"><Btn className="btn gray" onClick={() => save(true)}>Add anyway</Btn></div>}
       <div style={{ height: 24 }} />
     </Sheet>
   );
@@ -273,7 +271,7 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
   return (
     <Sheet closeRef={sheet.ref} title="Import bank messages" onClose={onClose} variant="plain" layer="import">
       <div className="cs-top">
-        <button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="x" /></button>
+        <IconBtn icon="x" label="Close" onClick={() => sheet.dismiss()} />
         <PillSelect label="Import method" chevron="updown" value={mode} onChange={setMode} options={[{ value: "paste", label: "Paste messages" }, { value: "file", label: "From a file" }, { value: "auto", label: "Automatic" }]} />
         <span style={{ width: 44 }} aria-hidden="true" />
       </div>
@@ -315,7 +313,7 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
       )}
       {mode !== "auto" && (
         <div className="ad-bar">
-          <button className="cs-transfer" disabled={busy || (!fresh && !balances)} onClick={run}><Icon name="check" />{fresh ? `Import ${fresh} transaction${fresh === 1 ? "" : "s"}` : balances ? "Update balance" : items ? "Nothing new to import" : "Import"}</button>
+          <Btn className="primary sheet-go" disabled={busy || (!fresh && !balances)} onClick={run}><Icon name="check" />{fresh ? `Import ${fresh} transaction${fresh === 1 ? "" : "s"}` : balances ? "Update balance" : items ? "Nothing new to import" : "Import"}</Btn>
         </div>
       )}
     </Sheet>
@@ -354,20 +352,20 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
     balanceMinor: f.balance === originalBalance ? a?.balanceMinor ?? null : null, balanceAsOf: a?.balanceAsOf ?? null, balanceSource: a?.balanceSource ?? null,
     cardLine: f.cardLine as any, statementDay: f.statementDay ? Number(f.statementDay) : null, dueDay: f.dueDay ? Number(f.dueDay) : null, lastTopup: f.lastTopup || null };
   return (
-    <Sheet closeRef={sheet.ref} title={a ? "Account" : "New account"} onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</button>}>
+    <Sheet closeRef={sheet.ref} title={a ? "Account" : "New account"} onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</Btn>}>
       <div style={{ maxWidth: 340, margin: "0 auto", width: "100%" }}><WalletCard account={preview} /></div>
       <div className="row" style={{ justifyContent: "center", gap: 10 }} role="group" aria-label="Card colour">
         {THEMES.map((t) => <button key={t} aria-label={t} aria-pressed={f.theme === t} onClick={() => setF({ ...f, theme: t })} className={`pay-card ${t}`} style={{ width: 34, height: 34, aspectRatio: "1", borderRadius: 17, padding: 0, outline: f.theme === t ? "3px solid var(--accent)" : "none", outlineOffset: 2 }} />)}
       </div>
-      <Field label="Type"><select className="input" value={f.kind} onChange={set("kind")}><option value="card">Card</option><option value="bank">Bank account</option><option value="wallet">Stored-value wallet</option><option value="cash">Cash</option></select></Field>
+      <Select label="Type" value={f.kind} onChange={set("kind")}><option value="card">Card</option><option value="bank">Bank account</option><option value="wallet">Stored-value wallet</option><option value="cash">Cash</option></Select>
       <div className="form-row">
-        <Field label="Bank or issuer"><input className="input" value={f.bank} onChange={set("bank")} placeholder="e.g. Axis Bank" /></Field>
-        <Field label="Card type"><input className="input" value={f.cardType} onChange={set("cardType")} placeholder="e.g. Forex Prepaid Card" /></Field>
+        <Field label="Bank or issuer"><TextInput className="input" value={f.bank} onChange={set("bank")} placeholder="e.g. Axis Bank" /></Field>
+        <Field label="Card type"><TextInput className="input" value={f.cardType} onChange={set("cardType")} placeholder="e.g. Forex Prepaid Card" /></Field>
       </div>
-      <Field label="Name"><input className="input" value={f.name} onChange={set("name")} placeholder="Shown in your activity" /></Field>
+      <Field label="Name"><TextInput className="input" value={f.name} onChange={set("name")} placeholder="Shown in your activity" /></Field>
       <div className="form-row">
-        <Field label="Last four digits"><input className="input num" inputMode="numeric" maxLength={4} value={f.last4} onChange={(e) => setF({ ...f, last4: e.target.value.replace(/\D/g, "").slice(0, 4) })} placeholder="0000" /></Field>
-        <Field label="Currency"><select className="input" value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
+        <Field label="Last four digits"><TextInput className="input num" inputMode="numeric" maxLength={4} value={f.last4} onChange={(e) => setF({ ...f, last4: e.target.value.replace(/\D/g, "").slice(0, 4) })} placeholder="0000" /></Field>
+        <Select label="Currency" value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
       </div>
       {(f.kind === "card" || f.kind === "wallet") && (
         <div className="card stack" style={{ gap: 12 }}>
@@ -375,11 +373,11 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
             options={[{ value: "auto", label: "Auto" }, { value: "cycle", label: "Billing cycle" }, { value: "topup", label: "Last top-up" }, { value: "updated", label: "Balance" }]} />
           {showCycle && (
             <div className="form-row">
-              <Field label="Statement day"><select className="input" value={f.statementDay} onChange={set("statementDay")}><option value="">Not set</option>{DAYS.map((d) => <option key={d} value={d}>{d}</option>)}</select></Field>
-              <Field label="Payment due day"><select className="input" value={f.dueDay} onChange={set("dueDay")}><option value="">Not set</option>{DAYS.map((d) => <option key={d} value={d}>{d}</option>)}</select></Field>
+              <Select label="Statement day" value={f.statementDay} onChange={set("statementDay")}><option value="">Not set</option>{DAYS.map((d) => <option key={d} value={d}>{d}</option>)}</Select>
+              <Select label="Payment due day" value={f.dueDay} onChange={set("dueDay")}><option value="">Not set</option>{DAYS.map((d) => <option key={d} value={d}>{d}</option>)}</Select>
             </div>
           )}
-          {showTopup && <Field label="Last top-up"><input className="input" type="date" value={f.lastTopup} onChange={set("lastTopup")} /></Field>}
+          {showTopup && <Field label="Last top-up"><TextInput className="input" type="date" value={f.lastTopup} onChange={set("lastTopup")} /></Field>}
           <p className="caption faint" style={{ margin: 0 }}>
             {f.cardLine === "auto" ? "Automatic shows the billing cycle once a statement day is set, the last top-up for prepaid and forex cards, and otherwise when the balance was last updated."
               : showCycle ? "The cycle closes on the statement day each month; the payment is due on the due day after it."
@@ -388,10 +386,10 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
           </p>
         </div>
       )}
-      <Field label="Balance (leave empty if you don't know it)"><input className="input num" inputMode="decimal" value={f.balance} onChange={set("balance")} placeholder="Unknown" /></Field>
+      <Field label="Balance (leave empty if you don't know it)"><TextInput className="input num" inputMode="decimal" value={f.balance} onChange={set("balance")} placeholder="Unknown" /></Field>
       <p className="caption faint" style={{ marginTop: -8, paddingLeft: 4 }}>Folio matches bank messages to this account by its last four digits and never asks for the full number or CVV.</p>
       {error && <p className="error" role="alert">{error}</p>}
-      {a && <button className="btn danger block" onClick={remove}><Icon name="trash" />Remove account</button>}
+      {a && <Btn className="btn danger block" onClick={remove}><Icon name="trash" />Remove account</Btn>}
     </Sheet>
   );
 }

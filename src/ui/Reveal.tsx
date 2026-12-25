@@ -28,7 +28,7 @@ export function TypeIn({ text }: { text: string }) {
   return (
     <TextEffect per="word" as="div" className="text" variants={{
       container: { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: Math.min(0.03, 1.2 / Math.max(1, text.split(/\s+/).length)) } } },
-      item: { hidden: { opacity: 0, y: 4, filter: "blur(4px)" }, visible: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.25 } } },
+      item: { hidden: { opacity: 0, y: 4 }, visible: { opacity: 1, y: 0, transition: { duration: 0.25 } } },
     }}>{text}</TextEffect>
   );
 }

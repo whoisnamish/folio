@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+import { Avatar, Btn, IconBtn, Select, SwitchRow, TextInput } from "../ui/controls.tsx";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { lazyGlass } from "../ui/calm.ts";
+const PhotoMenu = lazyGlass(() => import("./ProfilePopups.tsx").then((m) => m.PhotoMenu));
+const NameDialog = lazyGlass(() => import("./ProfilePopups.tsx").then((m) => m.NameDialog));
 import { api, type Category } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES } from "../../shared/money.ts";
@@ -12,15 +16,15 @@ import { Reveal } from "../ui/Reveal.tsx";
 import { takeHandoff, useTheme, type ThemePref } from "../ui/prefs.ts";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
-const THEME_LABEL: Record<ThemePref, string> = { system: "System", light: "Light", dark: "Dark" };
+const THEME_LABEL: Record<ThemePref, string> = { system: "Automatic", light: "Light", dark: "Dark" };
 import { disablePush, enablePush, isIOS, pushState, sendTest, showLocal, type PushState, type TestResult } from "../ui/push.ts";
-import { haptic, hapticsOn } from "../ui/haptics.ts";
+import { haptic, hapticsOn, setHapticsOn } from "../ui/haptics.ts";
 
 export function Settings() {
-  const { user, setUser, accounts, categories, version, refresh, openAccount, openImport, startTour, go } = useApp();
+  const { user, setUser, version, startTour } = useApp();
   const theme = useTheme();
   const [cat, setCat] = useState<Category | "new" | null>(null);
-  const [sheet, setSheet] = useState<"profile" | "password" | "theme" | "fx" | "categories" | "notify" | "privacy" | "accounts" | "devices" | "automation" | null>(() => { return takeHandoff("settings") === "notify" ? "notify" : null; });
+  const [sheet, setSheet] = useState<"display" | "security" | "help" | "categories" | "notify" | "privacy" | "automation" | null>(() => { return takeHandoff("settings") === "notify" ? "notify" : null; });
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 
@@ -45,158 +49,122 @@ export function Settings() {
       {value && <span className="rv">{value}</span>}<Icon name="chevron" className="chev" />
     </button>
   );
-  const handle = "@" + user.email.split("@")[0].toLowerCase().replace(/[^a-z0-9._]/g, "");
-  async function invite() {
-    const data = { title: "Folio", text: "Folio reads your bank messages and keeps track of your money.", url: location.origin };
-    if (navigator.share) { try { await navigator.share(data); } catch { /* share cancelled */ } return; }
-    try { await navigator.clipboard.writeText(data.url); toast("Link copied"); } catch { toast(`Share this link: ${data.url}`, undefined, 6000); }
-  }
-
+  const at = <T extends string>(k: T) => sheet === k;
   return (
     <div className="screen stack" style={{ gap: 18 }}>
       <header className="top-bar"><h1 className="page-title">Profile</h1></header>
-
-      <div className="profile-layout">
-      {/* Real liquid glass: it bends and frosts the drifting sky behind it, so it repaints each frame (live). */}
-      <GlassCard material="tinted" className="profile-side rise bg-white/75 dark:bg-black/60" role="group" aria-label="Your profile" data-tour="profile">
-      <section className="profile-head">
-        <button className="avatar xl" onClick={() => setSheet("profile")} aria-label="Edit profile">{initial(user.name)}</button>
-        <h1 style={{ overflowWrap: "anywhere" }}>{user.name}</h1>
-        <span className="handle">{handle} · budgets in {user.baseCurrency}</span>
-      </section>
-
-      <div className="tile-duo">
-        <button className="gl-card" onClick={invite}><span className="ti"><Icon name="gift" /></span><span><b>Invite</b><small>Share Folio</small></span></button>
-        <button className="gl-card" onClick={startTour}><span className="ti"><Icon name="question" /></span><span><b>Get help</b><small>Replay the guide</small></span></button>
-      </div>
-
-      </GlassCard>
+      <ProfileHead />
       <div className="settings-grid">
-        <section className="rise">
-          <div className="group-label">Account</div>
-          <div className="list rows2">
-            <Row icon="user" title="Personal info" sub={user.email} onClick={() => setSheet("profile")} />
-            <Row icon="inbox" title="Notifications" sub="Choose what Folio tells you about" onClick={() => setSheet("notify")} />
-            <Row icon="doc" title="Statements" sub="Monthly statements to view and download" onClick={() => go("statements")} />
-            <Row icon="card" title="Accounts and cards" value={`${accounts.length}`} onClick={() => go("cards")} />
-          </div>
-        </section>
-
-        <section className="rise">
-          <div className="group-label">Connections</div>
-          <div className="list rows2">
-            <Row icon="spark" title="Appearance" sub="Light, dark or match your device" value={THEME_LABEL[theme.pref]} onClick={() => setSheet("theme")} />
-            <Row icon="bolt" title="Automation" sub="Log bank texts and Apple Pay taps by themselves" value={user.hasIngestToken ? "On" : ""} onClick={() => setSheet("automation")} />
-            <Row icon="tray" title="Paste bank messages" onClick={() => openImport()} />
-            <Row icon="swap" title="Exchange rates" sub="Live rates, or set your own" value={fx.data?.rates.length ? `${fx.data.rates.length} set` : "Live"} onClick={() => setSheet("fx")} />
-          </div>
-        </section>
-
-        <section className="rise">
-          <div className="group-label">Settings</div>
-          <div className="list rows2">
-            <Row icon="pie" title="Categories and budgets" value={`${categories.length}`} onClick={() => setSheet("categories")} />
-            <Row icon="repeat" title="Learned merchants" value={`${rules.data?.rules.length ?? 0}`} onClick={() => setSheet("categories")} />
-            {matchMedia("(pointer: coarse)").matches && <Row icon="wave" title="Learn the gestures" sub="Swipe, press and hold" onClick={() => window.dispatchEvent(new Event("folio:lesson"))} />}
-            <Row icon="refresh" title="Show setup next time" value={user.onboarded ? "Off" : "On"} onClick={async () => {
-              try { const r = await api("/me", { method: "PATCH", body: { onboarded: !user.onboarded } }); setUser(r.user); toast(r.user.onboarded ? "Setup won't show next time" : "Setup will show next time you open Folio"); } catch (e: any) { toast(e.message); }
-            }} />
-          </div>
-        </section>
-
-        <section className="rise">
-          <div className="group-label">Security and privacy</div>
-          <div className="list rows2">
-            <Row icon="lock" title="Change password" onClick={() => setSheet("password")} />
-            <Row icon="globe" title="Signed-in devices" sub="See where you're signed in" onClick={() => setSheet("devices")} />
-            <Row icon="shield" title="Privacy" sub="How your data is kept" onClick={() => setSheet("privacy")} />
-            <Row icon="out" title="Sign out" onClick={signOut} />
-            <Row icon="trash" title="Delete account and all data" danger onClick={deleteAccount} />
-          </div>
-        </section>
-      </div>
+        <div className="list rows2 rise">
+          <Row icon="bell" title="Notifications" onClick={() => setSheet("notify")} />
+          <Row icon="bolt" title="Automation" value={user.hasIngestToken ? "On" : "Off"} onClick={() => setSheet("automation")} />
+          <Row icon="grid" title="Categories" onClick={() => setSheet("categories")} />
+          <Row icon="sun" title="Display" value={`${THEME_LABEL[theme.pref]} · ${user.baseCurrency}`} onClick={() => setSheet("display")} />
+        </div>
+        <div className="list rows2 rise">
+          <Row icon="lock" title="Security" onClick={() => setSheet("security")} />
+          <Row icon="shield" title="Privacy and data" onClick={() => setSheet("privacy")} />
+          <Row icon="question" title="Help" onClick={() => setSheet("help")} />
+          <Row icon="out" title="Sign out" onClick={signOut} />
+        </div>
       </div>
 
-      {sheet === "notify" && <SimpleSheet title="Notifications" onClose={() => setSheet(null)}><Notifications /></SimpleSheet>}
-      {sheet === "privacy" && <SimpleSheet title="Privacy" onClose={() => setSheet(null)}>
-        <p className="subhead">Passwords are hashed with scrypt, API keys are encrypted at rest, and every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV.</p>
+      {at("notify") && <SimpleSheet title="Notifications" onClose={() => setSheet(null)}><Notifications /></SimpleSheet>}
+      {at("privacy") && <SimpleSheet title="Privacy and data" onClose={() => setSheet(null)}>
+        <p className="subhead">Passwords are hashed with scrypt, and every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV. Bank messages you paste are read in the app; card numbers in them are masked before the text is stored.</p>
         <p className="subhead">Exchange rates come from the European Central Bank via Frankfurter; share prices from NSE. Nothing about you is sent to either.</p>
-        <button className="btn gray block" onClick={exportData}><Icon name="doc" />Download my data</button>
+        <Btn className="btn block" onClick={exportData}><Icon name="download" />Download my data</Btn>
+        <Btn className="btn danger block" onClick={() => { setSheet(null); setTimeout(deleteAccount, 280); }}><Icon name="trash" />Delete my account</Btn>
       </SimpleSheet>}
-      {sheet === "accounts" && <SimpleSheet title="Accounts and cards" onClose={() => setSheet(null)}>
+      {at("security") && <SecuritySheet onClose={() => setSheet(null)} />}
+      {at("automation") && <AutomationSheet onClose={() => setSheet(null)} />}
+      {at("display") && <DisplaySheet fx={fx.data} onClose={() => setSheet(null)} />}
+      {at("help") && <SimpleSheet title="Help" onClose={() => setSheet(null)}>
         <div className="list rows2">
-          {accounts.map((a) => <Row key={a.id} icon={a.kind === "wallet" || a.kind === "cash" ? "wallet" : "card"} title={a.name} sub={`${a.last4 ? `•••• ${a.last4} · ` : ""}${a.balanceMinor != null ? formatMoney(a.balanceMinor, a.currency) : a.currency}`} onClick={() => { setSheet(null); openAccount(a); }} />)}
-          <Row icon="plus" title="Add account" onClick={() => { setSheet(null); openAccount("new"); }} />
+          <Row icon="info" title="Tour of Folio" onClick={() => { setSheet(null); setTimeout(startTour, 280); }} />
+          {matchMedia("(pointer: coarse)").matches && <Row icon="wave" title="Swipes and holds" onClick={() => { setSheet(null); setTimeout(() => window.dispatchEvent(new Event("folio:lesson")), 280); }} />}
         </div>
       </SimpleSheet>}
+      {at("categories") && <CategoriesSheet rules={rules.data?.rules ?? []} onClose={() => setSheet(null)} onOpen={(c) => { setSheet(null); setTimeout(() => setCat(c), 260); }} />}
       {cat && <CategorySheet category={cat} onClose={() => setCat(null)} />}
-      {sheet === "profile" && <ProfileSheet onClose={() => setSheet(null)} />}
-      {sheet === "password" && <PasswordSheet onClose={() => setSheet(null)} />}
-      {sheet === "automation" && <AutomationSheet onClose={() => setSheet(null)} />}
-      {sheet === "devices" && <SimpleSheet title="Signed-in devices" onClose={() => setSheet(null)}><Devices /></SimpleSheet>}
-      {sheet === "theme" && <SimpleSheet title="Appearance" onClose={() => setSheet(null)}>
-        <p className="subhead muted">Dark mode swaps the daytime sky for night clouds and a moon, and makes the glass smokier.</p>
-        <Segmented label="Theme" value={theme.pref} onChange={theme.setPref} options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
-      </SimpleSheet>}
-      {sheet === "fx" && <FxSheet data={fx.data} onClose={() => setSheet(null)} />}
-      {sheet === "categories" && <CategoriesSheet rules={rules.data?.rules ?? []} onClose={() => setSheet(null)} onOpen={(c) => { setSheet(null); setTimeout(() => setCat(c), 260); }} />}
     </div>
   );
 }
 
-function ProfileSheet({ onClose }: { onClose: () => void }) {
-  const sheet = useSheetClose(onClose);
-  const { user, setUser, refresh } = useApp();
-  const [name, setName] = useState(user.name), [base, setBase] = useState(user.baseCurrency), [error, setError] = useState("");
-  async function save() {
-    try {
-      const body: any = { name, baseCurrency: base };
-      if (base !== user.baseCurrency) body.monthlyBudget = null; // a budget in the old currency no longer applies
-      const r = await api("/me", { method: "PATCH", body }); setUser(r.user); refresh(); toast("Saved"); sheet.dismiss();
-    } catch (e: any) { setError(e.message); }
+/** A photo from the phone, cropped square and shrunk here, so a big picture never leaves the device. */
+async function shrink(file: File): Promise<string> {
+  const img = await createImageBitmap(file).catch(() => { throw new Error("That file isn't a picture Folio can read."); });
+  const side = Math.min(img.width, img.height), c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, 256, 256); g.imageSmoothingQuality = "high";
+  g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+  return c.toDataURL("image/jpeg", 0.86);
+}
+function ProfileHead() {
+  const { user, setUser } = useApp();
+  const file = useRef<HTMLInputElement>(null), [naming, setNaming] = useState(false);
+  async function save(body: object, said: string) { try { const r = await api("/me", { method: "PATCH", body }); setUser(r.user); haptic("success"); toast(said); } catch (e: any) { toast(e.message); } }
+  return (
+    <section className="profile-head rise" data-tour="profile">
+      <input ref={file} type="file" accept="image/*" hidden aria-label="Profile photo" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { await save({ avatar: await shrink(f) }, "Photo saved"); } catch (x: any) { toast(x.message); } }} />
+      <Suspense fallback={<span className="pf-photo"><Avatar className="xl" name={user.name} src={user.avatar} /></span>}><PhotoMenu has={!!user.avatar} onPick={() => file.current?.click()} onRemove={() => save({ avatar: null }, "Photo removed")} onName={() => setNaming(true)}><Avatar className="xl" name={user.name} src={user.avatar} /><i className="pf-cam"><Icon name="camera" /></i></PhotoMenu></Suspense>
+      <h1 style={{ overflowWrap: "anywhere" }}>{user.name}</h1>
+      <span className="handle">{user.email}</span>
+      {naming && <Suspense fallback={null}><NameDialog name={user.name} onSave={(name) => save({ name }, "Name saved")} onGone={() => setNaming(false)} /></Suspense>}
+    </section>
+  );
+}
+function DisplaySheet({ fx, onClose }: { fx: any; onClose: () => void }) {
+  const theme = useTheme(), { user, setUser, refresh } = useApp(), [feel, setFeel] = useState(hapticsOn);
+  async function base(c: string) {
+    if (c === user.baseCurrency) return;
+    if (!(await confirmAction({ title: `Use ${c}?`, message: `Your monthly budget is cleared, and category limits are read in ${c}.`, confirm: `Use ${c}` }))) return;
+    try { const r = await api("/me", { method: "PATCH", body: { baseCurrency: c, monthlyBudget: null } }); setUser(r.user); refresh(); toast(`Budgets are in ${c}`); } catch (e: any) { toast(e.message); }
   }
   return (
-    <Sheet closeRef={sheet.ref} title="Profile" onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</button>}>
-      <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <Field label="Main currency for budgets"><select className="input" value={base} onChange={(e) => setBase(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
-      {base !== user.baseCurrency && <p className="footnote muted">Changing the main currency clears your monthly budget; category limits keep their numbers and are read in {base}.</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-    </Sheet>
+    <SimpleSheet title="Display" onClose={onClose}>
+      <Segmented label="Theme" value={theme.pref} onChange={theme.setPref} options={[{ value: "system", label: "Automatic" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+      <Select label="Main currency" value={user.baseCurrency} onChange={(e) => base(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
+      <SwitchRow checked={feel} onChange={(v) => { setHapticsOn(v); setFeel(v); if (v) haptic("success"); }}>Vibration</SwitchRow>
+      <Rates data={fx} />
+    </SimpleSheet>
   );
 }
-function PasswordSheet({ onClose }: { onClose: () => void }) {
-  const sheet = useSheetClose(onClose);
+function SecuritySheet({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState(""), [next, setNext] = useState(""), [error, setError] = useState("");
-  async function save() { try { await api("/me/password", { body: { current, next } }); toast("Password changed. Other devices were signed out."); sheet.dismiss(); } catch (e: any) { setError(e.message); } }
+  async function save(e: React.FormEvent) { e.preventDefault(); setError(""); try { await api("/me/password", { body: { current, next } }); setCurrent(""); setNext(""); toast("Password changed. Other devices were signed out."); } catch (x: any) { setError(x.message); } }
   return (
-    <Sheet closeRef={sheet.ref} title="Change password" onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</button>}>
-      <Field label="Current password"><input className="input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
-      <Field label="New password (10 characters or more)"><input className="input" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
-      {error && <p className="error" role="alert">{error}</p>}
-    </Sheet>
+    <SimpleSheet title="Security" onClose={onClose}>
+      <form className="stack" style={{ gap: 12 }} onSubmit={save}>
+        <Field label="Current password"><TextInput type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
+        <Field label="New password (10 characters or more)"><TextInput type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
+        {error && <p className="error" role="alert">{error}</p>}
+        <Btn className="btn primary block" type="submit" disabled={!current || next.length < 10}>Change password</Btn>
+      </form>
+      <div className="section-label" style={{ paddingTop: 8 }}>Signed-in devices</div>
+      <Devices />
+    </SimpleSheet>
   );
 }
-function FxSheet({ data, onClose }: { data: any; onClose: () => void }) {
+/** Folio's rates are live; a rate typed here takes their place. */
+function Rates({ data }: { data: any }) {
   const { user, refresh } = useApp();
   const [ccy, setCcy] = useState(CURRENCIES.find((c) => c !== user.baseCurrency)!), [rate, setRate] = useState(""), [error, setError] = useState("");
-  async function add() { try { await api(`/fx/${ccy}`, { method: "PUT", body: { rate } }); setRate(""); refresh(); toast("Rate saved"); } catch (e: any) { setError(e.message); } }
+  async function add() { try { await api(`/fx/${ccy}`, { method: "PUT", body: { rate } }); setRate(""); setError(""); refresh(); toast("Rate saved"); } catch (e: any) { setError(e.message); } }
   return (
-    <Sheet title="Exchange rates" onClose={onClose}>
-      <p className="subhead muted">Spending in another currency is added to your {user.baseCurrency} budget only if you set a rate here, and is then marked as an estimate. Folio does not guess rates.</p>
-      <div className="list">
+    <details className="fold"><summary>My own exchange rates<span>{data?.rates.length ? `${data.rates.length} set` : "Live rates"}</span><Icon name="chevDown" /></summary>
+      <div className="stack" style={{ gap: 12 }}>
         {(data?.rates ?? []).map((r: any) => (
-          <div className="cell" key={r.currency}><span className="grow num">1 {r.currency} = {r.rate} {user.baseCurrency}<span className="footnote muted" style={{ display: "block" }}>Set {fmtDate(r.updatedAt)}</span></span>
-            <button className="icon-btn" aria-label={`Remove ${r.currency} rate`} style={{ color: "var(--negative)" }} onClick={async () => { await api(`/fx/${r.currency}`, { method: "DELETE" }); refresh(); }}><Icon name="trash" /></button></div>
+          <div className="between" key={r.currency}><span className="num">1 {r.currency} = {r.rate} {user.baseCurrency}<span className="footnote muted" style={{ display: "block" }}>Set {fmtDate(r.updatedAt)}</span></span>
+            <IconBtn icon="trash" label={`Remove ${r.currency} rate`} onClick={async () => { await api(`/fx/${r.currency}`, { method: "DELETE" }); refresh(); }} /></div>
         ))}
-        {data?.rates.length === 0 && <div className="cell subhead muted">No rates set.</div>}
+        <div className="form-row">
+          <Select label="Currency" value={ccy} onChange={(e) => setCcy(e.target.value)}>{CURRENCIES.filter((c) => c !== user.baseCurrency).map((c) => <option key={c}>{c}</option>)}</Select>
+          <Field label={`1 ${ccy} in ${user.baseCurrency}`}><TextInput className="num" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="Rate" /></Field>
+        </div>
+        <Btn className="btn block" type="button" disabled={!rate} onClick={add}>Use this rate</Btn>
+        {error && <p className="error" role="alert">{error}</p>}
       </div>
-      <div className="form-row" style={{ gridTemplateColumns: "110px 1fr auto", alignItems: "end" }}>
-        <Field label="Currency"><select className="input" value={ccy} onChange={(e) => setCcy(e.target.value)}>{CURRENCIES.filter((c) => c !== user.baseCurrency).map((c) => <option key={c}>{c}</option>)}</select></Field>
-        <Field label={`1 ${ccy} in ${user.baseCurrency}`}><input className="input num" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="Rate" /></Field>
-        <button className="btn tinted" disabled={!rate} onClick={add}>Set</button>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-    </Sheet>
+    </details>
   );
 }
 
@@ -258,7 +226,6 @@ function Notifications() {
   async function turnOff() { setBusy(true); try { setState(await disablePush()); toast("Notifications are off for this device"); } finally { setBusy(false); } }
   const [test, setTest] = useState<TestResult | null>(null);
   const [testing, setTesting] = useState(false);
-  const [feel, setFeel] = useState(hapticsOn);
   async function runTest() {
     setTesting(true); setTest(null);
     try { const r = await sendTest(); setTest(r); haptic(r.ok ? "success" : "error"); }
@@ -269,13 +236,11 @@ function Notifications() {
     try { await showLocal(); haptic("success"); }
     catch (e: any) { haptic("error"); toast(e?.message ?? "This device couldn't show a notification"); }
   }
-  function setHaptics(on: boolean) { try { localStorage.setItem("folio-haptics", on ? "1" : "0"); } catch { /* private mode */ } setFeel(on); haptic("selection"); }
   async function setPref(key: string, on: boolean) {
     try { const r = await api("/me", { method: "PATCH", body: { notify: { [key]: on } } }); setUser(r.user); } catch (e: any) { toast(e.message); }
   }
   return (
     <section>
-      <div className="section-label">Notifications</div>
       <div className="stack" style={{ gap: 12 }}>
         <div className="card stack notif-card" style={{ gap: 10 }}>
           {state === "needs-home-screen" && (<>
@@ -290,11 +255,11 @@ function Notifications() {
           {state === "off" && (<>
             <div className="headline">Get notified about your money</div>
             <p className="subhead muted" style={{ margin: 0 }}>Budget alerts, payments due and new transactions, on your lock screen.</p>
-            <button className="btn primary" disabled={busy} onClick={turnOn}><Icon name="bell" />Turn on notifications</button>
+            <Btn className="btn primary" disabled={busy} onClick={turnOn}><Icon name="bell" />Turn on notifications</Btn>
           </>)}
           {state === "on" && (<>
             <div className="row" style={{ gap: 10 }}><span className="badge verified">On</span><span className="subhead">Notifications are on for this device</span></div>
-            <button className="btn gray" disabled={busy} onClick={turnOff}>Turn off on this device</button>
+            <Btn className="btn gray" disabled={busy} onClick={turnOff}>Turn off on this device</Btn>
           </>)}
           {state === null && <div className="skeleton" style={{ height: 44 }} />}
         </div>
@@ -302,8 +267,8 @@ function Notifications() {
           <div className="headline">Test notifications</div>
           <p className="subhead muted" style={{ margin: 0 }}>Sends a test to every device with notifications on, and shows what {isIOS() ? "Apple" : "the push service"} answered for each.</p>
           <div className="duo">
-            <button className="btn primary" disabled={testing} onClick={runTest}><Icon name="send" />{testing ? "Sending…" : "Send a test"}</button>
-            {state === "on" && <button className="btn gray" onClick={runLocal}><Icon name="bell" />Show one here</button>}
+            <Btn className="btn primary" disabled={testing} onClick={runTest}><Icon name="send" />{testing ? "Sending…" : "Send a test"}</Btn>
+            {state === "on" && <Btn className="btn gray" onClick={runLocal}><Icon name="bell" />Show one here</Btn>}
           </div>
           {test && <TestReport result={test} />}
         </div>
@@ -311,17 +276,9 @@ function Notifications() {
           {ALERTS.map((a) => (
             <div className="cell notif-row" key={a.key}>
               <span className="tx-icon soft" style={{ ["--tint" as any]: "var(--accent)" }}><Icon name={a.icon} /></span>
-              {/* Liquid-glass switch: the knob swells into a lens as it crosses; its label is the row's title. */}
-              <div className="grow lg-switch"><Switch label={a.title} description={a.sub} labelSide="left" color={resolved === "dark" ? "#2a9a6c" : "#0f3b34"} theme={resolved} checked={!!prefs[a.key]} onChange={(v) => { haptic("selection"); setPref(a.key, v); }} /></div>
+              <SwitchRow sub={a.sub} checked={!!prefs[a.key]} onChange={(v) => { haptic("selection"); setPref(a.key, v); }}>{a.title}</SwitchRow>
             </div>
           ))}
-        </div>
-        <div className="section-label">Feel</div>
-        <div className="list">
-          <div className="cell notif-row">
-            <span className="tx-icon soft" style={{ ["--tint" as any]: "var(--accent)" }}><Icon name="wave" /></span>
-            <div className="grow lg-switch"><Switch label="Haptics" description="Only when something real happens: a refresh starting, a switch flipping, a transaction saved" labelSide="left" color={resolved === "dark" ? "#2a9a6c" : "#0f3b34"} theme={resolved} checked={feel} onChange={setHaptics} /></div>
-          </div>
         </div>
       </div>
     </section>
@@ -376,11 +333,11 @@ function Devices() {
           <div key={d.id} className="r" style={{ cursor: "default" }}>
             <span className="ri"><Icon name={/iPhone|Android|iPad/.test(d.device) ? "user" : "globe"} /></span>
             <span className="rt">{d.device}<small>{d.current ? "This device" : ago(d.lastSeen)} · signed in {fmtDate(d.signedInAt.slice(0, 10), { day: "numeric", month: "short" })}</small></span>
-            {!d.current && <button className="btn gray small" onClick={() => end(d.id)} aria-label={`Sign out ${d.device}`}>Sign out</button>}
+            {!d.current && <Btn className="btn gray small" onClick={() => end(d.id)} aria-label={`Sign out ${d.device}`}>Sign out</Btn>}
           </div>
         ))}
       </div>
-      {rows.some((d) => !d.current) && <button className="btn gray block" onClick={() => end("others")}>Sign out everywhere else</button>}
+      {rows.some((d) => !d.current) && <Btn className="btn gray block" onClick={() => end("others")}>Sign out everywhere else</Btn>}
       <p className="caption faint">Sessions end on their own after 30 days. Changing or resetting your password signs out every other device.</p>
     </>
   );

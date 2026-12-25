@@ -187,7 +187,7 @@ const ENTRIES: Entry[] = [
   E("Muji", ["MUJI", "MUJIRUSHI"], "shopping", "Home & Furniture"),
   E("Francfranc", ["FRANCFRANC"], "shopping", "Home & Furniture"),
   E("Uniqlo", ["UNIQLO"], "shopping", "Clothing"),
-  E("GU", ["GU"], "shopping", "Clothing"),
+  E("GU", ["GU", "G U"], "shopping", "Clothing"),
   E("Zara", ["ZARA"], "shopping", "Clothing"),
   E("H&M", ["H M", "HENNES"], "shopping", "Clothing"),
   E("ABC-Mart", ["ABC MART", "ABCMART"], "shopping", "Clothing"),
@@ -400,8 +400,29 @@ const JA: [RegExp, string][] = [
   [/スギ薬局|ウエルシア|マツモトキヨシ|マツキヨ|ツルハ|ココカラファイン|サンドラッグ|クスリのアオキ|V・?drug|ブイドラッグ/i, "Pharmacy"],
 ];
 
+/**
+ * How Apple Wallet and card statements dress up a name: "for Bus", "G U Co Ltd, City, Prefecture",
+ * "CORNER KEBAB, City, Prefecture". Takes off the place, the company form and the "for".
+ */
+export function plainMerchant(raw: string): string {
+  let s = raw.replace(/\s+/g, " ").trim().replace(/^for\s+(?=\S)/i, "");
+  // "Name, City, Prefecture": keep the name.
+  const parts = s.split(/\s*,\s*/);
+  if (parts.length > 2 && !/^(inc|llc|ltd|co)\b/i.test(parts[1])) s = parts[0];
+  else if (parts.length > 2) s = parts.slice(0, 2).join(" ");
+  s = s.replace(/[\s,]*\b(co\.?,?\s*ltd|company limited|co\.?\s*limited|pvt\.?\s*ltd|private limited|k\.?k|ltd|limited|inc|llc|corp|corporation)\b\.?$/i, "").replace(/株式会社|（株）|\(株\)/g, "").trim();
+  if (/^(?:[A-Z] ){1,4}[A-Z]$/.test(s)) s = s.replace(/ /g, ""); // "G U" is GU
+  return s || raw.trim();
+}
+const TRANSIT = { category: "transport", kind: "expense", known: true, match: "exact" } as const;
+/** A ride as Suica tells it: "Bus", or "Transit" with "Kita Station → Minami Station" beside it. */
+const RIDE = /^(.+?)\s*(?:→|->|⇒)\s*(.+)$/;
+export const rideRoute = (s: string) => { const m = s.match(RIDE); return m ? `${m[1].replace(/\s+Station$/i, "").trim()} → ${m[2].replace(/\s+Station$/i, "").trim()}` : null; };
+
 export function identifyMerchant(raw: string): MerchantMatch {
-  let cleaned = raw.replace(/\s+/g, " ").trim();
+  let cleaned = plainMerchant(raw);
+  if (/^(bus|バス)$/i.test(cleaned)) return { name: "Bus", key: "BUS", subcategory: "Bus", ...TRANSIT } as MerchantMatch;
+  if (/^(train|transit|rail|subway|metro|電車)$/i.test(cleaned) || (rideRoute(cleaned) && /station|駅/i.test(cleaned))) return { name: "Train", key: "TRAIN", subcategory: "Train", ...TRANSIT } as MerchantMatch;
   const ja = JA.find(([re]) => re.test(cleaned));
   if (ja && ja[1] === "Pharmacy") return { name: cleaned, key: cleaned, category: "health", subcategory: "Pharmacy", kind: "expense", known: true } as MerchantMatch;
   if (ja) cleaned = ja[1];

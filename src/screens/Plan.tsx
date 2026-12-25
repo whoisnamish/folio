@@ -1,3 +1,4 @@
+import { Btn, Select, TextInput } from "../ui/controls.tsx";
 import { useState } from "react";
 import { api, type Category } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -47,7 +48,7 @@ function Budget() {
 
   return (
     <>
-      <div className="between"><MonthNav month={month} onChange={setMonth} max={now} /><button className="btn small tinted" onClick={() => setEditBudget(true)}>{s.budget == null ? "Set budget" : "Edit budget"}</button></div>
+      <div className="between"><MonthNav month={month} onChange={setMonth} max={now} /><Btn className="btn small tinted" onClick={() => setEditBudget(true)}>{s.budget == null ? "Set budget" : "Edit budget"}</Btn></div>
 
       {/* The monthly budget's state is the hero card's own story; only category alerts are added here. */}
       {s.alerts.filter((a: any) => a.scope !== "Monthly budget").map((a: any, i: number) => <Notice key={i} kind={a.level}>{a.text}.</Notice>)}
@@ -181,8 +182,8 @@ function BudgetSheet({ onClose }: { onClose: () => void }) {
     catch (e: any) { setError(e.message); }
   }
   return (
-    <Sheet closeRef={sheet.ref} title="Monthly budget" onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</button>}>
-      <Field label={`Fixed budget each month (${user.baseCurrency})`}><input className="input num" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No budget" autoFocus /></Field>
+    <Sheet closeRef={sheet.ref} title="Monthly budget" onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</Btn>}>
+      <Field label={`Fixed budget each month (${user.baseCurrency})`}><TextInput className="input num" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No budget" autoFocus /></Field>
       <Field label={`Warn me when I have used ${th}%`}><input type="range" min={50} max={100} step={5} value={th} onChange={(e) => setTh(Number(e.target.value))} style={{ accentColor: "var(--accent)", height: 44 }} /></Field>
       <p className="footnote muted">Alerts appear on Home and here when you approach or pass the monthly budget or any category budget.</p>
       {error && <p className="error" role="alert">{error}</p>}
@@ -206,9 +207,9 @@ export function CategorySheet({ category, onClose }: { category: Category | "new
     try { await api(`/categories/${c.id}`, { method: "DELETE" }); refresh(); toast("Category deleted"); sheet.dismiss(); } catch (e: any) { setError(e.message); }
   }
   return (
-    <Sheet closeRef={sheet.ref} title={c ? "Category" : "New category"} onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</button>}>
-      <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus={!c} /></Field>
-      {c?.kind !== "transfer" && <Field label={`Monthly limit (${user.baseCurrency})`}><input className="input num" inputMode="decimal" value={f.budget} onChange={(e) => setF({ ...f, budget: e.target.value })} placeholder="No limit" /></Field>}
+    <Sheet closeRef={sheet.ref} title={c ? "Category" : "New category"} onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</Btn>}>
+      <Field label="Name"><TextInput className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus={!c} /></Field>
+      {c?.kind !== "transfer" && <Field label={`Monthly limit (${user.baseCurrency})`}><TextInput className="input num" inputMode="decimal" value={f.budget} onChange={(e) => setF({ ...f, budget: e.target.value })} placeholder="No limit" /></Field>}
       <div className="field"><span>Icon</span>
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>{ICON_CHOICES.map((i) => <button key={i} aria-label={i} aria-pressed={f.icon === i} onClick={() => setF({ ...f, icon: i })} className="tx-icon" style={{ ["--tint" as any]: f.icon === i ? slotColor(f.slot) : "var(--fill-strong)", color: f.icon === i ? "#fff" : "var(--label)" }}><Icon name={i} /></button>)}</div>
       </div>
@@ -216,7 +217,7 @@ export function CategorySheet({ category, onClose }: { category: Category | "new
         <div className="row" style={{ gap: 10 }}>{[1, 2, 3, 4, 5, 6, 7, 8, 0].map((n) => <button key={n} aria-label={n ? `Colour ${n}` : "Grey"} aria-pressed={f.slot === n} onClick={() => setF({ ...f, slot: n })} style={{ width: 28, height: 28, borderRadius: 14, background: slotColor(n), outline: f.slot === n ? "3px solid var(--label)" : "none", outlineOffset: 2 }} />)}</div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {c && !locked && <button className="btn danger block" onClick={remove}><Icon name="trash" />Delete category</button>}
+      {c && !locked && <Btn className="btn danger block" onClick={remove}><Icon name="trash" />Delete category</Btn>}
     </Sheet>
   );
 }
@@ -273,7 +274,7 @@ function Income() {
       {data.sources.length === 0 && (
         <div className="card"><Empty icon="cap" title="No income recorded">
           <p className="subhead">Add a scholarship, allowance, family transfer or part-time job, with the dates you expect to be paid.</p>
-          <button className="btn primary small" onClick={() => setAddSource(true)}>Add income</button>
+          <Btn className="btn primary small" onClick={() => setAddSource(true)}>Add income</Btn>
         </Empty></div>
       )}
       </div>
@@ -284,7 +285,7 @@ function Income() {
           <section key={s.id}>
             <div className="between section-label" style={{ paddingRight: 4 }}>
               <span>{label}{s.recurrence !== "none" ? ` · ${s.recurrence}` : ""}</span>
-              <button className="btn plain small" style={{ minHeight: 18, color: "var(--negative)", textTransform: "none" }} onClick={() => removeSource(s)}>Delete</button>
+              <Btn className="btn plain small" style={{ minHeight: 18, color: "var(--negative)", textTransform: "none" }} onClick={() => removeSource(s)}>Delete</Btn>
             </div>
             <div className="list">
               <div className="cell">
@@ -314,7 +315,7 @@ function Income() {
           </section>
         );
       })}
-      {data.sources.length > 0 && <button className="btn tinted block" onClick={() => setAddSource(true)}><Icon name="plus" />Add income source</button>}
+      {data.sources.length > 0 && <Btn className="btn tinted block" onClick={() => setAddSource(true)}><Icon name="plus" />Add income source</Btn>}
       {addSource && <SourceSheet onClose={() => setAddSource(false)} />}
       {payment && <PaymentSheet {...payment} onClose={() => setPayment(null)} />}
     </>
@@ -331,18 +332,18 @@ function SourceSheet({ onClose }: { onClose: () => void }) {
     try { await api("/income/sources", { body: f }); refresh(); toast("Income added"); sheet.dismiss(); } catch (e: any) { setError(e.message); }
   }
   return (
-    <Sheet closeRef={sheet.ref} title="New income" onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Add</button>}>
-      <Field label="Type"><select className="input" value={f.kind} onChange={set("kind")}>{Object.entries(KIND).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-      <Field label="Name"><input className="input" value={f.name} onChange={set("name")} placeholder={f.kind === "scholarship" ? "Name of the scholarship" : "e.g. Monthly allowance"} autoFocus /></Field>
+    <Sheet closeRef={sheet.ref} title="New income" onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Add</Btn>}>
+      <Select label="Type" value={f.kind} onChange={set("kind")}>{Object.entries(KIND).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</Select>
+      <Field label="Name"><TextInput className="input" value={f.name} onChange={set("name")} placeholder={f.kind === "scholarship" ? "Name of the scholarship" : "e.g. Monthly allowance"} autoFocus /></Field>
       <div className="form-row" style={{ gridTemplateColumns: "1fr 110px" }}>
-        <Field label="Amount per payment"><input className="input num" inputMode="decimal" value={f.amount} onChange={set("amount")} placeholder="Optional" /></Field>
-        <Field label="Currency"><select className="input" value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
+        <Field label="Amount per payment"><TextInput className="input num" inputMode="decimal" value={f.amount} onChange={set("amount")} placeholder="Optional" /></Field>
+        <Select label="Currency" value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
       </div>
       <div className="form-row">
-        <Field label="Repeats"><select className="input" value={f.recurrence} onChange={set("recurrence")}><option value="none">One-off</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></Field>
-        <Field label="First expected date"><input className="input" type="date" value={f.firstDate} onChange={set("firstDate")} /></Field>
+        <Select label="Repeats" value={f.recurrence} onChange={set("recurrence")}><option value="none">One-off</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></Select>
+        <Field label="First expected date"><TextInput className="input" type="date" value={f.firstDate} onChange={set("firstDate")} /></Field>
       </div>
-      {f.recurrence !== "none" && <Field label="Number of payments to schedule"><input className="input num" inputMode="numeric" value={f.occurrences} onChange={set("occurrences")} /></Field>}
+      {f.recurrence !== "none" && <Field label="Number of payments to schedule"><TextInput className="input num" inputMode="numeric" value={f.occurrences} onChange={set("occurrences")} /></Field>}
       <p className="footnote muted">With an amount and a first date, Folio lists the payments you expect. None of them count as received until you mark them.</p>
       {error && <p className="error" role="alert">{error}</p>}
     </Sheet>
@@ -362,19 +363,19 @@ function PaymentSheet({ source, payment, onClose }: { source: any; payment: any 
   }
   async function remove() { await api(`/income/payments/${payment.id}`, { method: "DELETE" }); refresh(); toast("Payment deleted"); sheet.dismiss(); }
   return (
-    <Sheet closeRef={sheet.ref} title={source.name} onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} onClick={() => save()}>Save</button>}>
+    <Sheet closeRef={sheet.ref} title={source.name} onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={() => save()}>Save</Btn>}>
       <div className="form-row">
-        <Field label={`Expected (${source.currency})`}><input className="input num" inputMode="decimal" value={f.expected} onChange={set("expected")} placeholder="0" /></Field>
-        <Field label="Expected date"><input className="input" type="date" value={f.expectedDate} onChange={set("expectedDate")} /></Field>
+        <Field label={`Expected (${source.currency})`}><TextInput className="input num" inputMode="decimal" value={f.expected} onChange={set("expected")} placeholder="0" /></Field>
+        <Field label="Expected date"><TextInput className="input" type="date" value={f.expectedDate} onChange={set("expectedDate")} /></Field>
       </div>
       <div className="form-row">
-        <Field label={`Received (${source.currency})`}><input className="input num" inputMode="decimal" value={f.received} onChange={set("received")} placeholder="Nothing yet" /></Field>
-        <Field label="Received date"><input className="input" type="date" value={f.receivedDate} onChange={set("receivedDate")} /></Field>
+        <Field label={`Received (${source.currency})`}><TextInput className="input num" inputMode="decimal" value={f.received} onChange={set("received")} placeholder="Nothing yet" /></Field>
+        <Field label="Received date"><TextInput className="input" type="date" value={f.receivedDate} onChange={set("receivedDate")} /></Field>
       </div>
-      {payment && payment.outstandingMinor > 0 && <button className="btn tinted block" onClick={() => save({ ...f, received: f.expected, receivedDate: f.receivedDate || todayIso() })}><Icon name="check" />Mark full amount received{f.receivedDate ? "" : " today"}</button>}
-      <Field label="Note"><input className="input" value={f.note} onChange={set("note")} placeholder="Optional" /></Field>
+      {payment && payment.outstandingMinor > 0 && <Btn className="btn tinted block" onClick={() => save({ ...f, received: f.expected, receivedDate: f.receivedDate || todayIso() })}><Icon name="check" />Mark full amount received{f.receivedDate ? "" : " today"}</Btn>}
+      <Field label="Note"><TextInput className="input" value={f.note} onChange={set("note")} placeholder="Optional" /></Field>
       {error && <p className="error" role="alert">{error}</p>}
-      {payment && <button className="btn danger block" onClick={remove}><Icon name="trash" />Delete payment</button>}
+      {payment && <Btn className="btn danger block" onClick={remove}><Icon name="trash" />Delete payment</Btn>}
     </Sheet>
   );
 }
@@ -405,7 +406,7 @@ function EmergencyGoal() {
             </div>
             <div className="caption faint" style={{ marginTop: 4 }}>{g.account ? `Following ${g.account.name}${g.estimated ? " (converted)" : ""}` : "Amount you entered"}</div>
           </div>
-          <button className="btn small gray" onClick={() => setEditing(true)}>Edit</button>
+          <Btn className="btn small gray" onClick={() => setEditing(true)}>Edit</Btn>
         </> : <>
           <span className="goal-ic" aria-hidden="true"><Icon name="shield" /></span>
           <div className="grow" style={{ minWidth: 0 }}>
@@ -413,7 +414,7 @@ function EmergencyGoal() {
             <div className="subhead">A buffer for the unexpected, like a sudden flight home.</div>
             {data.suggestedMinor > 0 && <div className="footnote muted">Three months of your spending is about {m(data.suggestedMinor)}.</div>}
           </div>
-          <button className="btn small tinted" onClick={() => setEditing(true)}>Set a goal</button>
+          <Btn className="btn small tinted" onClick={() => setEditing(true)}>Set a goal</Btn>
         </>}
       </section>
       {editing && <GoalSheet data={data} accounts={accounts} onClose={() => setEditing(false)} />}
@@ -443,19 +444,17 @@ function GoalSheet({ data, accounts, onClose }: { data: any; accounts: { id: num
     await api("/goal", { method: "DELETE" }); refresh(); sheet.dismiss();
   }
   return (
-    <Sheet closeRef={sheet.ref} title="Emergency fund" onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</button>}>
-      <Field label={`Target (${c})`}><input className="input num" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="e.g. a flight home" autoFocus /></Field>
-      {data.suggestedMinor > 0 && <button className="btn plain small" style={{ justifySelf: "start" }} onClick={() => setTarget(String(fromMinor(data.suggestedMinor, c)))}>Use three months of spending: {formatMoney(data.suggestedMinor, c)}</button>}
-      <Field label="What counts as saved">
-        <select className="input" value={source} onChange={(e) => setSource(e.target.value)}>
+    <Sheet closeRef={sheet.ref} title="Emergency fund" onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</Btn>}>
+      <Field label={`Target (${c})`}><TextInput className="input num" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="e.g. a flight home" autoFocus /></Field>
+      {data.suggestedMinor > 0 && <Btn className="btn plain small" style={{ justifySelf: "start" }} onClick={() => setTarget(String(fromMinor(data.suggestedMinor, c)))}>Use three months of spending: {formatMoney(data.suggestedMinor, c)}</Btn>}
+      <Select label="What counts as saved" value={source} onChange={(e) => setSource(e.target.value)}>
           <option value="">An amount I enter</option>
           {savings.map((a) => <option key={a.id} value={a.id}>The balance of {a.name}{a.last4 ? ` ••${a.last4}` : ""} ({a.currency})</option>)}
-        </select>
-      </Field>
-      {!source && <Field label={`Saved so far (${c})`}><input className="input num" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} placeholder="0" /></Field>}
+        </Select>
+      {!source && <Field label={`Saved so far (${c})`}><TextInput className="input num" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} placeholder="0" /></Field>}
       <p className="footnote muted">Following an account keeps the goal up to date as its balance changes. A balance in another currency is converted at today's rate.</p>
       {error && <p className="error" role="alert">{error}</p>}
-      {g && <button className="btn gray block" style={{ color: "var(--negative)" }} onClick={remove}>Remove goal</button>}
+      {g && <Btn className="btn gray block" style={{ color: "var(--negative)" }} onClick={remove}>Remove goal</Btn>}
     </Sheet>
   );
 }

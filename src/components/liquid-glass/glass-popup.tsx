@@ -1,3 +1,63 @@
+'use client'
+
+// GlassPopup — the gooey popup, as a building block. A surface (a select's list, a menu, a
+// popover) and the control that opens it are one body of liquid glass: the surface swells out of
+// the whole anchor, a neck gathers between them, thins and snaps, both halves take the jolt, and
+// the options come in one after another. Closing is the same motion played backwards.
+//
+//   const popup = useGlassPopup()
+//   <button data-glass-host className="rounded-full …">     // the anchor: any positioned control
+//     <GlassPopupAnchor popup={popup} />                     //   first child
+//     Open
+//   </button>
+//   <Content data-glass-popup data-glass-skip className="rounded-3xl …">   // the popup's content
+//     <GlassPopupSurface popup={popup} />                                   //   first child
+//     <div role="menu">
+//       <div role="menuitem" style={{ '--glass-i': 0 }}>…</div>          // --glass-i: its place in the queue
+//     </div>
+//   </Content>
+//
+// Contract (what UI SDK's popups do; any headless library that does the same works): the content
+// carries `data-open` while open and `data-ending-style` while it closes, and stays mounted
+// until every animation inside it has finished. An empty element (`data-glass-hold`) runs a
+// long transition while closing and is finished the moment the glass is back inside the anchor:
+// the WebGL exit decides when the popup leaves. Items are `role="option"`, `role="menuitem"` or
+// `data-glass-item`, inside `role="listbox"`, `role="menu"` or `data-glass-list`. A press on one
+// lights the surface where it lands; `data-glass-pick` gives that light to any other control inside.
+// One shape, two canvases: the part inside the anchor's box is drawn beneath its label, the rest
+// in the popup's layer (the top layer included). Both draw the same field, so the seam cannot show.
+// `useGlassPopup({ opening: 'morph' })` is the other way out: the control itself becomes the
+// surface. The same two glasses as above (Button's on the control, Card's on the surface) and
+// the same light, with the surface coming out over the control: it grows from the control's box
+// to its own (round all the way, a little past it, then settled), the control's label softens
+// and goes, its glass gives way to the card and the list comes into focus inside. The surface
+// lies over the control then: give the content `sideOffset={-<the control's height>}`. One
+// canvas, the surface's, draws both glasses while it is out. It closes by a calmer motion of its
+// own: the content goes first, the surface slides back into the control and slows as it lands.
+// `useGlassPopup({ opening: 'grow' })` is the third way: the control's glass is the surface.
+// One shape: the control's outline is thrown towards the surface, wherever the surface lies
+// (below, above or beside the control: no negative `sideOffset`), and swells into it. Along the
+// way and across it, the edge that leads and the size each run on a spring of their own (MENU in
+// engine.ts), so the glass lands past the surface and comes back; it shrinks back into the
+// control as one. The control's label goes at once, and the surface's content comes into focus
+// under the glass, a little larger than it is, and settles. Reversed half way, it carries on from where it is. The press that opens it lights the
+// glass where it landed, and that light fades in its place: it does not widen with the glass as
+// the others' does, and nothing spills past its edge.
+// GlassMenu is built on it.
+// The light of a press follows the kit's rule (above GLOW in engine.ts): the control is a button
+// and takes the flash of a press, which here goes on to open the surface; the surface is a
+// surface, and a press in it is lit by the engine's own light (LIGHT), where it lands. The list
+// of a stretching or a morphing surface keeps its choice light on top of that.
+// Shut, the control is a button: held, it stays shut, swells and is pulled after the pointer
+// (PULL in engine.ts), and the surface opens when the press is let go on it, from wherever the
+// pull has the glass. Let go away from the control, nothing opens.
+// A label that comes back letter by letter: the label of a morphing control goes in
+// <GlassPopupText> (GlassPopover and GlassDropdownMenu do it for their own triggers). The moment
+// its surface is back in, the label returns letter by letter,
+// out of a blur and the dark.
+// Without WebGL2 the surface is a plain frosted panel and the anchor keeps its CSS look.
+// COPY VERBATIM. MIT — https://github.com/bilalgursen/liquid-glass
+
 import { Children, createContext, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
 
 import { drawAround, drawDom } from './dom-snapshot'

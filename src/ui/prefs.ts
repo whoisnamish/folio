@@ -45,3 +45,11 @@ export function useTheme() {
   const resolved: "light" | "dark" = pref === "system" ? (sysDark ? "dark" : "light") : pref;
   return { pref, setPref, resolved };
 }
+
+/** Whether the app is showing its dark look right now, whoever chose it. */
+export function useDark() {
+  const read = () => document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+  const [dark, setDark] = useState(read);
+  useEffect(() => { const f = () => setDark(read()), mq = matchMedia("(prefers-color-scheme: dark)"); addEventListener("folio:theme", f); mq.addEventListener("change", f); return () => { removeEventListener("folio:theme", f); mq.removeEventListener("change", f); }; }, []);
+  return dark;
+}

@@ -3,6 +3,7 @@
  * transaction. Each step waits for the real gesture (a Next button is there too). Shown once per
  * account; Settings can show it again.
  */
+import { Btn, IconBtn } from "../ui/controls.tsx";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { api } from "../api.ts";
@@ -37,7 +38,7 @@ export function Lesson({ onClose }: { onClose: () => void }) {
   return (
     <Sheet closeRef={sheet.ref} title="How Folio works" onClose={finish} variant="plain" layer="lesson">
       <div className="cs-top">
-        <button className="circle" aria-label="Skip" data-tap="lesson-skip" onClick={() => sheet.dismiss()}><Icon name="x" /></button>
+        <IconBtn icon="x" label="Skip" data-tap="lesson-skip" onClick={() => sheet.dismiss()} />
         <div className="ls-segs" role="img" aria-label={`Step ${Math.min(i + 1, STEPS.length + 1)} of ${STEPS.length + 1}`}>{[0, 1, 2, 3].map((n) => <i key={n} className={n < i || (n === i && (ok || last)) ? "on" : ""} />)}</div>
         <span style={{ width: 44 }} aria-hidden="true" />
       </div>
@@ -63,8 +64,8 @@ export function Lesson({ onClose }: { onClose: () => void }) {
         </AnimatePresence>
       </div>
       <div className="ad-bar">
-        {last ? <button className="cs-transfer" onClick={() => { sheet.dismiss(); setTimeout(() => openTxn("new"), 300); }}><Icon name="plus" />Add my first one</button>
-          : <button className={`cs-transfer ${ok ? "" : "quiet"}`} data-tap="lesson-next" onClick={next}>{ok ? "Next" : "Skip this one"}</button>}
+        {last ? <Btn className="primary sheet-go" onClick={() => { sheet.dismiss(); setTimeout(() => openTxn("new"), 300); }}><Icon name="plus" />Add my first one</Btn>
+          : <Btn className={`${ok ? "primary" : ""} sheet-go`} data-tap="lesson-next" onClick={next}>{ok ? "Next" : "Skip this one"}</Btn>}
       </div>
     </Sheet>
   );

@@ -208,3 +208,11 @@ test("ATM withdrawals are cash moved to the Cash wallet, not spending", () => {
   // Seven Bank is the ATM network, not 7-Eleven the shop.
   assert.equal(identifyMerchant("SEVEN BANK").name, "Cash withdrawal");
 });
+
+test("names read like a person wrote them: Bus, Train, GU, no company or city", () => {
+  const is = (raw: string, name: string, category?: string) => { const m = identifyMerchant(raw); assert.equal(m.name, name, raw); if (category) assert.equal(m.category, category, raw); };
+  is("for Bus", "Bus", "transport"); is("Bus", "Bus", "transport");
+  is("for Transit", "Train", "transport"); is("Kita Station → Minami Station", "Train", "transport");
+  is("G U Co Ltd, Springfield, Somewhere", "GU"); is("G U", "GU");
+  assert.equal(identifyMerchant("MARKS, SPENCER").name.includes("Spencer") || /SPENCER/i.test(identifyMerchant("MARKS, SPENCER").name), true, "a two-part name keeps both");
+});

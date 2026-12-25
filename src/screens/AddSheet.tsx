@@ -9,16 +9,38 @@ import { CURRENCIES, decimals, fromMinor } from "../../shared/money.ts";
 import { fmtDate, formatMoney, todayIso } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { haptic } from "../ui/haptics.ts";
-import { Sheet, toast, useLoad, useMedia, useSheetClose } from "../ui/kit.tsx";
+import { Segmented, Sheet, toast, useLoad, useMedia, useSheetClose } from "../ui/kit.tsx";
+import { Btn } from "../ui/controls.tsx";
+import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
 import { MerchantLogo } from "../ui/MerchantLogo.tsx";
-import { CategoryChips, Pill, PillSelect } from "../ui/Pills.tsx";
+import { Pill, PillSelect } from "../ui/Pills.tsx";
 import { markAdded } from "../ui/parts.tsx";
 import { takeHandoff } from "../ui/prefs.ts";
-import { addDay, TYPES } from "./sheets.tsx";
+import { addDay } from "./sheets.tsx";
 
 interface Repeat { merchant: string; amountMinor: number; currency: string; categoryId: number | null; accountId: number | null }
-export function AddSheet({ start, copy, onClose }: { start: "expense" | "income" | "transfer"; copy?: Txn; onClose: () => void }) {
+export type Adding = { start: "expense" | "income" | "transfer"; copy?: Txn };
+/** On a computer it's a window; on a phone it unfolds out of the + (AddPopover). */
+export function AddSheet({ start, copy, onClose }: Adding & { onClose: () => void }) {
   const sheet = useSheetClose(onClose);
+  return <Sheet closeRef={sheet.ref} title="New transaction" onClose={onClose} variant="plain" layer="add"><AddForm start={start} copy={copy} done={() => sheet.dismiss()} /></Sheet>;
+}
+/** The + itself: the library's popover, so the button opens into the form and folds back into the +. */
+export default function AddPopover({ adding, setAdding }: { adding: Adding | null; setAdding: (a: Adding | null) => void }) {
+  const last = useRef<Adding>({ start: "expense" }); if (adding) last.current = adding;
+  return (
+    <GlassPopover open={!!adding} onOpenChange={(o) => setAdding(o ? { start: "expense" } : null)} tempo="quick" from="bottom">
+      <GlassPopoverTrigger className="fab bg-[var(--ctl)]" data-tour="add" aria-label="Add a transaction"><Icon name="plus" /></GlassPopoverTrigger>
+      <GlassPopoverContent over="edge" side="top" align="end" className="pop add-pop">
+        <GlassPopoverTitle className="sr">New transaction</GlassPopoverTitle>
+        <AddForm key={adding ? "on" : "off"} {...last.current} done={() => setAdding(null)} />
+      </GlassPopoverContent>
+    </GlassPopover>
+  );
+}
+
+function AddForm({ start, copy, done }: Adding & { done: () => void }) {
+  const sheet = { dismiss: done };
   const { user, accounts, categories, refresh, openImport } = useApp();
   const quick = useLoad(() => api<{ accountId: number | null; repeats: Repeat[] }>("/quick"), []);
   const handed = useRef<string | null | undefined>(undefined);
@@ -109,57 +131,44 @@ export function AddSheet({ start, copy, onClose }: { start: "expense" | "income"
   const today = todayIso();
   const dayLabel = f.date === today ? "Today" : f.date === addDay(today, -1) ? "Yesterday" : fmtDate(f.date, { day: "numeric", month: "short" });
   const acct = accounts.map((a) => ({ value: String(a.id), label: `${a.name}${a.last4 ? ` ••${a.last4}` : ""}` }));
+  const kinds = [{ value: "expense", label: "Spent" }, { value: "income", label: "Income" }, { value: "transfer", label: "Transfer" }, ...(["refund", "withdrawal"].includes(f.type) ? [{ value: f.type, label: f.type === "refund" ? "Refund" : "Cash" }] : [])];
   return (
-    <Sheet closeRef={sheet.ref} title="New transaction" onClose={onClose} variant="plain" layer="add">
-      <div className={`ad ${typing && touch ? "typing" : ""}`}>
-        <div className="cs-top">
-          <button className="circle" aria-label="Close" data-tap="sheet-close" onClick={() => sheet.dismiss()}><Icon name="x" /></button>
-          <PillSelect label="Type" chevron="updown" value={f.type} onChange={(type) => setF({ ...f, type, categoryId: 0 })} options={TYPES.map((x) => ({ value: x.value as string, label: x.value === "expense" ? "Spent" : x.label }))} />
-          <button className="circle" aria-label="Paste a bank message instead" data-tap="add-paste" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" /></button>
-        </div>
-
-        <div className="xp-hero">
-          <div className="xp-amount num" role="status" aria-label={`Amount ${symbol}${shown}`}><span aria-hidden="true">{symbol}</span><i className={f.amount ? "" : "none"}>{shown}</i></div>
-          <input className="xp-name" value={f.merchant} maxLength={80} onChange={(e) => setF({ ...f, merchant: e.target.value })} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={blur} enterKeyHint="done"
-            aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"} placeholder={cash ? "Cash withdrawal" : f.type === "transfer" ? "What for? Optional" : f.type === "income" ? "Who paid you? Optional" : "Where? Optional"} />
-        </div>
-
-        {f.type === "expense" && repeats.length > 0 && (
-          <div className="ad-line" role="group" aria-label={amountOk ? "Shops you use" : "Add again"} data-no-pull>
-            {repeats.map((r) => (
-              <button key={r.merchant} className="ad-rep" data-tap="add-repeat" aria-pressed={f.merchant === r.merchant} onPointerDown={(e) => typing && e.preventDefault()} onClick={() => repeat(r)} aria-label={amountOk ? `At ${r.merchant}` : `Add ${r.merchant} ${formatMoney(r.amountMinor, r.currency)} again`}>
-                <MerchantLogo merchant={r.merchant} className="ic" fallback={<span className="ic"><Icon name={categories.find((c) => c.id === r.categoryId)?.icon ?? "bag"} /></span>} />
-                <span>{r.merchant}</span>{!amountOk && <small className="num">{formatMoney(r.amountMinor, r.currency)}</small>}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="ad-line" data-no-pull>
-          <PillSelect icon={cash || f.type === "transfer" ? "swap" : "card"} label="Account" value={f.accountId} onChange={(accountId) => { chose.current = true; setF({ ...f, accountId }); }}
-            options={[{ value: "", label: cash ? "Withdrawn from…" : f.type === "transfer" ? "From…" : f.type === "income" || f.type === "refund" ? "Into…" : "No card" }, ...acct]} />
-          {f.type === "transfer" && <PillSelect icon="wallet" label="To" value={f.transferAccountId} onChange={(transferAccountId) => setF({ ...f, transferAccountId })} options={[{ value: "", label: "To…" }, ...acct.filter((a) => a.value !== f.accountId)]} />}
-          <Pill icon="calendar" label={dayLabel}><input type="date" className="xp-date" value={f.date} aria-label="Date" onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} /></Pill>
-          <PillSelect icon="globe" label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency, amount: decimals(currency) ? f.amount : f.amount.split(".")[0] })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
-          <button className="xp-pill" aria-expanded={note} onClick={() => setNote(!note)}><Icon name="pencil" />Note</button>
-        </div>
-        {note && <input className="xp-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={blur} enterKeyHint="done" placeholder="Add a note" aria-label="Note" maxLength={300} />}
-
-        {spend && <div className="ad-cats" data-no-pull><CategoryChips label="Category" first={99} categories={cats} selected={f.categoryId ? [f.categoryId] : []} onChange={(ids) => setF({ ...f, categoryId: ids[0] ?? 0 })} /></div>}
-        {cash && <p className="xp-hint">Moves money into your Cash wallet. It isn't counted as spending.</p>}
-        {f.type === "transfer" && <p className="xp-hint">Moves money between your accounts. It isn't counted as spending.</p>}
-
-        <div className="ad-keys" role="group" aria-label="Amount keypad">
-          {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map((k) => (
-            <button key={k} data-tap="add-key" onClick={() => key(k)} aria-label={k === "del" ? "Delete" : k} disabled={k === "." && !dec}>{k === "del" ? <Icon name="back" /> : k}</button>
+    <div className={`ad ${typing && touch ? "typing" : ""}`}>
+      <Segmented label="Type" value={f.type} onChange={(type) => setF({ ...f, type, categoryId: 0 })} options={kinds} />
+      <div className="xp-hero">
+        <div className="xp-amount num" role="status" aria-label={`Amount ${symbol}${shown}`}><span aria-hidden="true">{symbol}</span><i className={f.amount ? "" : "none"}>{shown}</i></div>
+        <input className="xp-name" value={f.merchant} maxLength={80} onChange={(e) => setF({ ...f, merchant: e.target.value })} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={blur} enterKeyHint="done"
+          aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"} placeholder={cash ? "Cash withdrawal" : f.type === "transfer" ? "What for?" : f.type === "income" ? "Who paid you?" : "Where?"} />
+      </div>
+      {f.type === "expense" && repeats.length > 0 && (
+        <div className="ad-line" role="group" aria-label={amountOk ? "Shops you use" : "Add again"} data-no-pull>
+          {repeats.map((r) => (
+            <button key={r.merchant} className="ad-rep" aria-pressed={f.merchant === r.merchant} onPointerDown={(e) => typing && e.preventDefault()} onClick={() => repeat(r)} aria-label={amountOk ? `At ${r.merchant}` : `Add ${r.merchant} ${formatMoney(r.amountMinor, r.currency)} again`}>
+              <MerchantLogo merchant={r.merchant} className="ic" fallback={<span className="ic"><Icon name={r.merchant === "Bus" ? "bus" : r.merchant === "Train" ? "train" : categories.find((c) => c.id === r.categoryId)?.icon ?? "bag"} /></span>} />
+              <span>{r.merchant}</span>{!amountOk && <small className="num">{formatMoney(r.amountMinor, r.currency)}</small>}
+            </button>
           ))}
         </div>
-        {error && <p className="error" role="alert" style={{ textAlign: "center" }}>{error}</p>}
-        <div className="ad-bar">
-          {dup ? <button className="cs-transfer" onClick={() => save(dup, true)}>Add it anyway</button>
-            : <button className="cs-transfer" data-tap="add-save" disabled={!amountOk || busy} onClick={() => save()}><Icon name="check" />{amountOk ? `Save ${symbol}${shown}` : "Save"}</button>}
-        </div>
+      )}
+      <div className="ad-line ad-meta" data-no-pull>
+        <PillSelect icon={f.type === "transfer" ? "swap" : "card"} label="Account" value={f.accountId} onChange={(accountId) => { chose.current = true; setF({ ...f, accountId }); }}
+          options={[{ value: "", label: f.type === "transfer" ? "From…" : f.type === "income" || f.type === "refund" ? "Into…" : "No card" }, ...acct]} />
+        {f.type === "transfer" && <PillSelect icon="wallet" label="To" value={f.transferAccountId} onChange={(transferAccountId) => setF({ ...f, transferAccountId })} options={[{ value: "", label: "To…" }, ...acct.filter((a) => a.value !== f.accountId)]} />}
+        {spend && <PillSelect icon={cats.find((c) => c.id === f.categoryId)?.icon ?? "grid"} label="Category" value={String(f.categoryId || "")} onChange={(v) => setF({ ...f, categoryId: Number(v) || 0 })} options={[{ value: "", label: "Automatic" }, ...cats.filter((c) => c.key !== "uncategorised").map((c) => ({ value: String(c.id), label: c.name.split(" / ")[0] }))]} />}
+        <Pill icon="calendar" label={dayLabel}><input type="date" className="xp-date" value={f.date} aria-label="Date" onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} /></Pill>
+        <PillSelect icon="globe" label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency, amount: decimals(currency) ? f.amount : f.amount.split(".")[0] })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+        <button type="button" className="xp-pill" aria-expanded={note} onClick={() => setNote(!note)}><Icon name="note" />Note</button>
+        <button type="button" className="xp-pill" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" />Paste a message</button>
       </div>
-    </Sheet>
+      {note && <input className="xp-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={blur} enterKeyHint="done" placeholder="Add a note" aria-label="Note" maxLength={300} />}
+      <div className="ad-keys" role="group" aria-label="Amount keypad">
+        {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map((k) => (
+          <button type="button" key={k} onClick={() => key(k)} aria-label={k === "del" ? "Delete" : k} disabled={k === "." && !dec}>{k === "del" ? <Icon name="back" /> : k}</button>
+        ))}
+      </div>
+      {error && <p className="error" role="alert" style={{ textAlign: "center" }}>{error}</p>}
+      {dup ? <Btn className="btn primary block" onClick={() => save(dup, true)}>Add it anyway</Btn>
+        : <Btn className="btn primary block" disabled={!amountOk || busy} onClick={() => save()}>{amountOk ? `Save ${symbol}${shown}` : "Save"}</Btn>}
+    </div>
   );
 }

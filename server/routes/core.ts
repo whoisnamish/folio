@@ -6,7 +6,7 @@ import { suggestTheme } from "../../shared/cardThemes.js";
 import { MAX_WATCH, SYMBOL_RE } from "../../shared/tradingview.js";
 import { encrypt, randomToken, sha256, verifyPassword } from "../crypto.js";
 import { CURRENCIES, convertMinor, toMinor } from "../../shared/money.js";
-import { identifyMerchant, merchantKey } from "../../shared/merchants.js";
+import { identifyMerchant, merchantKey, plainMerchant, rideRoute } from "../../shared/merchants.js";
 import { messagesFromFile, splitMessages } from "../../shared/sms.js";
 import { categoryByKey, ensureWallet, fingerprint, findDuplicate, importMessages, previewMessages, resolveCategory, type IncomingSms } from "../services/ingest.js";
 import { homeInsights } from "../services/insights.js";
@@ -82,6 +82,12 @@ core.patch("/me", h(async (req, res) => {
   if (b.accent !== undefined) {
     if (!ACCENTS.some((a) => a.key === b.accent)) bad("Unknown colour.");
     await run("UPDATE users SET accent=? WHERE id=?", b.accent, u.id);
+  }
+  // A photo: a small picture the phone has already shrunk, nothing else.
+  if (b.avatar !== undefined) {
+    const a = b.avatar === null ? null : String(b.avatar);
+    if (a !== null && (a.length > 90_000 || !/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(a))) bad("That picture can't be used. Try another one.");
+    await run("UPDATE users SET avatar=? WHERE id=?", a, u.id);
   }
   // Setup answers merge into what's stored; only known keys and values are kept.
   let profile: Profile = parseProfile(u.profile);
@@ -459,6 +465,8 @@ export async function queryTransactions(user: User, q: Record<string, unknown>, 
 }
 core.get("/transactions", h(async (req, res) => res.json({ transactions: await queryTransactions(req.user, req.query as any) })));
 
+/** A new name without the trimmings; SHOUTING becomes Title Case, anything typed with care is left alone. */
+const tidyName = (raw: string) => { const p = plainMerchant(raw); return p.length > 3 && p === p.toUpperCase() && /[A-Z]/.test(p) ? p.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, c) => a + c.toUpperCase()) : p; };
 async function txnFields(req: Request, prev?: any) {
   const b = req.body, uid = req.user.id;
   // A cash withdrawal moves money from the card into the Cash wallet; it is not spending.
@@ -492,7 +500,7 @@ async function txnFields(req: Request, prev?: any) {
   }
   const last4 = accountId ? (await get<{ last4: string | null }>("SELECT last4 FROM accounts WHERE id = ?", accountId))?.last4 : null;
   return {
-    type, currency, amountMinor, date, time, merchant: b.merchant !== undefined && ident.known ? ident.name : merchantRaw, key, accountId, transferId: toId, categoryId, subcategory,
+    type, currency, amountMinor, date, time, merchant: b.merchant !== undefined && ident.known ? ident.name : b.merchant !== undefined && !prev ? tidyName(merchantRaw) : merchantRaw, key, accountId, transferId: toId, categoryId, subcategory,
     note: b.note !== undefined ? text(b.note, 300) || null : prev?.note ?? null,
     fp: fingerprint({ last4, accountId, amountMinor, currency, date, merchantKey: key, type }),
   };
@@ -509,6 +517,7 @@ export async function addTransaction(user: User, body: any, source: "manual" | "
     `INSERT INTO transactions(user_id,account_id,transfer_account_id,type,amount_minor,currency,date,time,merchant,merchant_key,category_id,subcategory,note,source,fingerprint,raw_sms,created_at,updated_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     user.id, f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, source, f.fp, raw, t, t);
+  if (body.descriptor && source === "wallet") await run("UPDATE transactions SET raw_descriptor = ? WHERE id = ?", text(body.descriptor, 120), id);
   const out = await oneTxn(id, user);
   // Tell every device on the account (and run the budget check) that something was added.
   await afterTransactions((await userRow(user.id))!, [{ merchant: out.merchant, merchantKey: f.key, amountMinor: f.amountMinor, currency: f.currency, type: f.type, date: f.date,
@@ -542,6 +551,11 @@ export function readWalletNotice(t: string, cards: string[] = []) {
   if (m[1] || /\bcredit\b|\badded\b|top.?up|チャージ|refund|返金|received/i.test(all)) return { incoming: true as const };
   const amount = m[0].replace(/^\+/, "").trim();
   const rest = lines.map((l) => l.replace(AMOUNT_RE, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  // A Suica ride: "¥590 for Transit / Kita Station → Minami Station", or "¥210 for Bus". The card,
+  // when it's named, is the line that says neither.
+  const ride = rest.find((l) => /^for (transit|bus|train)$/i.test(l)), route = rest.map(rideRoute).find(Boolean) ?? null;
+  if (ride || route) return { amount, card: rest.find((l) => l !== ride && !rideRoute(l)) ?? "Suica", merchant: ride && /bus/i.test(ride) ? "Bus" : "Train", route };
+  if (rest.some((l) => /^purchase$/i.test(l))) return { amount, card: rest.find((l) => !/^purchase$/i.test(l)) ?? "Suica", merchant: "" };
   // With a card line and a merchant line, the card comes first.
   if (rest.length > 1) return { amount, card: rest[0], merchant: rest[1] };
   // All on one line ("Axis Bank Suica"): take off the card's name, or a bank's, from the front.
@@ -572,7 +586,7 @@ export async function walletTransaction(user: User, b: any) {
     const names = owned.flatMap((a) => [a.name, a.bank ?? "", a.name.split(" ").slice(0, 2).join(" ")]);
     const n = readWalletNotice(rawText, names);
     if (n && "incoming" in n) return { ignored: "money in, not a purchase" as const };
-    if (n) b = { ...b, amount: n.amount, merchant: String(b.merchant ?? "").trim() || n.merchant, card: String(b.card ?? "").trim() || n.card };
+    if (n) b = { ...b, route: (n as any).route ?? null, amount: n.amount, merchant: String(b.merchant ?? "").trim() || n.merchant, card: String(b.card ?? "").trim() || n.card };
   }
   const raw = String(b?.amount || "").slice(0, 40);
   const card = text(b?.card, 80);
@@ -601,6 +615,7 @@ export async function walletTransaction(user: User, b: any) {
       body.date = `${parts.year}-${parts.month}-${parts.day}`; body.time = `${parts.hour}:${parts.minute}`;
     } catch { /* unknown zone: the server's date */ }
   }
+  if (b?.route) body.descriptor = String(b.route).slice(0, 120);
   // No shop named: file it as uncategorised and flag it for a check, rather than guess.
   if (unknownShop && body.type === "expense") body.categoryId = (await categoryByKey(user.id, "uncategorised")).id;
   const r = await addTransaction(user, body, "wallet", rawText);

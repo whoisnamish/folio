@@ -1,3 +1,4 @@
+import { Btn, HeadBtn, IconBtn, Select, TextInput } from "../ui/controls.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { haptic } from "../ui/haptics.ts";
 import { motion } from "motion/react";
@@ -5,6 +6,7 @@ import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES } from "../../shared/money.ts";
 import { formatMoney, pct, plain, relTime, signed } from "../format.ts";
+import { ShareLogo } from "../ui/ShareLogo.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Empty, Field, Notice, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { CountUp } from "../ui/motion.tsx";
@@ -16,7 +18,6 @@ import { MarketStock } from "./Market.tsx";
 const RANGES = ["1W", "1M", "3M", "1Y"] as const;
 type Range = (typeof RANGES)[number];
 const cls = (n: number | null | undefined) => (n == null || n === 0 ? "muted" : n > 0 ? "pos" : "neg");
-const initials = (s: string) => s.replace(/[^A-Z0-9]/gi, "").slice(0, 2).toUpperCase();
 const MASK = "••••••";
 
 export function Invest() {
@@ -35,8 +36,8 @@ export function Invest() {
     <header className="top-bar" data-tour="invest">
       <h1 className="page-title">Invest</h1>
       <div className="row" style={{ gap: 8 }}>
-        <button className="circle-btn" aria-label="Add a share you own" onClick={() => setEdit("new")}><Icon name="plus" /></button>
-        <button className="hb" data-tap="market" onClick={() => go("market")}><Icon name="trend" />Market</button>
+        <IconBtn icon="plus" label="Add a share you own" onClick={() => setEdit("new")} />
+        <HeadBtn icon="trend" data-tap="market" onClick={() => go("market")}>Market</HeadBtn>
       </div>
     </header>
   );
@@ -60,8 +61,8 @@ export function Invest() {
         <div className="card"><Empty icon="trend" title="Nothing invested yet">
           <p className="subhead"><Spare /></p>
           <div className="row" style={{ gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-            <button className="btn primary small" onClick={() => go("market")}>See the market</button>
-            <button className="btn tinted small" onClick={() => setEdit("new")}>Add a share I own</button>
+            <Btn className="btn primary small" onClick={() => go("market")}>See the market</Btn>
+            <Btn className="btn tinted small" onClick={() => setEdit("new")}>Add a share I own</Btn>
           </div>
         </Empty></div>
       ) : (<>
@@ -87,7 +88,7 @@ export function Invest() {
           </div>
           {movers.length ? <div className="mover-list">{movers.map((h: any) => (
             <button className="gl-card mover" key={h.id} onClick={() => setStock(h.symbol)}>
-              <span className="between"><span className="logo">{initials(bare(h.symbol))}</span><span className={`num ${cls(h.dayChangePct)}`} style={{ fontWeight: 650, fontSize: 14 }}>{pct(h.dayChangePct)}</span></span>
+              <span className="between"><ShareLogo symbol={h.symbol} /><span className={`num ${cls(h.dayChangePct)}`} style={{ fontWeight: 650, fontSize: 14 }}>{pct(h.dayChangePct)}</span></span>
               <span><span className="sym" style={{ display: "block" }}>{bare(h.symbol)}</span><span className="nm truncate" style={{ display: "block" }}>{h.name}</span></span>
               <span className="px num">{plain(h.price, h.currency)}</span>
             </button>
@@ -99,7 +100,7 @@ export function Invest() {
           <div className="list rows2">
             {data.holdings.map((h: any) => (
               <button className="r" key={h.id} onClick={() => (h.currency === "INR" && h.price != null ? setStock(h.symbol) : setEdit(h))}>
-                <span className="stock-logo">{initials(bare(h.symbol))}</span>
+                <ShareLogo symbol={h.symbol} />
                 <span className="rt">{h.name && h.name !== h.symbol ? h.name : bare(h.symbol)}<small>{h.quantity} shares · avg {plain(h.avgPrice, h.currency)}{h.plan ? ` · ${h.plan}` : ""}</small></span>
                 <span style={{ textAlign: "right" }}>
                   <span className="num" style={{ display: "block", fontWeight: 600 }}>{hide ? "••••" : h.value != null ? plain(h.value, h.currency) : plain(h.cost, h.currency)}</span>
@@ -115,7 +116,7 @@ export function Invest() {
         <div className="sec-head"><h2>Market watch</h2><button onClick={() => setMarket(true)}>{watch.length ? "Edit" : "Add"}</button></div>
         {watch.length > 0
           ? <div className="panel" style={{ padding: 10, overflow: "hidden" }}><TradingViewWidget symbols={watch} /></div>
-          : <div className="card"><Empty icon="trend" title="Watch your markets"><p className="footnote muted">Paste a TradingView link to a stock, index or crypto and its live chart shows here.</p><button className="btn tinted small" onClick={() => setMarket(true)}>Add a TradingView link</button></Empty></div>}
+          : <div className="card"><Empty icon="trend" title="Watch your markets"><p className="footnote muted">Paste a TradingView link to a stock, index or crypto and its live chart shows here.</p><Btn className="btn tinted small" onClick={() => setMarket(true)}>Add a TradingView link</Btn></Empty></div>}
       </section>
       {market && <MarketSheet onClose={() => setMarket(false)} />}
       {stock && <MarketStock symbol={bare(stock)} holding={data.holdings.find((h: any) => h.symbol === stock)} onClose={() => setStock(null)} onEdit={() => { const h = data.holdings.find((x: any) => x.symbol === stock); setStock(null); setEdit(h); }} />}
@@ -202,7 +203,7 @@ export function BuySheet({ symbol, price, holding, onClose }: { symbol: string; 
       <div className="pad">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map((k) => <button key={k} onClick={() => key(k)} aria-label={k === "del" ? "Delete" : k}>{k === "del" ? <Icon name="back" /> : k}</button>)}
       </div>
-      <button className="btn primary block" disabled={!(shares > 0) || busy} onClick={save}>{busy ? "Saving…" : shares > 0 ? `Record buy of ₹${n.toLocaleString("en-IN")}` : "Enter an amount"}</button>
+      <Btn className="btn primary block" disabled={!(shares > 0) || busy} onClick={save}>{busy ? "Saving…" : shares > 0 ? `Record buy of ₹${n.toLocaleString("en-IN")}` : "Enter an amount"}</Btn>
     </Sheet>
   );
 }
@@ -222,21 +223,21 @@ function HoldingSheet({ holding, onClose }: { holding: any | "new"; onClose: () 
     await api(`/holdings/${h.id}`, { method: "DELETE" }); refresh(); toast("Holding removed"); sheet.dismiss();
   }
   return (
-    <Sheet closeRef={sheet.ref} title={h ? h.symbol : "New holding"} onClose={onClose} action={<button className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</button>}>
+    <Sheet closeRef={sheet.ref} title={h ? h.symbol : "New holding"} onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</Btn>}>
       <div className="form-row">
-        <Field label="NSE symbol"><input className="input" value={f.symbol} onChange={(e) => setF({ ...f, symbol: e.target.value.toUpperCase() })} placeholder="e.g. RELIANCE" autoCapitalize="characters" autoFocus={!h} /></Field>
-        <Field label="Currency"><select className="input" value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
+        <Field label="NSE symbol"><TextInput className="input" value={f.symbol} onChange={(e) => setF({ ...f, symbol: e.target.value.toUpperCase() })} placeholder="e.g. RELIANCE" autoCapitalize="characters" autoFocus={!h} /></Field>
+        <Select label="Currency" value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
       </div>
-      <Field label="Company name"><input className="input" value={f.name} onChange={set("name")} placeholder="Optional" /></Field>
+      <Field label="Company name"><TextInput className="input" value={f.name} onChange={set("name")} placeholder="Optional" /></Field>
       <div className="form-row">
-        <Field label="Quantity"><input className="input num" inputMode="decimal" value={f.quantity} onChange={set("quantity")} /></Field>
-        <Field label="Average price"><input className="input num" inputMode="decimal" value={f.avgPrice} onChange={set("avgPrice")} /></Field>
+        <Field label="Quantity"><TextInput className="input num" inputMode="decimal" value={f.quantity} onChange={set("quantity")} /></Field>
+        <Field label="Average price"><TextInput className="input num" inputMode="decimal" value={f.avgPrice} onChange={set("avgPrice")} /></Field>
       </div>
-      <Field label="Your plan"><input className="input" list="holding-plans" value={f.plan} onChange={set("plan")} placeholder="e.g. Long-term keep, Watch, Buy more" maxLength={60} /></Field>
+      <Field label="Your plan"><TextInput className="input" list="holding-plans" value={f.plan} onChange={set("plan")} placeholder="e.g. Long-term keep, Watch, Buy more" maxLength={60} /></Field>
       <datalist id="holding-plans"><option value="Long-term keep" /><option value="Watch" /><option value="Buy more" /><option value="Sell at target" /></datalist>
       <p className="footnote muted">Use the NSE symbol, like INFY. Shares on NSE get today's price; others are shown at cost.</p>
       {error && <p className="error" role="alert">{error}</p>}
-      {h && <button className="btn danger block" onClick={remove}><Icon name="trash" />Remove holding</button>}
+      {h && <Btn className="btn danger block" onClick={remove}><Icon name="trash" />Remove holding</Btn>}
     </Sheet>
   );
 }

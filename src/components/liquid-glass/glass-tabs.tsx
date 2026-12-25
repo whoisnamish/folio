@@ -1,3 +1,20 @@
+'use client'
+
+// GlassTabs — a segmented control whose selection slides as a liquid glass lens.
+//
+//   const [view, setView] = useState('week')
+//   <GlassTabs
+//     aria-label="Range"
+//     value={view}
+//     onValueChange={setView}
+//     options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]}
+//   />
+//
+// Behaviour comes from UI SDK's segmented control: a radiogroup with one tab stop, arrow
+// keys that move the selection, and a hidden radio per option so `name` submits with a
+// form. Needs @ui-sdk/core and @ui-sdk/react. Colours come from the classes below:
+// change `highlightClassName` to recolour the lens. COPY VERBATIM. MIT.
+
 import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import type { ReactNode } from 'react'
 

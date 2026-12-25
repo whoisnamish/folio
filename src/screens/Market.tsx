@@ -3,11 +3,13 @@
  * and every other tool NSE offers. The data's own time is on everything; up and down are said with a
  * sign and a word, not colour alone.
  */
+import { Btn, IconBtn, TextInput } from "../ui/controls.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { NSE_NAMES } from "../../shared/nseNames.ts";
 import { pct, plain, signed } from "../format.ts";
+import { ShareLogo } from "../ui/ShareLogo.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Empty, Segmented, Sheet, Skeleton, useLoad, useSheetClose } from "../ui/kit.tsx";
 import { BuySheet, LineChart } from "./Invest.tsx";
@@ -37,10 +39,10 @@ export function Market() {
   return (
     <div className="screen stack mk" style={{ gap: 20 }}>
       <header className="top-bar">
-        <div className="row" style={{ gap: 10 }}><button className="circle-btn" aria-label="Back to Invest" onClick={() => go("invest")}><Icon name="back" /></button><h1 className="page-title">Market</h1></div>
+        <div className="row" style={{ gap: 10 }}><IconBtn icon="back" label="Back to Invest" onClick={() => go("invest")} /><h1 className="page-title">Market</h1></div>
         {idx.data && <span className="mk-time">{idx.data.stale ? "Last saved, " : ""}{nseAt(main[0]?.timeVal) || at(idx.data.fetchedAt)}</span>}
       </header>
-      <div className="search"><Icon name="search" /><input className="input" type="search" placeholder="Search a share, like Infosys" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search shares" autoCapitalize="off" autoCorrect="off" /></div>
+      <div className="search"><TextInput className="input" type="search" placeholder="Search a share, like Infosys" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search shares" autoCapitalize="off" autoCorrect="off" /></div>
       {q.trim() ? <Search q={q.trim()} onPick={setStock} /> : <>
         <section aria-label="Main indices">
           {idx.error && <p className="error">{idx.error}</p>}
@@ -51,7 +53,7 @@ export function Market() {
         </section>
         <section aria-label="Movers in the Nifty 50">
           <div className="sec-head"><h2>Nifty 50 movers</h2><div style={{ width: 190 }}><Segmented label="Movers" value={side} onChange={setSide} options={[{ value: "gainers", label: "Gainers" }, { value: "losers", label: "Losers" }]} /></div></div>
-          {mv.error && <p className="error">{mv.error}</p>}
+          {mv.error && !idx.error && <p className="error">{mv.error}</p>}
           {!mv.data && !mv.error && <Skeleton h={300} />}
           {mv.data && <div className="panel" style={{ padding: "6px 10px" }}>{rows.map((s) => <StockRow key={s.symbol} symbol={s.symbol} price={s.ltp} change={s.perChange} onClick={() => setStock(s.symbol)} />)}{rows.length === 0 && <Empty icon="trend" title={side === "gainers" ? "Nothing is up" : "Nothing is down"} />}</div>}
           {mv.data && <p className="mk-foot">{mv.data.stale ? "Last saved copy. " : ""}Checked {at(mv.data.data.gainersUpdatedAt ?? mv.data.fetchedAt)}. The market is open Monday to Friday, 9:15 to 15:30 IST; outside that these are the last trading day's.</p>}
@@ -69,7 +71,7 @@ const Arrow = ({ n }: { n: number | null | undefined }) => (n ? <Icon name={n > 
 function StockRow({ symbol, price, change, note, onClick }: { symbol: string; price?: number | null; change?: number | null; note?: string; onClick: () => void }) {
   return (
     <button className="tx" data-tap="share" onClick={onClick}>
-      <span className="ic mk-ic">{symbol.replace(/[^A-Z0-9]/g, "").slice(0, 2)}</span>
+      <ShareLogo symbol={symbol} className="ic" />
       <span className="t"><b>{NSE_NAMES[symbol] ?? symbol}</b><small>{note ?? symbol}</small></span>
       <span className="a">{price != null && <b className="num">{plain(price, "INR")}</b>}{change != null && <small className={`num ${cls(change)}`}><Arrow n={change} />{pct(change)}</small>}</span>
     </button>
@@ -105,7 +107,7 @@ export function MarketStock({ symbol, holding, onEdit, onClose }: { symbol: stri
   const q = data?.quote, spot = q && q.high52 && q.low52 ? Math.max(0, Math.min(100, ((q.last - q.low52) / (q.high52 - q.low52)) * 100)) : null;
   return (
     <Sheet closeRef={sheet.ref} title={symbol} onClose={onClose} variant="plain" layer="share">
-      <div className="cs-top"><button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="x" /></button><div className="cs-month"><span>{symbol}</span></div><span style={{ width: 44 }} aria-hidden="true" /></div>
+      <div className="cs-top"><IconBtn icon="x" label="Close" onClick={() => sheet.dismiss()} /><div className="cs-month"><span>{symbol}</span></div><span style={{ width: 44 }} aria-hidden="true" /></div>
       {error && <Empty icon="search" title={/not found/i.test(error) ? `NSE has no share called ${symbol}` : "No price right now"}><p className="footnote muted">{error}</p></Empty>}
       {!q && !error && <Skeleton h={360} />}
       {q && <>
@@ -117,7 +119,7 @@ export function MarketStock({ symbol, holding, onEdit, onClose }: { symbol: stri
         {spot != null && <div className="mk-range"><div className="between"><span>52-week low<b className="num">{plain(q.low52, "INR")}</b></span><span style={{ textAlign: "right" }}>52-week high<b className="num">{plain(q.high52, "INR")}</b></span></div><div className="mk-bar"><i style={{ left: `${spot}%` }} /></div></div>}
         {holding && <div className="cs-rows mk-own"><div><span>You own</span><b className="num">{holding.quantity} at {plain(holding.avgPrice, "INR")}</b></div>{holding.gain != null && <div><span>Your gain</span><b className={`num ${cls(holding.gain)}`}>{signed(holding.gain, "INR")}</b></div>}</div>}
         <p className="mk-foot">Data from NSE. For information only, not investment advice.</p>
-        <div className="ad-bar"><button className="cs-transfer" onClick={() => setBuy(true)}><Icon name="plus" />{holding ? "Bought more" : "I own this"}</button>{onEdit && <button className="cs-add" aria-label="Edit holding" onClick={onEdit}><Icon name="pencil" /></button>}</div>
+        <div className="ad-bar"><Btn className="primary sheet-go" onClick={() => setBuy(true)}><Icon name="plus" />{holding ? "Bought more" : "I own this"}</Btn>{onEdit && <IconBtn className="sheet-more" icon="pencil" label="Edit holding" onClick={onEdit} />}</div>
       </>}
       {buy && q && <BuySheet symbol={symbol} price={q.last} holding={holding} onClose={() => { setBuy(false); }} />}
     </Sheet>
@@ -136,10 +138,10 @@ function Tools({ onClose }: { onClose: () => void }) {
   const list = (data?.tools ?? []).filter((t) => `${t.name} ${words(t.name)}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <Sheet closeRef={sheet.ref} title="All NSE data" onClose={onClose} variant="plain" layer="nse-tools">
-      <div className="cs-top"><button className="circle" aria-label="Close" onClick={() => sheet.dismiss()}><Icon name="x" /></button><div className="cs-month"><span>All NSE data</span></div><span style={{ width: 44 }} aria-hidden="true" /></div>
+      <div className="cs-top"><IconBtn icon="x" label="Close" onClick={() => sheet.dismiss()} /><div className="cs-month"><span>All NSE data</span></div><span style={{ width: 44 }} aria-hidden="true" /></div>
       {error && <p className="error">{error}</p>}
       {!data && !error && <Skeleton h={400} />}
-      {data && <div className="search"><Icon name="search" /><input className="input" type="search" placeholder="Find a tool" aria-label="Find a tool" value={q} onChange={(e) => setQ(e.target.value)} /></div>}
+      {data && <div className="search"><TextInput className="input" type="search" placeholder="Find a tool" aria-label="Find a tool" value={q} onChange={(e) => setQ(e.target.value)} /></div>}
       {(["live", "history"] as const).map((s) => { const ts = list.filter((t) => t.server === s); return ts.length > 0 && (
         <section key={s}><div className="day-head"><span>{s === "live" ? "Live, a few minutes behind" : "End of day, about five years"}</span></div>
           <div className="panel" style={{ padding: "6px 10px" }}>{ts.map((t) => <button className="tx bl" key={t.name} onClick={() => setTool(t)}><span className="t"><b>{words(t.name)}</b><small className="mk-2">{t.description.split(/\n|(?<=\.)\s/)[0]}</small></span><Icon name="chevron" className="chev" /></button>)}</div></section>); })}
@@ -164,11 +166,11 @@ function ToolSheet({ tool, onClose }: { tool: Tool; onClose: () => void }) {
   useEffect(() => { if (!props.length) run(); }, []);
   return (
     <Sheet closeRef={sheet.ref} title={words(tool.name)} onClose={onClose} variant="plain" layer="nse-tool">
-      <div className="cs-top"><button className="circle" aria-label="Back" onClick={() => sheet.dismiss()}><Icon name="back" /></button><div className="cs-month"><span className="truncate">{words(tool.name)}</span></div><span style={{ width: 44 }} aria-hidden="true" /></div>
+      <div className="cs-top"><IconBtn icon="back" label="Back" onClick={() => sheet.dismiss()} /><div className="cs-month"><span className="truncate">{words(tool.name)}</span></div><span style={{ width: 44 }} aria-hidden="true" /></div>
       <p className="mk-desc">{tool.description.split("\n")[0]}</p>
       <form className="stack" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); run(); }}>
-        {props.map(([k, p]) => <label className="field" key={k}><span>{label(k)}</span><input className="input" inputMode={p.type === "integer" ? "numeric" : undefined} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /><small className="footnote muted">{p.description}</small></label>)}
-        <button className="btn primary block" disabled={busy}>{busy ? "Asking NSE…" : "Run"}</button>
+        {props.map(([k, p]) => <label className="field" key={k}><span>{label(k)}</span><TextInput className="input" inputMode={p.type === "integer" ? "numeric" : undefined} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /><small className="footnote muted">{p.description}</small></label>)}
+        <Btn className="btn primary block" disabled={busy}>{busy ? "Asking NSE…" : "Run"}</Btn>
       </form>
       {error && <p className="error" role="alert">{error}</p>}
       {res && <Answer r={res} />}
@@ -191,7 +193,7 @@ function Answer({ r }: { r: Result }) {
   const show = (x: unknown) => (typeof x === "number" ? x.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : x == null ? "" : typeof x === "object" ? JSON.stringify(x) : String(x));
   return (
     <div className="stack" style={{ gap: 14 }}>
-      <div className="day-head between"><span>{r.stale ? "Last saved answer" : "Answer"}, {at(r.fetchedAt)}</span><button className="btn plain small" onClick={() => setRaw(!raw)}>{raw ? "Table" : "Raw"}</button></div>
+      <div className="day-head between"><span>{r.stale ? "Last saved answer" : "Answer"}, {at(r.fetchedAt)}</span><Btn className="btn plain small" onClick={() => setRaw(!raw)}>{raw ? "Table" : "Raw"}</Btn></div>
       {raw || (!facts.length && !tables.length) ? <pre className="mk-raw">{typeof r.data === "string" ? r.data : JSON.stringify(r.data, null, 2).slice(0, 40000)}</pre> : <>
         {facts.length > 0 && <div className="cs-rows mk-own">{facts.map(([k, x], i) => <div key={k + i}><span>{label(k)}</span><b className="num">{show(x)}</b></div>)}</div>}
         {tables.map((t) => { const cols = Object.keys(t.rows[0]).slice(0, 14); return (

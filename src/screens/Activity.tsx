@@ -1,3 +1,4 @@
+import { Btn, HeadBtn, IconBtn, Select, TextInput } from "../ui/controls.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { takeHandoff } from "../ui/prefs.ts";
 import { api, type Txn } from "../api.ts";
@@ -65,13 +66,13 @@ export function Activity() {
       <header className="top-bar">
         <h1 className="page-title">{title}</h1>
         <div className="row" style={{ gap: 8 }}>
-          <button className="circle-btn wide-only" aria-label="Import messages" onClick={() => openImport()}><Icon name="tray" /></button>
-          <button className="circle-btn" aria-label="Export CSV" onClick={exportCsv} disabled={!data?.transactions.length}><Icon name="download" /></button>
-          <button className="hb" onClick={() => go("statements")}><Icon name="doc" />Statements</button>
+          <IconBtn icon="tray" className="wide-only" label="Import messages" onClick={() => openImport()} />
+          <IconBtn icon="download" label="Export CSV" onClick={exportCsv} disabled={!data?.transactions.length} />
+          <HeadBtn icon="doc" onClick={() => go("statements")}>Statements</HeadBtn>
         </div>
       </header>
       <div className="row">
-        <div className="search grow"><Icon name="search" /><input className="input" type="search" placeholder="Search merchant, category or note" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
+        <div className="search grow"><TextInput className="input" type="search" placeholder="Search merchant, category or note" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
         {/* Unfolds out of its button and folds back into it. */}
         <GlassPopover tempo="quick" surface="frosted">
           <GlassPopoverTrigger className="fl-btn" data-tap="filters">Filters{active ? ` · ${active}` : ""}</GlassPopoverTrigger>
@@ -79,12 +80,12 @@ export function Activity() {
             <GlassPopoverTitle className="sr">Filters</GlassPopoverTitle>
             <div className="stack fl-form" style={{ gap: 12 }}>
           <div className="form-row">
-            <Field label="Category"><select className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">Any</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-            <Field label="Account"><select className="input" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}><option value="">Any</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` ••${a.last4}` : ""}</option>)}</select></Field>
+            <Select label="Category" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">Any</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+            <Select label="Account" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}><option value="">Any</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` ••${a.last4}` : ""}</option>)}</Select>
           </div>
           <div className="form-row">
-            <Field label="From"><input className="input" type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
-            <Field label="To"><input className="input" type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
+            <Field label="From"><TextInput className="input" type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
+            <Field label="To"><TextInput className="input" type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
           </div>
               <div className="row" style={{ gap: 8 }}>
                 {active > 0 && <GlassPopoverClose onClick={() => setF({ category: "", account: "", from: "", to: "" })}>Clear</GlassPopoverClose>}
@@ -103,12 +104,12 @@ export function Activity() {
       {data && days.length === 0 && (
         <div className="card">
           <Empty icon={query ? "search" : "tray"} title={query ? "No matching transactions" : "No transactions yet"}>
-            {!query && <><p className="subhead">Import bank messages or add one by hand.</p><button className="btn primary small" onClick={() => openImport()}>Import bank messages</button></>}
+            {!query && <><p className="subhead">Import bank messages or add one by hand.</p><Btn className="btn primary small" onClick={() => openImport()}>Import bank messages</Btn></>}
           </Empty>
         </div>
       )}
       {/* New results cross-fade in; while a new filter loads, the old list dims instead of jumping. */}
-      <motion.div key={listKey(data)} className="stack-days" initial={{ opacity: 0, y: 6, filter: "blur(2px)" }} animate={{ opacity: loading ? 0.55 : 1, y: 0, filter: "blur(0px)" }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
+      <motion.div key={listKey(data)} className="stack-days" initial={{ opacity: 0, y: 6 }} animate={{ opacity: loading ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
       {days.map(([date, ts]) => (
         <section key={date}>
           <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{dayTotal(ts)}</span></div>

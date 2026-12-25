@@ -779,3 +779,26 @@ test("Wallet notification sent in parts: the shop in the body is read", async ()
   assert.equal(t.merchant, "7-Eleven"); assert.equal(t.amountMinor, 259); assert.equal(t.categoryKey, "groceries");
 });
 
+
+test("Suica rides arrive as Bus and Train, filed under transport, with the route kept", async () => {
+  const S = withIp(client(), "10.0.9.41");
+  await S("POST", "/auth/register", { email: "rides@example.com", name: "S", password: "rides pw 12", baseCurrency: "JPY" });
+  const { token } = (await S("POST", "/me/ingest-token")).body;
+  const send = (text: string) => fetch(`${base}/ingest/wallet/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: "", text, date: "2026-12-18" }) });
+  assert.equal((await send("Suica\n¥210 for Bus")).status, 201);
+  assert.equal((await send("Suica\n¥240 for Transit\nKita Station → Minami Station")).status, 201);
+  const ts = (await S("GET", "/transactions?limit=5")).body.transactions;
+  assert.deepEqual(ts.map((t: any) => `${t.merchant} ${t.amountMinor} ${t.categoryKey}`).sort(), ["Bus 210 transport", "Train 240 transport"]);
+  assert.match(JSON.stringify(ts.find((t: any) => t.merchant === "Train")), /Kita → Minami/);
+});
+
+test("profile photo: a small picture is kept and can be removed; anything else is refused", async () => {
+  const V = withIp(client(), "10.0.9.42");
+  await V("POST", "/auth/register", { email: "photo@example.com", name: "V", password: "photo pw 12", baseCurrency: "JPY" });
+  const pic = "data:image/webp;base64,UklGRg==";
+  assert.equal((await V("PATCH", "/me", { avatar: pic })).status, 200);
+  assert.equal((await V("GET", "/me")).body.user.avatar, pic);
+  for (const bad of ["https://example.com/a.png", "data:image/svg+xml;base64,PHN2Zz4=", "data:image/png;base64," + "A".repeat(90_001)]) assert.equal((await V("PATCH", "/me", { avatar: bad })).status, 400);
+  assert.equal((await V("PATCH", "/me", { avatar: null })).status, 200);
+  assert.equal((await V("GET", "/me")).body.user.avatar, null);
+});

@@ -34,6 +34,8 @@ const TICKS: Record<Haptic, number[]> = {
 const KEY = "folio-haptics";
 export const hapticsOn = () => { try { return localStorage.getItem(KEY) !== "0"; } catch { return true; } };
 
+export const setHapticsOn = (on: boolean) => { try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* private mode */ } };
+
 let label: HTMLLabelElement | null = null;
 function tick() {
   if (!label) {
