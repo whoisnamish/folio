@@ -64,7 +64,7 @@ export default function AddPopover({ adding, setAdding }: { adding: Adding | nul
     el.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => {
       const at = e.target as Element;
-      if (at.closest?.('[role="menu"], [role="listbox"]')) return; // a menu above it keeps its own keys
+      if (at.closest?.('[role="menu"], [role="listbox"]') || (e.key === "Escape" && [...document.querySelectorAll<HTMLElement>('[role="menu"], [role="listbox"]')].some((m) => m.offsetHeight > 0 && getComputedStyle(m).visibility !== "hidden"))) return; // a menu above it keeps its own keys
       if (e.key === "Escape") { typed = true; e.stopPropagation(); e.preventDefault(); setAdding(null); return; }
       if (e.key === "Enter") typed = true;
       if (e.key !== "Tab") return;
@@ -141,6 +141,9 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
   useEffect(() => { const t = setTimeout(() => startTransition(() => setRest(true)), 420); return () => clearTimeout(t); }, []);
   const [note, setNote] = useState(!!copy?.note);
   const [typing, setTyping] = useState(false); // the phone's keyboard is up: the keypad steps aside
+  // Leaving the field by tapping a pill: the keypad waits for that tap to land, or it would push the pill from under the finger.
+  const leave = useRef(0);
+  const focusIn = () => { clearTimeout(leave.current); setTyping(true); }, focusOut = () => { clearTimeout(leave.current); leave.current = window.setTimeout(() => setTyping(false), 220); };
   const [error, setError] = useState("");
   const [dup, setDup] = useState<Partial<typeof f> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -225,17 +228,20 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
   const today = todayIso();
   const dayLabel = f.date === today ? "Today" : f.date === addDay(today, -1) ? "Yesterday" : fmtDate(f.date, { day: "numeric", month: "short" });
   const acct = accounts.map((a) => ({ value: String(a.id), label: `${a.name}${a.last4 ? ` ••${a.last4}` : ""}` }));
-  const kinds = [{ value: "expense", label: "Spent" }, { value: "income", label: "Income" }, { value: "transfer", label: "Transfer" }, ...(["refund", "withdrawal"].includes(f.type) ? [{ value: f.type, label: f.type === "refund" ? "Refund" : "Cash" }] : [])];
+  const kinds = [{ value: "expense", label: "Spent" }, { value: "income", label: "Income" }, { value: "transfer", label: "Transfer" }, ...(f.type === "withdrawal" ? [{ value: "withdrawal", label: "Cash" }] : [{ value: "refund", label: "Refund" }])];
+  /** Pay lands in a bank account or cash, not on the credit card used last. */
+  const owed = (id: string) => /credit/i.test(accounts.find((a) => String(a.id) === id)?.cardType ?? "");
+  const pickType = (type: string) => setF((p) => ({ ...p, type, categoryId: 0, accountId: !chose.current && (type === "income" || type === "transfer") && owed(p.accountId) ? String(accounts.find((a) => !owed(String(a.id)))?.id ?? "") : p.accountId }));
   // Someone with money in more than one currency finds it first, not off the edge.
   const mixed = new Set(accounts.map((a) => a.currency)).size > 1;
   const currency = <PillSelect icon="globe" label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency, amount: decimals(currency) ? f.amount : f.amount.split(".")[0] })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />;
   return (
     <div className={`ad ${typing && touch ? "typing" : ""}`}>
-      <Segmented label="Type" value={f.type} onChange={(type) => setF({ ...f, type, categoryId: 0 })} options={kinds} />
+      <Segmented label="Type" value={f.type} onChange={pickType} options={kinds} />
       <div className="xp-hero">
         <div className="xp-amount num" role="status" aria-label={`Amount ${symbol}${shown}`}><span aria-hidden="true">{symbol}</span><i className={f.amount ? "" : "none"}><Odometer text={shown} /></i></div>
-        <input className="xp-name" value={f.merchant} maxLength={80} onChange={(e) => setF({ ...f, merchant: e.target.value })} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={blur} enterKeyHint="done"
-          aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"} placeholder={cash ? "Cash withdrawal" : f.type === "transfer" ? "What for?" : f.type === "income" ? "Who paid you?" : "Where?"} />
+        <input className="xp-name" value={f.merchant} maxLength={80} onChange={(e) => setF({ ...f, merchant: e.target.value })} onFocus={focusIn} onBlur={focusOut} onKeyDown={blur} enterKeyHint="done"
+          aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"} placeholder={f.type === "refund" ? "Who gave it back?" : cash ? "Cash withdrawal" : f.type === "transfer" ? "What for?" : f.type === "income" ? "Who paid you?" : "Where?"} />
       </div>
       {rest && f.type === "expense" && repeats.length > 0 && (
         <div className="ad-line" role="group" aria-label={amountOk ? "Shops you use" : "Add again"} data-no-pull>
@@ -247,18 +253,18 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
           ))}
         </div>
       )}
-      {!rest ? <div className="ad-line" aria-hidden="true" /> : <div className="ad-line ad-meta ad-in" data-no-pull>
-        {mixed && currency}
+      {!rest ? <div className="ad-line" aria-hidden="true" /> : <div className={`ad-line ad-meta ad-in ${f.type === "transfer" ? "two" : ""}`} data-no-pull>
+        {mixed && f.type !== "transfer" && currency}
         <PillSelect icon={f.type === "transfer" ? "swap" : "card"} label="Account" value={f.accountId} onChange={(accountId) => { chose.current = true; setF({ ...f, accountId }); }}
           options={[{ value: "", label: f.type === "transfer" ? "From…" : f.type === "income" || f.type === "refund" ? "Into…" : "No card" }, ...acct]} />
         {f.type === "transfer" && <PillSelect icon="wallet" label="To" value={f.transferAccountId} onChange={(transferAccountId) => setF({ ...f, transferAccountId })} options={[{ value: "", label: "To…" }, ...acct.filter((a) => a.value !== f.accountId)]} />}
         {spend && <PillSelect icon={cats.find((c) => c.id === f.categoryId)?.icon ?? "grid"} label="Category" value={String(f.categoryId || "")} onChange={(v) => setF({ ...f, categoryId: Number(v) || 0 })} options={[{ value: "", label: "Automatic" }, ...cats.filter((c) => c.key !== "uncategorised").map((c) => ({ value: String(c.id), label: c.name.split(" / ")[0] }))]} />}
         <Pill icon="calendar" label={dayLabel}><input type="date" className="xp-date" value={f.date} aria-label="Date" onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} /></Pill>
-        {!mixed && currency}
+        {(!mixed || f.type === "transfer") && currency}
         <button type="button" className="xp-pill" aria-expanded={note} onClick={() => setNote(!note)}><Icon name="note" />Note</button>
         <button type="button" className="xp-pill" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" />Paste a message</button>
       </div>}
-      {note && <input className="xp-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={blur} enterKeyHint="done" placeholder="Add a note" aria-label="Note" maxLength={300} />}
+      {note && <input className="xp-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} onFocus={focusIn} onBlur={focusOut} onKeyDown={blur} enterKeyHint="done" placeholder="Add a note" aria-label="Note" maxLength={300} />}
       <div className="ad-keys" role="group" aria-label="Amount keypad">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map((k) => (
           <button type="button" key={k} onClick={() => key(k)} aria-label={k === "del" ? "Delete" : k} disabled={k === "." && !dec}>{k === "del" ? <Icon name="back" /> : k}</button>
