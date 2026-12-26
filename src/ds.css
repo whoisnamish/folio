@@ -134,6 +134,8 @@ img { max-width: 100%; }
 .section-label { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 4px 4px 8px; }
 .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
 .error { color: var(--negative); font-size: 14px; }
+/* A whole screen that couldn't load says so on a panel: red straight on the sky can't be read. */
+p.error:not([role]) { background: var(--ctl); border-radius: 16px; padding: 14px 16px; }
 .pos { color: var(--positive); } .neg { color: var(--negative); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .large-title { font: 500 30px/1.12 var(--font-display); letter-spacing: -0.03em; }
