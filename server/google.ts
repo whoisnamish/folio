@@ -14,7 +14,7 @@ import crypto from "node:crypto";
 import type { Request, Response } from "express";
 import { get, run } from "./db.js";
 import { createUser, HttpError, startSession } from "./auth.js";
-import { hashPassword, randomToken } from "./crypto.js";
+import { randomToken } from "./crypto.js";
 import { CURRENCIES } from "../shared/money.js";
 
 const STATE_COOKIE = "folio_oauth";

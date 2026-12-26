@@ -6,16 +6,12 @@ const NameDialog = lazyGlass(() => import("./ProfilePopups.tsx").then((m) => m.N
 import { api, type Category } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES } from "../../shared/money.ts";
-import { fmtDate, formatMoney, initial, slotColor } from "../format.ts";
+import { fmtDate, formatMoney, slotColor } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { LogoMark } from "../ui/Logo.tsx";
 import { Field, Sheet, toast, useLoad, useSheetClose, confirmAction, Segmented } from "../ui/kit.tsx";
 import { CategorySheet } from "./Plan.tsx";
 import { AutomationSheet } from "./Automation.tsx";
-import { Reveal } from "../ui/Reveal.tsx";
 import { takeHandoff, useTheme, type ThemePref } from "../ui/prefs.ts";
-import { Switch } from "@/components/liquid-glass/controls/Switch";
-import { GlassCard } from "@/components/liquid-glass/glass-card";
 const THEME_LABEL: Record<ThemePref, string> = { system: "Automatic", light: "Light", dark: "Dark" };
 import { disablePush, enablePush, forgetPush, isIOS, pushState, sendTest, showLocal, type PushState, type TestResult } from "../ui/push.ts";
 import { haptic, hapticsOn, setHapticsOn } from "../ui/haptics.ts";
@@ -214,7 +210,6 @@ const ALERTS: { key: "budget" | "scholarship" | "card" | "transactions" | "daily
 /** Push notifications for this device, and which alerts the account wants (shared by all its devices). */
 function Notifications() {
   const { user, setUser } = useApp();
-  const { resolved } = useTheme();
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { pushState().then(setState).catch(() => setState("unsupported")); }, []);

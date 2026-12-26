@@ -1,5 +1,5 @@
 import { saved } from "../saved.ts";
-import { Btn, IconBtn, TextInput } from "./controls.tsx";
+import { IconBtn } from "./controls.tsx";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { project, reducedMotion, rubberband, spring, springSamples, SPRING, VelocityTracker, type SpringHandle } from "./spring.ts";

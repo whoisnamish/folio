@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { fmtDate, fmtMonth, formatMoney, usedPct, initial, veilText } from "../format.ts";
+import { fmtDate, fmtMonth, formatMoney, usedPct, veilText } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";

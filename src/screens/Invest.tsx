@@ -1,16 +1,14 @@
 import { Btn, HeadBtn, IconBtn, Select, TextInput } from "../ui/controls.tsx";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { haptic } from "../ui/haptics.ts";
-import { motion } from "motion/react";
+import { useMemo, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES } from "../../shared/money.ts";
-import { formatMoney, pct, plain, relTime, signed } from "../format.ts";
+import { formatMoney, pct, plain, signed } from "../format.ts";
 import { ShareLogo } from "../ui/ShareLogo.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Empty, Field, Notice, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
+import { Empty, Field, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose } from "../ui/kit.tsx";
 import { CountUp } from "../ui/motion.tsx";
-import { handOff, useHideAmounts } from "../ui/prefs.ts";
+import { useHideAmounts } from "../ui/prefs.ts";
 import TradingViewWidget from "@/components/TradingViewWidget";
 import { MarketSheet } from "./MarketSheet.tsx";
 import { MarketStock } from "./Market.tsx";
@@ -23,9 +21,9 @@ const cls = (n: number | null | undefined) => (n == null || n === 0 ? "muted" : 
 const MASK = "••••••";
 
 export function Invest() {
-  const { version, refresh, go } = useApp();
+  const { version, go } = useApp();
   const [range, setRange] = useState<Range>("1M");
-  const { data, error, loading } = useLoad(() => api(`/portfolio?range=${range}&quick=1`), [version, range], { then: () => api(`/portfolio?range=${range}`) });
+  const { data, error } = useLoad(() => api(`/portfolio?range=${range}&quick=1`), [version, range], { then: () => api(`/portfolio?range=${range}`) });
   const [edit, setEdit] = useState<any | "new" | null>(null);
   const [stock, setStock] = useState<string | null>(null);
   const [picked, setSide] = useState<"up" | "down" | null>(null);

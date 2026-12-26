@@ -34,7 +34,6 @@ import { enablePush, pushState } from "../ui/push.ts";
 const whole = (minor: number, currency: string) => formatMoney(minor, currency).replace(/\.00(?!\d)/, "");
 
 const STEPS = ["hello", "goals", "currency", "income", "budget", "cards", "first", "plan"] as const;
-type Step = (typeof STEPS)[number];
 
 const GOALS = [
   { id: "spending", obj: "search", tint: "#3d8bff", label: "Track spending", sticker: "See it all", x: 6, y: 10, r: -6 },
@@ -145,7 +144,6 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
   const spendMinor = p.spendMinor ?? null;
   const shown = STEPS.length - 1;
 
-  const unit = toMinor("1", currency) ?? 1;
   const budgetSet = budget === "set" ? budgetValue : null;
   return (
     <MotionConfig reducedMotion="user">

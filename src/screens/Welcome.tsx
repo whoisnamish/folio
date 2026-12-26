@@ -10,8 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { api, type User } from "../api.ts";
-import { CURRENCIES, toMinor } from "../../shared/money.ts";
-import { Icon } from "../ui/Icon.tsx";
+import { CURRENCIES } from "../../shared/money.ts";
 import { Select, Slider, TextInput } from "../ui/controls.tsx";
 import { bringGlass } from "../ui/calm.ts";
 import { Odometer } from "../ui/parts.tsx";

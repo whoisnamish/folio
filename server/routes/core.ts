@@ -4,7 +4,7 @@ import { freshSession, HttpError, limit, normal, parseProfile, PASS_MAX, publicU
 import { ACCENTS } from "../../shared/accents.js";
 import { suggestTheme } from "../../shared/cardThemes.js";
 import { MAX_WATCH, SYMBOL_RE } from "../../shared/tradingview.js";
-import { encrypt, randomToken, sha256, verifyPassword } from "../crypto.js";
+import { randomToken, sha256, verifyPassword } from "../crypto.js";
 import { CURRENCIES, convertMinor, fromMinor, toMinor } from "../../shared/money.js";
 import { identifyMerchant, merchantKey, plainMerchant, rideRoute } from "../../shared/merchants.js";
 import { messagesFromFile, splitMessages, maskCards } from "../../shared/sms.js";
@@ -13,7 +13,7 @@ import { homeInsights } from "../services/insights.js";
 import { liveRates } from "../services/fxlive.js";
 import { moveCash } from "../services/cash.js";
 import { localNow } from "../zone.js";
-import { afterTransactions, budgetCheck, isPushAddress, testPush, vapidKeys } from "../services/notify.js";
+import { afterTransactions, isPushAddress, testPush, vapidKeys } from "../services/notify.js";
 import { NOTIFY_KINDS } from "../auth.js";
 import { incomeSummary, monthComparison, monthSummary, rates, recurring, shiftMonth, spending, thisMonth, today, userRow } from "../services/summary.js";
 
