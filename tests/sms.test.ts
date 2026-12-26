@@ -264,7 +264,30 @@ test("Indian banks' own shapes: who, how much, and what kind", () => {
   assert.equal(parseSms("Rs.130.00 debited A/cXX9988 and credited to KUMAR MEDICALS via UPI on 12Dec26. -BOI").bank, "Bank of India");
   assert.equal(parseSms("Rs.130.00 debited A/cXX9988 and credited to KUMAR MEDICALS via UPI on 12Dec26. -State Bank of India").bank, "State Bank of India");
 });
+test("being paid is money in; paying a bill is money out", () => {
+  const read = (s: string) => { const p = parseSms(s, "2026-12-26"); return [p.type ?? null, p.amountMinor == null ? null : p.amountMinor / 100, p.merchant?.name ?? null]; };
+  const cases: [string, [string | null, number | null, string | null]][] = [
+    ["You have received a payment of Rs 320 on PhonePe for Business", ["income", 320, null]],
+    ["Received payment of Rs 700 on PhonePe for Business", ["income", 700, null]],
+    ["Payment of Rs 999 received from Asha for order 12", ["income", 999, "Asha"]],
+    ["Asha paid you \u20b9700", ["income", 700, "Asha"]],
+    ["Google Pay: Asha Rao paid you Rs.700", ["income", 700, "Asha Rao"]],
+    ["We have received your payment of Rs 899 for Airtel bill", ["expense", 899, "Airtel"]],
+    ["Payment of Rs 899 received by Airtel. Thank you", ["expense", 899, null]],
+    ["You have received a payment request of Rs 500 from Asha", [null, null, null]],
+  ];
+  for (const [s, want] of cases) assert.deepEqual(read(s), want, s);
+});
+test("a returned cheque moves no money, unless the sum was taken back", () => {
+  for (const s of ["Your cheque 000456 for Rs 12,000 issued from A/c XX1234 has been returned: funds insufficient. Charges Rs 590 debited", "Cheque no 000123 for Rs 45,000 deposited in A/c XX1234 returned unpaid due to insufficient funds"]) {
+    const p = parseSms(s, "2026-12-26"); assert.equal(p.class, "failed", s); assert.equal(p.reason, "Cheque returned unpaid");
+  }
+  const p = parseSms("Rs 45,000 debited from A/c XX1234 on 12-12-26, cheque 000123 returned", "2026-12-26");
+  assert.deepEqual([p.type, p.amountMinor], ["expense", 4500000]);
+});
 test("a word that starts like a shop is not that shop", () => {
+  for (const s of ["CITY PUBLIC SCHOOL", "PUBLIC SCHOOL"]) assert.ok(!/Publix/.test(identifyMerchant(s).name), s);
+  assert.equal(identifyMerchant("PUBLIX SUPER MARKET").name, "Publix");
   for (const s of ["SONY INDIA", "UNION BANK OF INDIA", "ANITA"]) assert.ok(!/IndiGo|Animate/.test(identifyMerchant(s).name), s);
   assert.equal(identifyMerchant("RELIANCE DIGITAL").name, "Reliance Digital");
   assert.equal(identifyMerchant("INDIGO AIRLINES").name, "IndiGo");

@@ -322,6 +322,8 @@ const allowedTypos = (len: number) => (len >= 10 ? 2 : len >= 6 ? 1 : 0);
 interface Candidate { entry: Entry; how: "exact" | "truncated" | "fuzzy"; score: number }
 
 /** The table never changes, so each alias is squashed and split into words once. */
+/** Everyday words one letter away from a shop's name: a "Public School" isn't a misspelt Publix. */
+const EVERYDAY = /^PUBLIC/;
 let table: { entry: Entry; a: string; word: boolean; phrase: string; typos: number }[] | undefined;
 const aliases = () => table ??= ENTRIES.flatMap((entry) => entry.aliases.map((alias) => {
   const a = squash(alias), words = tokensOf(alias);
@@ -377,7 +379,7 @@ export function matchMerchant(raw: string): Candidate | undefined {
           break;
         }
         // A near spelling (typos rarely hit the first letter, which keeps MOTION from becoming Notion).
-        if (!typos || s[0] !== a[0]) continue;
+        if (!typos || s[0] !== a[0] || EVERYDAY.test(s)) continue;
         // Word ends within s, so a short name is compared with whole words, not the start of a longer one.
         const pieces = s.length >= a.length
           ? [a.length, a.length - 1, a.length + 1].filter((n) => a.length >= 7 || wordEnds.has(n)).map((n) => [s.slice(0, n), a])

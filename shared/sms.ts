@@ -152,7 +152,9 @@ const OTP_RE = /\b(otp|one[\s-]?time\s*pass(word|code)|verification code|securit
 const SAFETY_LINE = /\b(?:never|do not|don'?t)\s+(?:ever\s+)?(?:share|disclose)\s+(?:your\s+)?(?:otp|cvv|pin|password)\b[^.\d]*(?:\.|$)/gi;
 const FAILED_RE = /\b(declined|failed|unsuccessful|could not be processed|not processed|was not completed|has been blocked|is blocked|not (?:been )?(?:successful|completed|approved|authori[sz]ed)|could(?: not|n'?t) (?:be )?(?:process|complete|authori[sz]e|approve)(?:ed|d)?|unable to (?:process|complete)|(?:has been|was|is|been) (?:rejected|cancelled|canceled)|insufficient (?:funds|balance)|no money (?:was|has been) debited)\b|承認され(?:ません|なか)|ご?利用(?:いただけません|できません)|否決/i;
 const BACK_RE = /\b(?:reversed|refunded|credited back|will be (?:reversed|refunded|credited))\b/i;
-const REMINDER_RE = /\b(is due|due on|due date|payment due|will be (auto[\s-]?)?(debited|deducted|charged)|minimum (amount )?due|bill (of|for).*generated|statement (is|for).*(ready|generated)|requested)\b/i;
+/** A cheque that came back: no money moved, unless the message says the sum was taken out again. */
+const CHEQUE_BACK_RE = /\b(?:cheque|chq|check)\b.{0,120}\b(?:returned|bounced|dishonou?red)\b|\b(?:returned|bounced|dishonou?red)\s+(?:cheque|chq)\b/i;
+const REMINDER_RE = /\b(is due|due on|due date|payment due|will be (auto[\s-]?)?(debited|deducted|charged)|minimum (amount )?due|bill (of|for).*generated|statement (is|for).*(ready|generated)|requested|received a (?:new )?(?:payment|money|collect) request)\b/i;
 /** What hasn't happened yet: "will be debited on the 14th", "on approving, Rs 500 will be debited". */
 const FUTURE_RE = /\bwill (?:also |now )?be (?:auto[\s-]?)?(?:debited|deducted|charged|credited)\b/gi;
 /** Promises of money, not money: loans, prizes, games. */
@@ -163,6 +165,10 @@ const WALLET_ADD_RE = /\badded to (?:your |ur )?([A-Za-z ]{0,20}?wallet)\b/i;
 const PROMO_RE = /\b(offer|cashback up to|discount|pre[\s-]?approved|apply now|limited period|t&c|t & c|click here|upgrade (now|to)|win|voucher|reward points? (worth|of)|emi (at|starting)|loan (of|up ?to)|get up ?to|congratulations|exclusive)\b|https?:\/\/|\bbit\.ly\b/i;
 const DEBIT_RE = /\b(debited|spent|purchase|paid|payment of|withdrawn|withdrawal|has been made|txn of|transaction of|charged|deducted|used (for|at)|sent|transacted)\b|\bdr\.?\s+from\b|\bkat (?:gaya|gaye|gayi|liye)\b|डेबिट|\busing\s+(?:your\s+)?[\w\s.]{0,40}?\bcard\b/i;
 const CREDIT_RE = /\b(credited|received|deposited|refund(ed)?|reversal|reversed|cashback (of|credited))\b|\badded to (?:your |ur )?[A-Za-z ]{0,20}wallet\b|\bjama (?:hua|hue|ho|kiya|kiye)\b|क्रेडिट|जमा/i;
+/** Someone paid the person: "You have received a payment of", "Asha paid you", "Payment of Rs 999 received from Asha". */
+const PAID_ME_RE = /\bpaid (?:to )?you\b|\byou(?:'ve| have)? received\b|^received (?:a )?payment of\b|\bpayment of\b.{0,30}\breceived from (?!you\b)|\breceived\b.{0,60}\bfor business\b/i;
+/** A company thanking the person for paying it: money out. */
+const PAID_THEM_RE = /\bwe(?:'ve| have)? received\b|\breceived (?:your|ur) payment\b|\byour payment\b|\breceived from you\b|\b(?:for|towards) your\b/i;
 const REFUND_RE = /\b(refund(ed)?|reversal|reversed|chargeback)\b|返金|取消/i;
 const JA_SPEND = /ご?利用(?:金額|日|先|のお知らせ|内容)|カード利用|お?支払い?(?:金額|先)|カードご利用|引き?落とし/;
 const JA_IN = /入金|返金|取消/;
@@ -220,6 +226,11 @@ function findMerchant(text: string, isCredit: boolean): string | undefined {
     const line = text.match(/\d{4}[/年]\d{1,2}[/月]\d{1,2}日?(?:\s+\d{1,2}:\d{2})?\s+(\D.*?)\s+(?:[¥]\s*\d|JPY\s*\d|\d[\d,]*\s*円)/i);
     const m = cleanMerchant(line?.[1]); if (m) return m;
   }
+  const payer = isCredit && text.match(/^(?:.*?[:.!]\s+)?([\p{L}][\p{L} .']{1,38}?)\s+(?:has\s+)?paid (?:to )?you\b/iu);
+  if (payer) { const m = cleanMerchant(payer[1]); if (m) return m; }
+  // "received from Asha for order 12": who paid, without what it was for.
+  const sender = isCredit && text.match(/\breceived from\s+(?!a\/c|acct|account|your|ur)([\p{L}][\p{L} .']{0,38}?)\s+(?:for|towards)\b/iu);
+  if (sender) { const m = cleanMerchant(sender[1]); if (m) return m; }
   const tries: RegExp[] = [
     /\bUPI\/(?:P2[AMV]|DR|CR)\/\d+\/(.+?)(?=\s+not you\b|\s+-\s|[/.;]|$)/i,
     /;\s*([^;]+?)\s+credited\b/i,
@@ -275,6 +286,9 @@ export function parseSms(input: string, fallbackDate?: string, reversal = false)
   const hasDebit = DEBIT_RE.test(raw) || JA_SPEND.test(raw) || (/カード下\s*4/.test(raw) && !!findMerchant(raw, false));
   const hasCredit = CREDIT_RE.test(raw) || JA_IN.test(raw);
 
+  // A charge for it may come in the same message; only "debited" said of the sum itself makes it money out.
+  if (CHEQUE_BACK_RE.test(raw) && !/\bdebited\b/i.test(raw.replace(/\b(?:charges?|fees?|penalty)\b[^.]*/gi, " "))) return { ...out, class: "failed", reason: "Cheque returned unpaid" };
+
   // Failed, and the money came back: read as a return, for the case where the charge was already recorded.
   if (FAILED_RE.test(raw) && !reversal) return { ...(BACK_RE.test(raw) && txnAmount ? { reversed: true } : {}), ...out, class: "failed", reason: "Declined or failed transaction" };
 
@@ -298,7 +312,8 @@ export function parseSms(input: string, fallbackDate?: string, reversal = false)
   }
 
   // "debited from your a/c … credited to X" is a debit; credit only when no debit wording.
-  const isCredit = reversal || JA_IN.test(raw) || hasCredit && !/\bdebited\b/i.test(raw) && !(hasDebit && !REFUND_RE.test(raw) && !/\bcredited\b/i.test(raw));
+  const paidMe = PAID_ME_RE.test(raw) && !PAID_THEM_RE.test(raw) && !/\bdebited\b/i.test(raw);
+  const isCredit = reversal || paidMe || JA_IN.test(raw) || hasCredit && !/\bdebited\b/i.test(raw) && !(hasDebit && !REFUND_RE.test(raw) && !/\bcredited\b/i.test(raw));
   const rawMerchant = findMerchant(raw, isCredit);
   let merchant = rawMerchant ? identifyMerchant(rawMerchant) : undefined;
   // "withdrawn at ATM", "cash withdrawal of …": cash taken out, whatever the terminal is called.
