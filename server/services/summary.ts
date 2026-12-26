@@ -9,6 +9,13 @@ import { localNow } from "../zone.js";
 export const today = () => localNow().date;
 export const thisMonth = () => today().slice(0, 7);
 export const daysInMonth = (month: string) => new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+/** Day `day` of a month (UTC ms); a month that is shorter ends on its last day. */
+export const dayOfMonth = (year: number, month: number, day: number) => Date.UTC(year, month, Math.min(day, new Date(Date.UTC(year, month + 1, 0)).getUTCDate()));
+/** The next time a bill due on `day` of the month falls, on or after `from` (UTC ms of a date). */
+export function nextDue(from: number, day: number) {
+  const d = new Date(from), y = d.getUTCFullYear(), m = d.getUTCMonth(), due = dayOfMonth(y, m, day);
+  return due >= from ? due : dayOfMonth(y, m + 1, day);
+}
 export function shiftMonth(month: string, by: number) {
   const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;

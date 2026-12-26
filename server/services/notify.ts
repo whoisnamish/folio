@@ -19,7 +19,7 @@ import { all, get, run, now } from "../db.js";
 import { decrypt, encrypt } from "../crypto.js";
 import { notifyPrefs, type NotifyPrefs, type User } from "../auth.js";
 import { formatMoney } from "../../shared/money.js";
-import { incomeSummary, monthSummary, spending, thisMonth, today } from "./summary.js";
+import { dayOfMonth, incomeSummary, monthSummary, nextDue, spending, thisMonth, today } from "./summary.js";
 import { nseQuote } from "./nse.js";
 
 export interface Push { title: string; body: string; url?: string; tag?: string }
@@ -307,10 +307,8 @@ export async function dailyChecks(user: User, day = today()): Promise<string[]> 
 
   // Credit cards: the bill is due within three days (from the due day set on the card)
   for (const a of await all<any>("SELECT * FROM accounts WHERE user_id = ? AND due_day IS NOT NULL", user.id)) {
-    const d = new Date(`${day}T00:00:00Z`);
-    const clamp = (y: number, m: number, dd: number) => new Date(Date.UTC(y, m, Math.min(dd, new Date(Date.UTC(y, m + 1, 0)).getUTCDate())));
-    let due = clamp(d.getUTCFullYear(), d.getUTCMonth(), a.due_day);
-    if (due.getTime() < t) due = clamp(d.getUTCFullYear(), d.getUTCMonth() + 1, a.due_day);
+    const clamp = (y: number, m: number, dd: number) => new Date(dayOfMonth(y, m, dd));
+    const due = new Date(nextDue(t, a.due_day));
     const inDays = Math.round((due.getTime() - t) / DAY), dueIso = iso(due.getTime());
     if (inDays > 3) continue;
     // Spending in the cycle this bill covers: the statement before the due date, back to the one before it.
@@ -367,10 +365,12 @@ async function investmentMoves(user: User, day: string): Promise<string[]> {
   const moves: { sym: string; pct: number; gain: number; ccy: string; qty: number; date: string }[] = [];
   for (const h of holdings) {
     let q;
-    try { q = (await nseQuote(h.symbol.toUpperCase().replace(/^(NSE|BSE)[:_]|\.(NS|NSE|BO|BSE)$/g, ""))).data; } catch { continue; }
+    try { const r = await nseQuote(h.symbol.toUpperCase().replace(/^(NSE|BSE)[:_]|\.(NS|NSE|BO|BSE)$/g, "")); q = { ...r.data, fetchedAt: r.fetchedAt }; } catch { continue; }
     if (q.dayChangePct == null || q.dayChange == null) continue;
     const pct = q.dayChangePct;
-    if (Math.abs(pct) >= 4) moves.push({ sym: h.symbol.replace(/\.(NS|NSE|BO|BSE)$/i, ""), pct, gain: h.quantity * q.dayChange, ccy: h.currency, qty: h.quantity, date: day });
+    // The day the price is from, on the exchange's clock: a morning check, or a weekend one, sees an earlier session.
+    const traded = new Date(Date.parse(q.fetchedAt) + 5.5 * 36e5).toISOString().slice(0, 10);
+    if (Math.abs(pct) >= 4) moves.push({ sym: h.symbol.replace(/\.(NS|NSE|BO|BSE)$/i, ""), pct, gain: h.quantity * q.dayChange, ccy: h.currency, qty: h.quantity, date: traded });
   }
   const sent: string[] = [];
   for (const mv of moves.sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct)).slice(0, 2)) {

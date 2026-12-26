@@ -3,7 +3,7 @@ import { Router } from "express";
 import { all, get } from "../db.js";
 import { h, queryTransactions } from "./core.js";
 import { bankShort, money, monthName, shortDate, shortSource, when } from "../services/notify.js";
-import { incomeSummary, monthSummary, thisMonth, today } from "../services/summary.js";
+import { incomeSummary, monthSummary, nextDue, thisMonth, today } from "../services/summary.js";
 
 export const extras = Router();
 const DAY = 864e5;
@@ -54,14 +54,14 @@ extras.get("/notifications", h(async (req, res) => {
       body: n < 0 ? `${money(p.outstandingMinor, src.currency)} was due on ${shortDate(p.expectedDate)}.` : `${money(p.outstandingMinor, src.currency)} expected.`, go: "income" });
   }
   for (const a of await all<any>("SELECT id, bank, name, due_day FROM accounts WHERE user_id = ? AND archived = 0 AND due_day IS NOT NULL", u.id)) {
-    const d = new Date(t0);
-    const on = (m: number) => { const y = d.getUTCFullYear(); return Date.UTC(y, m, Math.min(a.due_day, new Date(Date.UTC(y, m + 1, 0)).getUTCDate())); };
-    let due = on(d.getUTCMonth()); if (due < t0) due = on(d.getUTCMonth() + 1);
+    const due = nextDue(t0, a.due_day);
     if (due - t0 <= 7 * DAY) alerts.push({ id: `card-due:${a.id}:${iso(due)}`, icon: "card", tone: "warning", title: `${bankShort(a.bank) || a.name} bill due ${when(iso(due), day)}`, body: `Pay by ${shortDate(iso(due))} to avoid interest.`, go: "cards" });
   }
   const rank = { over: 0, warning: 1, info: 2 };
   alerts.sort((a, b) => rank[a.tone] - rank[b.tone]);
   const fresh = await queryTransactions(u, { newOnly: "1" }, 30);
-  const recent = (fresh.length >= 8 ? fresh : await queryTransactions(u, {}, 40)).sort((a: any, b: any) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, Math.max(8, fresh.length));
+  // Older rows fill the list up to eight. What's new comes from its own query: a receipt typed in late is dated long ago.
+  const older = fresh.length >= 8 ? [] : (await queryTransactions(u, {}, 40)).filter((t: any) => !fresh.some((x: any) => x.id === t.id));
+  const recent = [...fresh, ...older].sort((a: any, b: any) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, Math.max(8, fresh.length));
   res.json({ alerts, recent, newCount: fresh.length });
 }));

@@ -7,7 +7,7 @@
 import { all, get } from "../db.js";
 import { parseProfile, type User } from "../auth.js";
 import { formatMoney } from "../../shared/money.js";
-import { spending } from "./summary.js";
+import { nextDue, spending } from "./summary.js";
 
 export interface Insight { key: string; text: string; tone: "info" | "good" | "warn"; goal: string }
 
@@ -111,8 +111,7 @@ export async function homeInsights(u: User, ctx: {
   // A credit card payment due within five days (from the statement and due days set on the card).
   for (const a of dueCards) {
     const d = new Date(`${ctx.today}T00:00:00Z`);
-    const due = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), a.due_day));
-    if (due.getTime() < d.getTime()) due.setUTCMonth(due.getUTCMonth() + 1);
+    const due = new Date(nextDue(d.getTime(), a.due_day));
     const inDays = Math.round((due.getTime() - d.getTime()) / DAY);
     if (inDays <= 5) out.push({ key: `due-${a.id}`, goal: "budget", tone: "warn", text: `${a.bank ?? a.name}${a.last4 ? ` ••${a.last4}` : ""} payment is due ${inDays === 0 ? "today" : inDays === 1 ? "tomorrow" : `on ${short(isoDay(due.getTime()))}`}.` });
   }
