@@ -68,12 +68,13 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
   const [problems, setProblems] = useState<ProblemId[]>((saved?.problems as ProblemId[] | undefined) ?? []);
   const [currency, setCurrency] = useState(saved?.currency ?? guessCurrency());
   const [spend, setSpend] = useState(saved?.spend ?? spendRange(saved?.currency ?? guessCurrency()).start);
+  const [spendIn, setSpendIn] = useState(currency); // the currency that amount was said in: another one chosen later says nothing about it
   const [mode, setMode] = useState<"register" | "login">(returning || hash.startsWith("reset") ? "login" : "register");
   const at = FLOW.indexOf(step);
   // The fix is told one problem at a time: your problem → what it costs you → Folio's fix for you.
   const [fixAt, setFixAt] = useState(0);
 
-  useEffect(() => { if (problems.length) writeIntro({ problems, spend, currency }); }, [problems, spend, currency]);
+  useEffect(() => { if (problems.length) writeIntro({ problems, spend: spendIn === currency ? spend : undefined, currency }); }, [problems, spend, spendIn, currency]);
   useEffect(() => { const t = setTimeout(bringGlass, 1500); return () => clearTimeout(t); }, []); // once the first page has arrived
   useEffect(() => { document.documentElement.dataset.onboarding = "1"; return () => { delete document.documentElement.dataset.onboarding; }; }, []);
 
@@ -93,7 +94,7 @@ export function Welcome({ onDone }: { onDone: (u: User) => void }) {
     go(FLOW[Math.max(at - 1, 0)]);
   };
   const toggle = (id: ProblemId) => { haptic("selection"); setProblems((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); };
-  const pickCurrency = (c: string) => { setCurrency(c); setSpend(spendRange(c).start); };
+  const pickCurrency = (c: string) => { setCurrency(c); setSpend(spendRange(c).start); setSpendIn(c); };
   const key = step === "fix" ? `fix-${fixAt}` : step;
   // Segments: welcome, problem, cost, fix (filling across its problems), account.
   const part = step === "fix" ? (fixAt + 1) / list.length : 1;
@@ -297,10 +298,10 @@ function Account({ returning, mode, setMode, currency, setCurrency, total, error
       {error && <p className="ob-error" role="alert">{error}</p>}
       <Foot>
         {email
-          ? <button className="ob-cta" form="ob-auth" disabled={busy}>{busy ? "One moment…" : mode === "register" ? "Create account" : "Sign in"}</button>
+          ? <button key="send" className="ob-cta" form="ob-auth" disabled={busy}>{busy ? "One moment…" : mode === "register" ? "Create account" : "Sign in"}</button>
           : google
             ? <button className="ob-cta" onClick={() => { location.href = `/api/auth/google?currency=${encodeURIComponent(currency)}`; }}><GoogleG />Continue with Google</button>
-            : <button className="ob-cta" onClick={() => setEmail(true)}>Continue with email</button>}
+            : <button key="email" type="button" className="ob-cta" onClick={() => setEmail(true)}>Continue with email</button>}
         {!email && google && <button className="ob-alt" onClick={() => setEmail(true)}>Use email instead</button>}
         {email && mode === "login" && canReset && <button className="ob-link" onClick={() => { setForgot("ask"); setError(""); }}>Forgot your password?</button>}
         <button className="ob-link" onClick={() => { setMode(mode === "register" ? "login" : "register"); setEmail(true); setError(""); }}>

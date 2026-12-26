@@ -135,12 +135,19 @@ export async function monthComparison(user: User, endMonth: string, n = 6) {
 }
 
 /** Merchants charged at a steady monthly or weekly rhythm (3+ times, similar amounts). An inference. */
+const BILLS = ["housing", "bills", "subscriptions", "education"];
+/** Day `d` of a month; a shorter month ends on its last day. */
+const dueOn = (y: number, m: number, d: number) => Date.UTC(y, m, Math.min(d, new Date(Date.UTC(y, m + 1, 0)).getUTCDate()));
+/** Rent, bills and subscriptions expected within `days`, going by the months before. */
+export const billsDue = async (userId: number, day: string, days: number) =>
+  (await recurring(userId)).filter((r) => r.bill && r.nextExpected >= day && Date.parse(r.nextExpected) - Date.parse(day) <= days * 864e5);
+
 export async function recurring(userId: number) {
-  const rows = await all<{ merchant: string; merchant_key: string; date: string; amount_minor: number; currency: string }>(
-    "SELECT merchant, merchant_key, date, amount_minor, currency FROM transactions WHERE user_id = ? AND type = 'expense' ORDER BY date", userId);
+  const rows = await all<{ merchant: string; merchant_key: string; date: string; amount_minor: number; currency: string; cat: string | null }>(
+    "SELECT t.merchant, t.merchant_key, t.date, t.amount_minor, t.currency, c.key cat FROM transactions t LEFT JOIN categories c ON c.id = t.category_id WHERE t.user_id = ? AND t.type = 'expense' ORDER BY t.date", userId);
   const groups = new Map<string, typeof rows>();
   for (const r of rows) { const k = r.merchant_key + "|" + r.currency, g = groups.get(k); if (g) g.push(r); else groups.set(k, [r]); }
-  const out: { merchant: string; merchantKey: string; cadence: "monthly" | "weekly"; amountMinor: number; currency: string; lastDate: string; nextExpected: string; occurrences: number }[] = [];
+  const out: { merchant: string; merchantKey: string; cadence: "monthly" | "weekly"; amountMinor: number; currency: string; lastDate: string; nextExpected: string; occurrences: number; bill: boolean }[] = [];
   for (const g of groups.values()) {
     if (g.length < 3) continue;
     const gaps = g.slice(1).map((r, i) => (Date.parse(r.date) - Date.parse(g[i].date)) / 864e5);
@@ -148,10 +155,12 @@ export async function recurring(userId: number) {
     if (!cadence) continue;
     const sorted = g.map((r) => r.amount_minor).sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)];
-    if (!sorted.every((a) => Math.abs(a - median) <= median * 0.1)) continue;
-    const last = g[g.length - 1];
-    const next = new Date(Date.parse(last.date) + (cadence === "monthly" ? 30 : 7) * 864e5).toISOString().slice(0, 10);
-    out.push({ merchant: last.merchant, merchantKey: last.merchant_key, cadence, amountMinor: median, currency: last.currency, lastDate: last.date, nextExpected: next, occurrences: g.length });
+    const last = g[g.length - 1], bill = cadence === "monthly" && BILLS.includes(last.cat ?? "");
+    // A bill changes with the season and a subscription with its price; anything else has to stay about the same.
+    if (!sorted.every((a) => Math.abs(a - median) <= median * (bill ? 0.6 : 0.1))) continue;
+    const [y, mo, dd] = last.date.split("-").map(Number);
+    const next = new Date(cadence === "monthly" ? dueOn(y, mo, Math.max(dd, ...g.slice(-3).map((r) => Number(r.date.slice(8))))) : Date.parse(last.date) + 7 * 864e5).toISOString().slice(0, 10);
+    out.push({ merchant: last.merchant, merchantKey: last.merchant_key, cadence, amountMinor: bill ? last.amount_minor : median, currency: last.currency, lastDate: last.date, nextExpected: next, occurrences: g.length, bill });
   }
   return out;
 }

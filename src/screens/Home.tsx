@@ -139,10 +139,10 @@ function OverviewScreen() {
 
       <section className="g8 tiles rise d2" aria-label="Summary" data-tour="summary">
         <button className="tile2" onClick={() => d.setHide(!d.hide)} aria-pressed={d.hide} title={d.hide ? "Show amounts" : "Hide amounts"}>
-          <span className="tk"><span className="ti"><Icon name="wallet" /></span>Total balance<Delta pct={pctChange(bal.minor, bal.minor - monthNet)} /></span>
-          <span className="tv"><Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} /></span>
-          <span className="tsub">{bal.counted} account{bal.counted === 1 ? "" : "s"}{d.display !== bal.currency ? ` · converted from ${bal.currency}` : ""}</span>
-          <Squares values={wBal.map((v) => Math.max(0, v))} />
+          <span className="tk"><span className="ti"><Icon name="wallet" /></span>Total balance{bal.counted > 0 && <Delta pct={pctChange(bal.minor, bal.minor - monthNet)} />}</span>
+          <span className={`tv ${bal.counted ? "" : "muted"}`}>{bal.counted ? <Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} /> : "Not known yet"}</span>
+          <span className="tsub">{!bal.counted ? "Add a balance to a card or account" : <>{bal.counted} account{bal.counted === 1 ? "" : "s"}{d.display !== bal.currency ? ` · converted from ${bal.currency}` : ""}</>}</span>
+          <Squares values={!bal.counted ? [] : wBal.map((v) => Math.max(0, v))} />
         </button>
         <button className="tile2" onClick={() => go("plan")}>
           <span className="tk"><span className="ti"><Icon name="in" /></span>Money in<Delta pct={pctChange(cur.in, prev?.in ?? 0)} /></span>
@@ -344,7 +344,7 @@ function Cash() {
 
   const cards = faceOrder(data.accounts);
   const front = cards.find((a) => a.id === frontId) ?? cards[0];
-  const bal = data.balance as { minor: number; currency: string };
+  const bal = data.balance as { minor: number; currency: string; counted: number };
   const s = data.summary;
   const other = d.ccys.find((c) => c !== user.baseCurrency) ?? "USD";
   const rate = d.rates?.rates[other], prevRate = d.rates?.previous?.[other];
@@ -362,7 +362,7 @@ function Cash() {
             <div className="k">Balance<button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button></div>
             <div className="row2">
               {/* A long balance shrinks to fit beside the currency pill instead of pushing it off the card. */}
-              <div className="v" style={{ ["--fit" as string]: Math.min(1, 11 / Math.max(11, formatMoney(d.toDisplay(bal.minor), d.display).length)) }}><Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /></div>
+              <div className="v" style={{ ["--fit" as string]: Math.min(1, 11 / Math.max(11, formatMoney(d.toDisplay(bal.minor), d.display).length)) }}>{bal.counted ? <Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /> : <span style={{ fontSize: 20 }}>Not known yet</span>}</div>
               <PillSelect className="ccy-pill" align="end" label="Show balance in" value={d.display} onChange={d.setShown} options={d.ccys.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}`, disabled: c !== user.baseCurrency && !d.rates?.rates[c] }))} face={<><Flag ccy={d.display} />{d.display}<Icon name="chevDown" className="chev" /></>} />
             </div>
           </Folder>
@@ -385,7 +385,7 @@ function Cash() {
           <b>Set a monthly budget</b>
           <small><Amt roll minor={s.spent} ccy={s.currency} hide={d.hide} /> spent so far in {fmtMonth(s.month).split(" ")[0]}. A budget shows what's left and a daily limit.</small>
         </>}
-        {owed && <small className="insight-line"><Icon name="cap" />{owed.name.split(" (")[0]}: {d.hide ? MASK : formatMoney(owed.next!.outstandingMinor, owed.currency)} {owed.next!.status === "overdue" ? "expected since" : "expected"} {shortDate(owed.next!.expectedDate!)}{owed.next!.status === "overdue" ? " · not marked received yet" : ""}</small>}
+        {owed && <small className="insight-line"><Icon name={owed.kind === "scholarship" ? "cap" : "in"} />{owed.name.split(" (")[0]}: {d.hide ? MASK : formatMoney(owed.next!.outstandingMinor, owed.currency)} {owed.next!.status === "overdue" ? "expected since" : "expected"} {shortDate(owed.next!.expectedDate!)}{owed.next!.status === "overdue" ? " · not marked received yet" : ""}</small>}
       </button>
 
       <div className="sec-title rise d2"><h2>Recent</h2>{data.recent.length > 0 && <button onClick={() => go("activity")}>See all</button>}</div>

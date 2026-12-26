@@ -7,6 +7,7 @@ import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle
 import { api, type Txn } from "../api.ts";
 import { useApp, type Tab } from "../ctx.ts";
 import { Icon } from "../ui/Icon.tsx";
+import { useBackCloses } from "../ui/kit.tsx";
 import { TxnMark } from "../ui/parts.tsx";
 import { txnAmount } from "../ui/TxnRow.tsx";
 import { handOff, useHideAmounts } from "../ui/prefs.ts";
@@ -37,6 +38,7 @@ export default function Bell({ version }: { version: number }) {
       if (feed.newCount) api("/review", { method: "POST" }).then((r) => { setUser(r.user); refresh(); }).catch(() => {}); else setFeed({ ...feed });
     }
   }
+  useBackCloses(open, () => change(false));
   const then = (f: () => void) => () => { change(false); setTimeout(f, 200); };
   const lead = (a: Alert) => then(() => {
     if (a.go === "review") { handOff("type", "review"); go("activity"); }

@@ -9,24 +9,28 @@ export interface Statement {
   rows: StatementRow[]; opening: number | null; closing: number | null; credit: number; debit: number;
 }
 
+/** A credit card's balance is money owed, not money held (unless it was entered as a minus). */
+export const owes = (a: Account) => /credit/i.test(a.cardType ?? "") && (a.balanceMinor ?? 0) >= 0;
+
 /**
  * One account's statement for a month, oldest first with a running balance. The balance is walked
  * back from the account's current balance through every later transaction, so it is only shown when
  * the account has a known balance.
  */
 export function buildStatement(a: Account, all: Txn[], month: string): Statement {
+  const sign = owes(a) ? -1 : 1; // what is owed grows with each purchase
   const end = lastDay(month);
   const mine = all.filter((t) => t.accountId === a.id || t.transferAccountId === a.id);
   const inMonth = mine.filter((t) => t.date >= `${month}-01` && t.date <= end)
     .sort((x, y) => x.date.localeCompare(y.date) || (x.time ?? "").localeCompare(y.time ?? "") || x.id - y.id);
   const after = mine.filter((t) => t.date > end);
-  const closing = a.balanceMinor == null ? null : a.balanceMinor - after.reduce((s, t) => s + effect(t, a.id), 0);
+  const closing = a.balanceMinor == null ? null : a.balanceMinor - sign * after.reduce((s, t) => s + effect(t, a.id), 0);
   const net = inMonth.reduce((s, t) => s + effect(t, a.id), 0);
-  const opening = closing == null ? null : closing - net;
+  const opening = closing == null ? null : closing - sign * net;
   let run = opening;
   const rows = inMonth.map((t) => {
     const e = effect(t, a.id);
-    if (run != null) run += e;
+    if (run != null) run += sign * e;
     const desc = t.type === "transfer" ? (t.transferAccountId === a.id ? `Transfer from ${t.accountName ?? "account"}` : `Transfer to ${t.transferName ?? "account"}`) : t.merchant;
     return { id: t.id, date: t.date, desc, category: t.type === "transfer" ? null : t.categoryName, credit: Math.max(0, e), debit: Math.max(0, -e), balance: run,
       abroad: t.currency === a.currency ? null : { minor: t.amountMinor, currency: t.currency }, internal: t.type === "transfer" && !!t.accountId && !!t.transferAccountId && t.accountCurrency === t.transferCurrency };
@@ -61,10 +65,10 @@ export const countOnce = (rows: StatementRow[]) => new Set(rows.map((r) => r.id)
 export function totalsByCurrency(s: AllStatement) {
   const by = new Map<string, { credit: number; debit: number; opening: number | null; closing: number | null }>();
   for (const p of s.parts) {
-    const c = p.account.currency, t = by.get(c) ?? { credit: 0, debit: 0, opening: 0, closing: 0 };
+    const c = p.account.currency, sign = owes(p.account) ? -1 : 1, t = by.get(c) ?? { credit: 0, debit: 0, opening: 0, closing: 0 };
     for (const r of p.rows) if (!r.internal) { t.credit += r.credit; t.debit += r.debit; }
-    t.opening = t.opening == null || p.opening == null ? null : t.opening + p.opening;
-    t.closing = t.closing == null || p.closing == null ? null : t.closing + p.closing;
+    t.opening = t.opening == null || p.opening == null ? null : t.opening + sign * p.opening;
+    t.closing = t.closing == null || p.closing == null ? null : t.closing + sign * p.closing;
     by.set(c, t);
   }
   return [...by];

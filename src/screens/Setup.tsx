@@ -56,7 +56,7 @@ const MAIN_CURRENCIES: [string, string, string][] = [
 ];
 const BUDGETS: Record<string, number[]> = { JPY: [30000, 50000, 80000, 120000], INR: [10000, 25000, 50000, 100000] };
 const BANKS = ["ICICI Bank", "Axis Bank", "HDFC Bank", "State Bank of India", "Kotak Mahindra Bank", "IDFC FIRST Bank", "Niyo", "Wise", "Revolut", "SMBC", "MUFG", "Mizuho", "Rakuten Bank", "Sony Bank", "PayPay Bank", "Japan Post Bank"];
-const CARD_KINDS = [{ id: "Credit Card", label: "Credit" }, { id: "Debit Card", label: "Debit" }, { id: "Forex Prepaid Card", label: "Prepaid" }, { id: "bank", label: "Bank" }, { id: "cash", label: "Cash" }];
+const CARD_KINDS = [{ id: "Credit Card", label: "Credit" }, { id: "Debit Card", label: "Debit" }, { id: "Prepaid Card", label: "Prepaid" }, { id: "bank", label: "Bank" }, { id: "cash", label: "Cash" }];
 /** Folio's own card finishes, chosen like a colour for a new card. */
 const FINISHES: [string, string, string][] = [["graphite", "Platinum", "#3a4a48"], ["ocean", "Frost", "#8fb2c6"], ["mint", "Mint", "#5cc48c"], ["ember", "Copper", "#b8622f"], ["plum", "Signature", "#6a2f55"], ["sand", "Gold", "#d4ac4e"]];
 const ALERT_FOR: Record<string, string> = { spending: "every expense", bills: "bills before they're due", overspend: "budget warnings", spread: "low balances", saving: "your weekly recap" };
@@ -243,7 +243,7 @@ function Budget({ currency, spendMinor, value, chosen, onPick }: { currency: str
   const days = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
   const tens = currency === "JPY" || currency === "INR" ? 10 : 1;
   return <>
-    <Title lead="Set your" rest="monthly budget." sub={spendMinor ? `You said you spend about ${whole(spendMinor, currency)}. Start a little under it.` : "Folio shows what's left and a daily limit as you spend."} />
+    <Title lead="Set your" rest="monthly budget." sub={spendMinor ? `Going by about ${whole(spendMinor, currency)} a month. Start a little under it.` : "Folio shows what's left and a daily limit as you spend."} />
     <motion.div className="ob-amount" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.35, delay: 0.1 }}>
       <b>{v != null ? <Odometer text={whole(v, currency)} /> : "—"}</b>
       <small>{v != null ? <>about <b style={{ display: "inline", font: "inherit", color: "#fff" }}><Odometer text={whole(Math.round(v / days / unit / tens) * tens * unit, currency)} /></b> a day</> : chosen === "skip" ? "You can set one any time in Plan" : "Pick one or slide"}</small>

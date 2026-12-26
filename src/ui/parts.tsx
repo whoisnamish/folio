@@ -105,7 +105,7 @@ export function TxRow({ t, onClick, hide = false, still = false }: { t: Txn; onC
   const { openTxn, refresh } = useApp();
   if (useHidden(t.id) && !still) return null;
   const inflow = t.type === "income" || t.type === "refund";
-  const where = t.type === "transfer" ? "Transfer" : t.last4 ? `Card ${t.last4}` : t.accountName ?? t.paymentMethod ?? "Cash";
+  const where = t.type === "transfer" ? "Transfer" : t.last4 && (!t.accountName || /card/i.test(t.accountName)) ? `Card ${t.last4}` : t.accountName ?? t.paymentMethod ?? "Cash";
   const ride = t.rawDescriptor && t.rawDescriptor.includes("→") ? t.rawDescriptor : null; // "Kita → Minami"
   const what = t.needsReview ? "Needs review" : t.type === "income" ? "Income" : t.type === "transfer" ? (t.transferName ? `To ${t.transferName}` : "Moved") : (t.categoryName ?? "Uncategorised").split(" / ")[0];
   const row = (

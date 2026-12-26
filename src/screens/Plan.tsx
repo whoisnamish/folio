@@ -259,15 +259,15 @@ function Income() {
       <div className="stack" style={{ gap: 16 }} data-tour="income">
       {data.totals.map((t: any) => (
         <div className="grid-2" key={t.currency}>
-          {!!(t.scholarshipReceived || t.scholarshipOutstanding || data.totals.length === 1) && <div className="card stack" style={{ gap: 6 }}>
+          {!!(t.scholarshipReceived || t.scholarshipOutstanding) && <div className="card stack" style={{ gap: 6 }}>
             <div className="row" style={{ gap: 8 }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s7)", width: 30, height: 30 }}><Icon name="cap" /></span><span className="headline">Scholarships{data.totals.length > 1 ? ` in ${t.currency}` : ""}</span></div>
             <div className="between" style={{ alignItems: "flex-end" }}>
               <div><div className="footnote muted">Received</div><div className="hero" style={{ fontSize: 32, lineHeight: "38px" }}>{formatMoney(t.scholarshipReceived, t.currency)}</div></div>
               <div style={{ textAlign: "right" }}><div className="footnote muted">Still expected</div><div className="headline num">{formatMoney(t.scholarshipOutstanding, t.currency)}</div></div>
             </div>
           </div>}
-          {!!(t.otherReceived || t.otherOutstanding || data.totals.length === 1) && <div className="card stack" style={{ gap: 6 }}>
-            <div className="row" style={{ gap: 8 }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s3)", width: 30, height: 30 }}><Icon name="in" /></span><span className="headline">Other income{data.totals.length > 1 ? ` in ${t.currency}` : ""}</span></div>
+          {!!(t.otherReceived || t.otherOutstanding || !(t.scholarshipReceived || t.scholarshipOutstanding)) && <div className="card stack" style={{ gap: 6 }}>
+            <div className="row" style={{ gap: 8 }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s3)", width: 30, height: 30 }}><Icon name="in" /></span><span className="headline">{data.sources.some((s: any) => s.kind === "scholarship") ? "Other income" : "Income"}{data.totals.length > 1 ? ` in ${t.currency}` : ""}</span></div>
             <div className="between" style={{ alignItems: "flex-end" }}>
               <div><div className="footnote muted">Received</div><div className="hero" style={{ fontSize: 32, lineHeight: "38px" }}>{formatMoney(t.otherReceived, t.currency)}</div></div>
               <div style={{ textAlign: "right" }}><div className="footnote muted">Still expected</div><div className="headline num">{formatMoney(t.otherOutstanding, t.currency)}</div></div>
@@ -276,8 +276,8 @@ function Income() {
         </div>
       ))}
       {data.sources.length === 0 && loose.length === 0 && (
-        <div className="card"><Empty icon="cap" title="No income recorded">
-          <p className="subhead">Add a scholarship, allowance, family transfer or part-time job, with the dates you expect to be paid.</p>
+        <div className="card"><Empty icon="in" title="No income recorded">
+          <p className="subhead">Add your pay, a client, a scholarship or money from family, with the dates you expect to be paid.</p>
           <Btn className="btn primary small" onClick={() => setAddSource(true)}>Add income</Btn>
         </Empty></div>
       )}
@@ -336,7 +336,8 @@ function Income() {
 function SourceSheet({ onClose }: { onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { user, refresh } = useApp();
-  const [f, setF] = useState({ kind: "scholarship", name: "", currency: user.baseCurrency, recurrence: "monthly", amount: "", firstDate: "", occurrences: "12" });
+  const said = user.profile?.incomes ?? [], kind = ["scholarship", "allowance", "part-time"].find((k) => said.includes(k)) ?? "other"; // what they told us in setup
+  const [f, setF] = useState({ kind, name: "", currency: user.baseCurrency, recurrence: "monthly", amount: "", firstDate: "", occurrences: "12" });
   const [error, setError] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   async function save() {

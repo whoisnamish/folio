@@ -12,6 +12,8 @@ export interface IncomingSms { text: string; date?: string }
 export type ItemStatus = "new" | "duplicate" | "ignored" | "balance";
 export interface PreviewItem {
   status: ItemStatus; reason?: string; parsed: ParsedSms;
+  /** The message belongs to an entry typed in by hand, and is kept with it. */
+  typed?: boolean;
   category?: string; account?: string; duplicateOfId?: number; transactionId?: number; balanceUpdated?: boolean;
 }
 
@@ -103,6 +105,19 @@ async function applyBalance(account: any, p: ParsedSms): Promise<boolean> {
 }
 
 /** For a preview (nothing is written): the person's message hashes and fingerprints, read once for the whole paste. */
+/**
+ * A message about something already typed in by hand: same amount, day (or the one beside it) and account, with a word of
+ * the name in common. Two shops that happen to cost the same on one day share no word, so both are kept.
+ */
+async function findTyped(userId: number, p: ParsedSms, accountId: number | undefined, used: Set<string>) {
+  const words = (s: string) => s.toUpperCase().split(/[^\p{L}\p{N}]+/u).filter((x) => x.length > 2);
+  const said = new Set([...words(p.merchant?.name ?? ""), ...words(p.rawMerchant ?? "")]);
+  const day = (n: number) => new Date(Date.parse(p.date!) + n * 864e5).toISOString().slice(0, 10);
+  const rows = await all<{ id: number; merchant: string; date: string }>(
+    "SELECT id, merchant, date FROM transactions WHERE user_id = ? AND source = 'manual' AND sms_hash IS NULL AND type = ? AND amount_minor = ? AND currency = ? AND date BETWEEN ? AND ? AND (account_id IS NULL OR ?::bigint IS NULL OR account_id = ?) ORDER BY id",
+    userId, p.type!, p.amountMinor!, p.currency!, day(-1), day(1), accountId ?? null, accountId ?? null);
+  return rows.filter((r) => !used.has(`typed:${r.id}`) && words(r.merchant).some((x) => said.has(x))).sort((a, b) => Number(b.date === p.date) - Number(a.date === p.date))[0];
+}
 interface Known { hashes: Set<string>; fps: Map<string, any[]> }
 async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>, known?: Known): Promise<PreviewItem & { hash: string; fp?: string }> {
   let p = parseSms(msg.text, msg.date ?? today());
@@ -128,6 +143,8 @@ async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>
   const cat = p.type === "income" ? undefined : await resolveCategory(userId, key, p.merchant?.category ?? "uncategorised");
   const category = cat ? (p.merchant?.subcategory && !cat.learned ? `${cat.name} / ${p.merchant.subcategory}` : cat.name) : "Money in";
   if (dup) return { status: "duplicate", reason: "Matches a transaction already recorded", parsed: p, hash, fp, category, account: accountLabel, duplicateOfId: dup.id > 0 ? dup.id : undefined };
+  const typed = await findTyped(userId, p, account?.id, batchSeen);
+  if (typed) { batchSeen.add(`typed:${typed.id}`); return { status: "duplicate", reason: "You already added this by hand", parsed: p, hash, fp, category, account: accountLabel, duplicateOfId: typed.id, typed: true }; }
   return { status: "new", parsed: p, hash, fp, category, account: accountLabel };
 }
 
@@ -165,6 +182,9 @@ export async function importMessages(userId: number, msgs: IncomingSms[], source
       if (item.status === "balance") {
         item.balanceUpdated = await applyBalance(await ensureAccount(userId, p), p);
         await run("INSERT INTO seen_sms(user_id, sms_hash, class, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", userId, hash, "balance", now());
+      } else if (item.typed) {
+        await run("UPDATE transactions SET sms_hash = ?, raw_sms = ?, updated_at = ? WHERE id = ? AND user_id = ?", hash, p.raw, now(), item.duplicateOfId!, userId);
+        item.balanceUpdated = await applyBalance(await ensureAccount(userId, p), p);
       } else if (item.status === "new") {
         seen.add(batchKey(fp!, p));
         const account = await ensureAccount(userId, p);

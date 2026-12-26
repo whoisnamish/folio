@@ -3,7 +3,7 @@ import { Router } from "express";
 import { all, get } from "../db.js";
 import { h, queryTransactions } from "./core.js";
 import { bankShort, money, monthName, shortDate, shortSource, when } from "../services/notify.js";
-import { incomeSummary, monthSummary, thisMonth, today } from "../services/summary.js";
+import { billsDue, incomeSummary, monthSummary, thisMonth, today } from "../services/summary.js";
 
 export const extras = Router();
 const DAY = 864e5;
@@ -59,6 +59,7 @@ extras.get("/notifications", h(async (req, res) => {
     let due = on(d.getUTCMonth()); if (due < t0) due = on(d.getUTCMonth() + 1);
     if (due - t0 <= 7 * DAY) alerts.push({ id: `card-due:${a.id}:${iso(due)}`, icon: "card", tone: "warning", title: `${bankShort(a.bank) || a.name} bill due ${when(iso(due), day)}`, body: `Pay by ${shortDate(iso(due))} to avoid interest.`, go: "cards" });
   }
+  for (const b of await billsDue(u.id, day, 3)) alerts.push({ id: `bill:${b.merchantKey}:${b.nextExpected}`, icon: "calendar", tone: "info", title: `${b.merchant} due ${when(b.nextExpected, day)}`, body: `${money(b.amountMinor, b.currency)} last time.`, go: "plan" });
   const rank = { over: 0, warning: 1, info: 2 };
   alerts.sort((a, b) => rank[a.tone] - rank[b.tone]);
   const fresh = await queryTransactions(u, { newOnly: "1" }, 30);

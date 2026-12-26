@@ -36,7 +36,7 @@ const CASH: Entry = { name: "Cash withdrawal", aliases: ["ATM", "CASH WITHDRAWAL
 const ENTRIES: Entry[] = [
   CASH,
   // Money moved, not spent: card bills, funds, and wallets a bank only names
-  ...([["Card payment", ["CARD PAYMENT"]], ["CRED", ["CRED", "CRED CLUB"]], ["Mutual fund SIP", ["INDIAN CLEARING CORP", "INDIAN CLEARING CORPORATION", "ACH D INDIAN CLEARING CORP", "NSE CLEARING", "BSE STAR MF"]]] as [string, string[]][])
+  ...([["Card payment", ["CARD PAYMENT"]], ["CRED", ["CRED", "CRED CLUB"]], ["Zerodha", ["ZERODHA", "ZERODHA BROKING"]], ["Groww", ["GROWW", "NEXTBILLION TECHNOLOGY"]], ["Upstox", ["UPSTOX", "RKSV SECURITIES"]], ["Mutual fund SIP", ["INDIAN CLEARING CORP", "INDIAN CLEARING CORPORATION", "ACH D INDIAN CLEARING CORP", "NSE CLEARING", "BSE STAR MF"]]] as [string, string[]][])
     .map(([name, aliases]): Entry => ({ name, aliases, category: "transfer", kind: "transfer" })),
   W("Wallet top-up", ["WALLET TOP UP"]), W("UPI Lite", ["UPI LITE"]),
   E("LIC", ["LIC", "LIC OF INDIA"], "bills", "Insurance"), E("BESCOM", ["BESCOM"], "bills", "Electricity"), E("Reliance Digital", ["RELIANCE DIGITAL"], "shopping", "Electronics"),
@@ -230,6 +230,26 @@ const ENTRIES: Entry[] = [
   E("TEPCO", ["TEPCO", "TOKYO DENRYOKU"], "bills", "Electricity"),
   E("Tokyo Gas", ["TOKYO GAS"], "bills", "Gas"),
 
+  E("Torikizoku", ["TORIKIZOKU"], "food"), E("Decathlon", ["DECATHLON"], "shopping"),
+  E("Anytime Fitness", ["ANYTIME FITNESS"], "health", "Gym"), E("Audible", ["AUDIBLE"], "subscriptions"), E("NHK", ["NHK"], "bills"),
+  E("Tokyo Water", ["TOKYO WATER", "TOKYO SUIDO"], "bills", "Water"), E("BSES", ["BSES", "BSES RAJDHANI", "BSES YAMUNA"], "bills", "Electricity"),
+
+  // Britain, America and Europe
+  E("Tesco", ["TESCO"], "groceries", "Supermarket"), E("Lidl", ["LIDL"], "groceries", "Supermarket"), E("Aldi", ["ALDI"], "groceries", "Supermarket"), E("Sainsbury's", ["SAINSBURYS"], "groceries", "Supermarket"),
+  E("Asda", ["ASDA"], "groceries", "Supermarket"), E("Waitrose", ["WAITROSE"], "groceries", "Supermarket"), E("Morrisons", ["MORRISONS"], "groceries", "Supermarket"), E("Ocado", ["OCADO"], "groceries", "Supermarket"),
+  E("Walmart", ["WALMART"], "groceries", "Supermarket"), E("Costco", ["COSTCO"], "groceries", "Supermarket"), E("Kroger", ["KROGER"], "groceries", "Supermarket"), E("Safeway", ["SAFEWAY"], "groceries", "Supermarket"),
+  E("Publix", ["PUBLIX"], "groceries", "Supermarket"), E("Whole Foods", ["WHOLE FOODS", "WHOLEFDS"], "groceries", "Supermarket"), E("Trader Joe's", ["TRADER JOES"], "groceries", "Supermarket"), E("Rewe", ["REWE"], "groceries", "Supermarket"),
+  E("Edeka", ["EDEKA"], "groceries", "Supermarket"), E("Carrefour", ["CARREFOUR"], "groceries", "Supermarket"), E("M&S Food", ["M S FOOD", "M S SIMPLY FOOD"], "groceries", "Supermarket"), E("Co-op", ["CO OP FOOD", "COOP FOOD"], "groceries", "Supermarket"),
+  E("Boots", ["BOOTS", "BOOTS PHARMACY"], "health", "Pharmacy"), E("Superdrug", ["SUPERDRUG"], "health", "Pharmacy"), E("Walgreens", ["WALGREENS"], "health", "Pharmacy"), E("CVS", ["CVS PHARMACY", "CVS"], "health", "Pharmacy"),
+  E("Vets4Pets", ["VETS4PETS", "VETS 4 PETS"], "health", "Vet"), E("Greggs", ["GREGGS"], "food"), E("Pret A Manger", ["PRET A MANGER", "PRET"], "food"), E("Nando's", ["NANDOS"], "food"),
+  E("Deliveroo", ["DELIVEROO"], "food"), E("Just Eat", ["JUST EAT"], "food"), E("Chipotle", ["CHIPOTLE"], "food"), E("DoorDash", ["DOORDASH"], "food"),
+  E("Dunkin", ["DUNKIN"], "food"), E("TfL", ["TFL", "TFL TRAVEL", "TRANSPORT FOR LONDON"], "transport"), E("Trainline", ["TRAINLINE"], "transport"), E("National Rail", ["NATIONAL RAIL"], "transport"),
+  E("Lyft", ["LYFT"], "transport"), E("Octopus Energy", ["OCTOPUS ENERGY"], "bills"), E("British Gas", ["BRITISH GAS"], "bills"), E("Thames Water", ["THAMES WATER"], "bills"),
+  E("Vodafone UK", ["VODAFONE UK"], "bills"), E("EDF Energy", ["EDF ENERGY"], "bills"), E("Verizon", ["VERIZON"], "bills"), E("Comcast", ["COMCAST"], "bills"),
+  E("AT&T", ["AT T", "ATT WIRELESS"], "bills"), E("BT", ["BT GROUP", "BT BROADBAND"], "bills"), E("Argos", ["ARGOS"], "shopping"), E("Primark", ["PRIMARK"], "shopping"),
+  E("John Lewis", ["JOHN LEWIS"], "shopping"), E("Pets at Home", ["PETS AT HOME"], "shopping"), E("Best Buy", ["BEST BUY"], "shopping"), E("eBay", ["EBAY"], "shopping"),
+  E("Etsy", ["ETSY"], "shopping"),
+
   // Travel
   E("Airbnb", ["AIRBNB"], "travel", "Stay"),
   E("Booking.com", ["BOOKING COM", "BOOKINGCOM"], "travel", "Stay"),
@@ -403,7 +423,7 @@ const JA: [RegExp, string][] = [
   [/ナチュラルローソン|ローソン|ﾛｰｿﾝ/, "Lawson"], [/ミニストップ/, "Ministop"], [/デイリーヤマザキ/, "Daily Yamazaki"],
   [/ニューデイズ|NEWDAYS/i, "NewDays"], [/セイコーマート/, "Seicomart"],
   [/マックスバリュ|ﾏｯｸｽﾊﾞﾘｭ/, "MaxValu"], [/イオン(?!銀行|シネマ)|ｲｵﾝ/, "Aeon"], [/イトーヨーカドー/, "Ito-Yokado"], [/西友/, "Seiyu"],
-  [/業務スーパー/, "Gyomu Super"], [/まいばすけっと/, "My Basket"], [/ライフ/, "Life"], [/成城石井/, "Seijo Ishii"], [/カルディ/, "Kaldi Coffee Farm"],
+  [/鳥貴族/, "Torikizoku"], [/ソフトバンク/, "SoftBank"], [/業務スーパー/, "Gyomu Super"], [/まいばすけっと/, "My Basket"], [/ライフ/, "Life"], [/成城石井/, "Seijo Ishii"], [/カルディ/, "Kaldi Coffee Farm"],
   [/スターバックス|スタバ/, "Starbucks"], [/ドトール/, "Doutor"], [/タリーズ/, "Tully's Coffee"], [/コメダ/, "Komeda Coffee"], [/ミスタードーナツ|ミスド/, "Mister Donut"],
   [/マクドナルド|マック/, "McDonald's"], [/モスバーガー/, "Mos Burger"], [/ケンタッキー/, "KFC"], [/すき家/, "Sukiya"], [/吉野家/, "Yoshinoya"], [/松屋/, "Matsuya"],
   [/一蘭/, "Ichiran"], [/ココイチ|CoCo壱番屋/, "CoCo Ichibanya"], [/サイゼリヤ/, "Saizeriya"], [/ガスト/, "Gusto"], [/スシロー/, "Sushiro"], [/くら寿司/, "Kura Sushi"],
@@ -438,12 +458,19 @@ export const rideRoute = (s: string) => { const m = s.match(RIDE); return m ? `$
 /** Everyday words people type for themselves ("Cafeteria lunch", "Rent"). Only asked when no shop matches, and the name stays as written. */
 const w = (words: string, other = "") => new RegExp(`\\b(?:${words})\\b${other ? `|${other}` : ""}`, "i");
 const WORDS: [RegExp, string][] = [
+  [w("(?:metro|train|bus|suica|pasmo|icoca) (?:recharge|card|pass|charge)|auto (?:fare|ride)|^auto$", "チャージ"), "transport"],
+  [w("late (?:fees?|charges?)"), "fees"],
+  [w("home loan|mortgage"), "housing"],
+  [w("(?:student |car |personal |education )?loan(?: emi)?|emi"), "bills"],
+  [w("maid|house ?help|cook's pay|cleaner"), "housing"],
+  [w("chai|tea stall|vending machine", "自販機|自動販売機"), "food"],
+  [w("guest ?house", "ゲストハウス"), "travel"],
   [w("(?:electric(?:ity)?|water|gas|phone|mobile|internet|wi-?fi) ?(?:bill|recharge)|electricity|internet|broadband|wi-?fi|utilit(?:y|ies)|recharge", "電気代|水道代|ガス代|国民健康保険|住民税|年金"), "bills"],
-  [w("(?:health|car|home|life|travel) insurance|insurance premium|national pension|resident tax|postage|courier|parcel|web hosting|domain renewal", "宅配便|保険料|切手"), "bills"],
+  [w("(?:health|car|home|life|travel|pet) insurance|council tax|insurance premium|national pension|resident tax|postage|courier|parcel|web hosting|domain renewal", "宅配便|保険料|切手"), "bills"],
   [w("taxi|cab|rent-? ?a-? ?car|car rental|fuel|petrol|diesel|gas station|parking|toll|ferry|(?:auto)?rickshaw|bus (?:fare|ticket|pass)|train (?:fare|ticket|pass)", "タクシー|駐車場|レンタカー"), "transport"],
   [w("rent|landlord|hostel fees?|dorm(?:itory)? fees?", "家賃"), "housing"],
   [w("(?:swimming|music|dance|language|driving|cram) (?:school|lessons?)|tuition|textbooks?|exam fees?|school fees?|course fees?|stationery", "学費|教科書"), "education"],
-  [w("doctor|dentist|medicines?|pharmacy|chemist|hospital|clinic", "病院|薬局|歯科"), "health"],
+  [w("doctor|dentist|vets?|veterinary|medicines?|pharmacy|chemist|hospital|clinic", "病院|薬局|歯科"), "health"],
   [w("grocer(?:y|ies)|supermarket|vegetables|convenience store|konbini", "スーパー|コンビニ|八百屋"), "groceries"],
   [w("gakushoku|cafeteria|canteen|izakaya|restaurant|breakfast|brunch|lunch|dinner|supper|snacks?|coffee|caf[eé]|ramen|udon|soba|sushi|bento|pizza|burger|kebab|biryani|bakery|ice ?cream", "学食|食堂|居酒屋|朝食|昼食|昼ごはん|ランチ|夕食|晩ごはん|ラーメン|カフェ|喫茶"), "food"],
   [w("movies?|cinema|concert|karaoke|museum|bowling", "映画|カラオケ"), "entertainment"],

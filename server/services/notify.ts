@@ -19,7 +19,7 @@ import { all, get, run, now } from "../db.js";
 import { decrypt, encrypt } from "../crypto.js";
 import { notifyPrefs, type NotifyPrefs, type User } from "../auth.js";
 import { formatMoney } from "../../shared/money.js";
-import { incomeSummary, monthSummary, spending, thisMonth, today } from "./summary.js";
+import { billsDue, incomeSummary, monthSummary, spending, thisMonth, today } from "./summary.js";
 import { nseQuote } from "./nse.js";
 
 export interface Push { title: string; body: string; url?: string; tag?: string }
@@ -328,6 +328,11 @@ export async function dailyChecks(user: User, day = today()): Promise<string[]> 
       body: `${cycle}Pay by ${shortDate(dueIso)} to skip the interest.`, url: "/",
     })) sent.push(`card-due:${a.id}`);
   }
+
+  // Rent, bills and subscriptions, going by the months before
+  for (const b of await billsDue(user.id, day, 3)) if (await notify(user, "card", `bill:${b.merchantKey}:${b.nextExpected}`, {
+    title: `${b.merchant} is due ${when(b.nextExpected, day)}`, body: `It was ${money(b.amountMinor, b.currency)} last time.`, url: "/#plan",
+  })) sent.push(`bill:${b.merchantKey}`);
 
   await lowBalanceCheck(user);
 

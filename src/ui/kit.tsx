@@ -313,6 +313,17 @@ export function setBackground(on: boolean) {
   try { localStorage.setItem("folio-bg", on ? "on" : "off"); } catch { /* storage off */ }
   window.dispatchEvent(new Event("folio:bg"));
 }
+/** Makes an open window a step the phone's Back undoes. */
+export function useBackCloses(open: boolean, close: () => void) {
+  const c = useRef(close); c.current = close;
+  useEffect(() => {
+    if (!open) return;
+    history.pushState({ folio: "window" }, "");
+    let went = false; const back = () => { went = true; c.current(); };
+    addEventListener("popstate", back);
+    return () => { removeEventListener("popstate", back); if (!went && history.state?.folio === "window") history.back(); };
+  }, [open]);
+}
 export function useBackground() {
   const [on, setOn] = useState(backgroundOn);
   useEffect(() => { const f = () => setOn(backgroundOn()); window.addEventListener("folio:bg", f); return () => window.removeEventListener("folio:bg", f); }, []);

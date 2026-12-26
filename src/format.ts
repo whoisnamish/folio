@@ -28,6 +28,7 @@ export function dayLabel(d: string) {
   if (d === t) return "Today";
   const y = new Date(); y.setDate(y.getDate() - 1);
   if (d === `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`) return "Yesterday";
+  if (d > t) return `Upcoming · ${fmtDate(d, { day: "numeric", month: "short", year: d.slice(0, 4) === t.slice(0, 4) ? undefined : "numeric" })}`;
   return fmtDate(d, { weekday: "short", day: "numeric", month: "short", year: d.slice(0, 4) === t.slice(0, 4) ? undefined : "numeric" });
 }
 export function relTime(iso: string) {

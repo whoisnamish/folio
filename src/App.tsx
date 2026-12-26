@@ -7,7 +7,7 @@ import { Icon } from "./ui/Icon.tsx";
 import { LogoMark } from "./ui/Logo.tsx";
 import { BootSplash } from "./ui/Boot.tsx";
 import { reducedMotion } from "./ui/spring.ts";
-import { ConfirmHost, setCacheOwner, toast, ToastHost, useMedia } from "./ui/kit.tsx";
+import { ConfirmHost, setCacheOwner, toast, ToastHost, useBackCloses, useMedia } from "./ui/kit.tsx";
 import { syncPush } from "./ui/push.ts";
 import { haptic } from "./ui/haptics.ts";
 import { Sky } from "./ui/Sky.tsx";
@@ -239,13 +239,9 @@ export function App() {
     return () => { document.removeEventListener("visibilitychange", back); removeEventListener("focus", back); removeEventListener("online", online); };
   }, [user?.id]);
   // The + is a step the phone's Back undoes, like any other window.
-  useEffect(() => {
-    if (!adding) return;
-    history.pushState({ folio: "add" }, "");
-    let went = false; const back = () => { went = true; setAdding(null); };
-    addEventListener("popstate", back);
-    return () => { removeEventListener("popstate", back); if (!went && history.state?.folio === "add") history.back(); };
-  }, [!!adding]);
+  useBackCloses(!!adding, () => setAdding(null));
+  // A card that was removed takes its window with it.
+  useEffect(() => { if (card && !accounts.some((a) => a.id === card.id)) setCard(null); }, [accounts]);
   setCacheOwner(user?.id ?? null);
   // Launch: the logo shows until the account is known, then fades as the first screen rises in.
   // Opened from the copy on this device, there is nothing to wait for and so no logo.

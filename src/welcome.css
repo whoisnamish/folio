@@ -228,3 +228,4 @@ textarea.ob-input { height: 96px; padding: 14px 16px; resize: none; line-height:
 
 /* The budget choices carry their amount: as wide as they need. */
 .ob-chips .ob-chip { max-width: 100%; }
+.ob-step.is-cards > :not(.ob-hero) { flex-shrink: 0; } /* a listed card must not press the boxes flat */

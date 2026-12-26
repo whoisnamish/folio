@@ -203,7 +203,7 @@ const ALERTS: { key: "budget" | "scholarship" | "card" | "transactions" | "daily
   { key: "transactions", icon: "tray", title: "Every transaction", sub: "Whenever anyone on your account adds one (pasted SMS, by hand or automatic): what, where and on which card" },
   { key: "budget", icon: "percent", title: "Budget", sub: "Spending fast, at your alert level, over, and back under" },
   { key: "scholarship", icon: "cap", title: "Scholarship and income", sub: "Landing soon, just came in, or still waiting" },
-  { key: "card", icon: "card", title: "Cards", sub: "A bill due in three days, and a forex card running low" },
+  { key: "card", icon: "card", title: "Bills and cards", sub: "Rent, a bill or a card payment due within three days, and a forex card running low" },
   { key: "daily", icon: "calendar", title: "Morning summary", sub: "Yesterday's spending and what's left for the month" },
   { key: "weekly", icon: "pie", title: "Weekly recap", sub: "Sunday evening: your week against the one before" },
   { key: "investing", icon: "trend", title: "Investments", sub: "When one of your stocks moves 4% or more" },

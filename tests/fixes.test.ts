@@ -192,3 +192,34 @@ test("one GET asks the database the same thing once, and a write in between is s
     assert.equal((await get("SELECT value FROM app_settings WHERE key = 't-read'")).value, "b");
   });
 });
+
+test("a message about something typed in by hand joins it; two shops at one price stay two", async () => {
+  const P = await person("typed@example.com", "INR", "Asia/Kolkata");
+  const acct = (await P("POST", "/accounts", { kind: "bank", bank: "HDFC Bank", name: "HDFC Bank account", last4: "5566", currency: "INR" })).body.account;
+  await P("POST", "/transactions", { merchant: "Home loan EMI", amount: "18500", currency: "INR", date: "2026-11-05", accountId: acct.id });
+  await P("POST", "/transactions", { merchant: "Lunch with a friend", amount: "300", currency: "INR", date: "2026-11-06", accountId: acct.id });
+  const sms = "Alert: INR 18,500.00 debited from HDFC Bank A/c **5566 on 05-NOV-26 towards EMI HOME LOAN. Avl bal INR 40,000.00";
+  assert.equal((await P("POST", "/sms/import", { text: sms })).body.imported, 0);
+  assert.equal((await P("POST", "/sms/import", { text: "Rs.300.00 debited from HDFC Bank A/c XX5566 on 06-11-26 to RAMESH STORES. UPI Ref 634500000200" })).body.imported, 1);
+  assert.equal((await P("POST", "/sms/import", { text: sms })).body.duplicates, 1, "and once more is still the same one");
+  assert.equal((await P("GET", "/transactions?all=1")).body.transactions.length, 3);
+});
+test("rent and subscriptions are announced before they're due, a price rise included; groceries aren't", async () => {
+  const P = await person("bills@example.com"), on = (m: number) => { const d = new Date(`${dayIn("Asia/Tokyo", 1)}T00:00:00Z`); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - m, Math.min(d.getUTCDate(), 28))).toISOString().slice(0, 10); };
+  for (const m of [3, 2, 1]) {
+    await P("POST", "/transactions", { merchant: "Rent", amount: "78000", date: on(m) });
+    await P("POST", "/transactions", { merchant: "Netflix", amount: m === 1 ? "1890" : "1490", date: on(m) });
+    await P("POST", "/transactions", { merchant: "Lawson", amount: "500", date: on(m) });
+  }
+  const due = (await P("GET", "/budget")).body.recurring.filter((r: any) => r.bill).map((r: any) => [r.merchant, r.amountMinor]);
+  assert.deepEqual(due.sort(), [["Netflix", 1890], ["Rent", 78000]]);
+  if (Number(dayIn("Asia/Tokyo", 1).slice(8)) <= 28) assert.deepEqual((await P("GET", "/notifications")).body.alerts.filter((a: any) => a.id.startsWith("bill:")).map((a: any) => a.title).sort(), ["Netflix due tomorrow", "Rent due tomorrow"]);
+});
+test("someone new gets an emergency fund from the days they've used; two rides at one price aren't questioned", async () => {
+  const P = await person("newbie@example.com"), d = (n: number) => dayIn("Asia/Tokyo", -n);
+  await P("POST", "/transactions", { merchant: "Tools", amount: "30000", date: d(29) });
+  assert.equal((await P("GET", "/goal")).body.avgMonthlyMinor, 30000);
+  for (let i = 0; i < 2; i++) assert.equal((await P("POST", "/transactions", { merchant: "Train", amount: "480", date: d(0) })).status, 201);
+  const pay = (await P("POST", "/transactions", { type: "income", merchant: "Amazon", amount: "1980", date: d(1) })).body.transaction;
+  assert.equal((await P("PATCH", `/transactions/${pay.id}`, { type: "refund" })).body.transaction.categoryName, "Shopping", "a refund comes off its own category");
+});

@@ -41,8 +41,9 @@ export function CardSheet({ account: a, onClose }: { account: Account; onClose: 
     const moneyIn = inMonth.reduce((s, t) => s + Math.max(0, effect(t, a.id)), 0);
     const used = inMonth.reduce((s, t) => s + Math.max(0, -effect(t, a.id)), 0);
     if (a.balanceMinor == null) return { moneyIn, used, start: null as number | null, end: null as number | null };
-    const end = a.balanceMinor - after.reduce((s, t) => s + effect(t, a.id), 0);
-    return { moneyIn, used, end, start: end - (moneyIn - used) };
+    const sign = /credit/i.test(a.cardType ?? "") && a.balanceMinor >= 0 ? -1 : 1; // what is owed grows with each purchase
+    const end = a.balanceMinor - sign * after.reduce((s, t) => s + effect(t, a.id), 0);
+    return { moneyIn, used, end, start: end - sign * (moneyIn - used) };
   }, [data, month, a.balanceMinor]);
   const list = inMonth.filter((t) => !q || `${t.merchant} ${t.categoryName ?? ""} ${t.note ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   const days = useMemo(() => {
@@ -82,10 +83,10 @@ export function CardSheet({ account: a, onClose }: { account: Account; onClose: 
           <div><small>{/credit/i.test(a.cardType ?? "") ? "You owe" : "Balance"}</small><b className="num">{a.balanceMinor != null ? <Amt roll minor={a.balanceMinor} ccy={a.currency} hide={hide} /> : "Not known yet"}</b></div>
           <button className="icon-btn" aria-label="Edit balance and card details" onClick={() => openAccount(a)}><Icon name="pencil" /></button>
         </div>
-        {stats.start != null && <span className="progress cs-progress"><i style={{ width: `${usedPct}%` }} /></span>}
+        {stats.start != null && !/credit/i.test(a.cardType ?? "") && <span className="progress cs-progress"><i style={{ width: `${usedPct}%` }} /></span>}
         <div className="cs-rows">
-          {stats.start != null && <div><span>Start of month</span><b className="num"><Amt roll minor={stats.start} ccy={a.currency} hide={hide} /></b></div>}
-          <div><span>{/credit/i.test(a.cardType ?? "") ? "Paid back" : "Money in"}</span><b className="num"><Amt roll minor={stats.moneyIn} ccy={a.currency} hide={hide} /></b></div>
+          {stats.start != null && <div><span>{/credit/i.test(a.cardType ?? "") ? "Owed at the start" : "Start of month"}</span><b className="num"><Amt roll minor={stats.start} ccy={a.currency} hide={hide} /></b></div>}
+          <div><span>{/credit/i.test(a.cardType ?? "") ? "Paid or refunded" : "Money in"}</span><b className="num"><Amt roll minor={stats.moneyIn} ccy={a.currency} hide={hide} /></b></div>
           <div><span>Used this month</span><b className="num"><Amt roll minor={stats.used} ccy={a.currency} hide={hide} /></b></div>
         </div>
       </section>

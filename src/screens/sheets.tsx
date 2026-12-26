@@ -399,7 +399,7 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
           </p>
         </div>
       )}
-      <Field label="Balance (leave empty if you don't know it)"><TextInput className="input num" inputMode="decimal" value={f.balance} onChange={set("balance")} placeholder="Unknown" /></Field>
+      <Field label={credit ? "What you owe now (leave empty if you don't know it)" : "Balance (leave empty if you don't know it)"}><TextInput className="input num" inputMode="decimal" value={f.balance} onChange={set("balance")} placeholder="Unknown" /></Field>
       <p className="caption faint" style={{ marginTop: -8, paddingLeft: 4 }}>{f.kind === "cash" ? "What you spend in cash comes off this, and cash you take out is added." : "Folio matches bank messages to this account by its last four digits and never asks for the full number or CVV."}</p>
       {error && <p className="error" role="alert">{error}</p>}
       {a && <Btn className="btn danger block" onClick={remove}><Icon name="trash" />Remove account</Btn>}

@@ -71,7 +71,7 @@ function validDate(y: number, m: number, d: number): string | null {
 }
 
 /** Indian and Japanese bank alerts are day-first; ISO dates are also accepted. */
-export function findDate(text: string): { date: string; index: number } | null {
+export function findDate(text: string, near?: string): { date: string; index: number } | null {
   let m = text.match(/\b(\d{1,2})[-\s/]([A-Za-z]{3})[a-z]*[-\s/,]+(\d{4}|\d{2})\b/);
   if (m && MONTHS[m[2].toLowerCase()]) {
     const d = validDate(year4(m[3]), MONTHS[m[2].toLowerCase()], Number(m[1]));
@@ -91,6 +91,11 @@ export function findDate(text: string): { date: string; index: number } | null {
   if (m) {
     const d = validDate(Number(m[1]), Number(m[2]), Number(m[3]));
     if (d) return { date: d, index: m.index! };
+  }
+  m = text.match(/(?<!\d)(\d{1,2})月(\d{1,2})日/); // no year: the latest such day, seen from when it came
+  if (m && near) {
+    const y = Number(near.slice(0, 4)), d = validDate(y, Number(m[1]), Number(m[2]));
+    if (d) return { date: d > near && Date.parse(d) - Date.parse(near) > 7 * 864e5 ? validDate(y - 1, Number(m[1]), Number(m[2])) ?? d : d, index: m.index! };
   }
   m = text.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b/);
   if (m) {
@@ -208,7 +213,7 @@ function cleanMerchant(s: string | undefined): string | undefined {
 function findMerchant(text: string, isCredit: boolean): string | undefined {
   const compact = text.match(COMPACT_RE);
   if (compact) return cleanMerchant(compact[1].replace(/\b(avl|avbl|available)\b.*$/i, ""));
-  const label = text.match(/(?:ご?利用先|利用店名|ご?利用店舗|加盟店名?|お?支払い?先)\s*[:：]?\s*(.+?)(?=\s*[■◇◆●・※【]|\s+(?:ご?利用|金額|日時|カード)|$)/);
+  const label = text.match(/(?:ご?利用先|ご?利用場所|利用店名|ご?利用店舗|加盟店名?|お?支払い?先|内容|摘要)\s*[:：]?\s*(.+?)(?=\s*[■◇◆●※【]|\s+・|・(?=ご?利用|金額|日時)|\s+(?:ご?利用|金額|日時|カード)|$)/);
   if (label) return cleanMerchant(label[1]);
   // "2026/12/22 12:10 ひまわり食堂 ¥950": what stands between the date and the amount.
   if (/[ぁ-んァ-ヶ一-龠]/.test(text)) {
@@ -303,12 +308,12 @@ export function parseSms(input: string, fallbackDate?: string, reversal = false)
   let type: TxnType = isCredit ? (reversal || REFUND_RE.test(raw) ? "refund" : "income") : "expense";
   if (!isCredit && merchant && merchant.kind !== "expense") type = "transfer";
   const wallet = raw.match(WALLET_ADD_RE)?.[1];
-  if (CARD_PAID_RE.test(raw)) { merchant = identifyMerchant("CARD PAYMENT"); type = "transfer"; }
+  if (CARD_PAID_RE.test(raw) || (!isCredit && /\b(?:to|towards|for)\s+(?:your\s+)?(?:[\w&]+\s+){0,3}credit\s+card\b(?!\s+(?:cafe|shop|store))/i.test(raw) && !/\b(?:spent|used)\b/i.test(raw))) { merchant = identifyMerchant("CARD PAYMENT"); type = "transfer"; }
   else if (wallet && !/\bcashback\b/i.test(raw)) { merchant = { ...identifyMerchant("WALLET TOP UP"), name: wallet.trim() }; type = "transfer"; }
   else if (/\bupi lite\b.{0,20}\b(?:top-?\s?up|load|added)\b/i.test(raw)) { merchant = identifyMerchant("UPI LITE"); type = "transfer"; }
   if (!isCredit && /\b(self|own)\s+(a\/c|account|transfer)\b/i.test(raw)) type = "transfer";
 
-  const d = findDate(raw);
+  const d = findDate(raw, fallbackDate);
   const t = findTime(raw);
   const date = d?.date ?? fallbackDate;
 

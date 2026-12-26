@@ -5,12 +5,12 @@ import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { dayLabel, formatMoney, todayIso } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Empty, Field, Skeleton, toast, useHiddenRows, useLoad } from "../ui/kit.tsx";
+import { Empty, Field, Skeleton, toast, useBackCloses, useHiddenRows, useLoad } from "../ui/kit.tsx";
 import { TxRow } from "../ui/parts.tsx";
 import { LiquidPill } from "../ui/Liquid.tsx";
 import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
 import { motion } from "motion/react";
-import { fromMinor } from "../../shared/money.ts";
+import { decimals, fromMinor } from "../../shared/money.ts";
 
 /** Rows drawn to begin with, and added each time the end comes near. */
 const FIRST = 24, MORE = 24;
@@ -37,6 +37,7 @@ export function Activity() {
   }, [q, type, f]);
   // Typing asks once it pauses, not for every letter.
   const [asked, setAsked] = useState(query);
+  const [filtering, setFiltering] = useState(false); useBackCloses(filtering, () => setFiltering(false));
   useEffect(() => { const t = setTimeout(() => startTransition(() => setAsked(query)), q ? 180 : 0); return () => clearTimeout(t); }, [query]);
   const { data, error } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${asked}`).then((r) => ({ ...r, asked })), [asked, version], { saved: asked ? undefined : "/transactions?" });
   const days = useMemo(() => {
@@ -70,7 +71,7 @@ export function Activity() {
     // A name starting with = or + would run as a formula in a spreadsheet; the mark keeps it as text.
     const esc = (v: unknown) => `"${String(v ?? "").replace(/^(?=[-=+@\t])/, "'").replace(/"/g, '""')}"`;
     const lines = [["Date", "Time", "Type", "Merchant", "Category", "Account", "To account", "Amount", "Currency", "In or out", "Note"].join(",")]
-      .concat(rows.map((t) => [t.date, t.time ?? "", t.type, t.merchant, t.type === "income" ? "Income" : t.categoryName ?? "", t.accountName ?? "", t.transferName ?? "", String(fromMinor(t.amountMinor, t.currency)), t.currency, t.type === "expense" ? "Out" : t.type === "transfer" ? "Between accounts" : "In", t.note ?? ""].map(esc).join(",")));
+      .concat(rows.map((t) => [t.date, t.time ?? "", t.type, t.merchant, t.type === "income" ? "Income" : t.categoryName ?? "", t.accountName ?? "", t.transferName ?? "", fromMinor(t.amountMinor, t.currency).toFixed(decimals(t.currency)), t.currency, t.type === "expense" ? "Out" : t.type === "transfer" ? "Between accounts" : "In", t.note ?? ""].map(esc).join(",")));
     const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv" }));
     Object.assign(document.createElement("a"), { href: url, download: `folio-statement-${todayIso()}.csv` }).click();
     URL.revokeObjectURL(url);
@@ -90,7 +91,7 @@ export function Activity() {
       <div className="row">
         <div className="search grow"><TextInput className="input" type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
         {/* Unfolds out of its button and folds back into it. */}
-        <GlassPopover tempo="quick" surface="frosted">
+        <GlassPopover tempo="quick" surface="frosted" open={filtering} onOpenChange={setFiltering}>
           <GlassPopoverTrigger className="fl-btn" data-tap="filters">Filters{active ? ` · ${active}` : ""}</GlassPopoverTrigger>
           <GlassPopoverContent over="edge" align="end" className="fl-pop">
             <GlassPopoverTitle className="sr">Filters</GlassPopoverTitle>

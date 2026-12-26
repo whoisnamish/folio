@@ -190,9 +190,13 @@ const readGoal = (raw: string | null | undefined): GoalStored | null => {
 };
 async function goalView(u: User) {
   const base = u.base_currency;
-  // Average monthly spending over the last three full months (months with none still count, so a quiet month lowers it).
+  // Average monthly spending over the last three full months; a quiet month lowers it, the time before Folio doesn't.
   const first = `${shiftMonth(thisMonth(), -3)}-01`, last = new Date(Date.parse(`${thisMonth()}-01T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
-  const avgMonthlyMinor = Math.round(Math.max(0, (await spending(u, first, last)).total) / 3);
+  const began = (await get<{ d: string | null }>("SELECT MIN(date) d FROM transactions WHERE user_id = ? AND type = 'expense'", u.id))?.d ?? today();
+  const full = began <= first; // otherwise what there is so far, at its own pace: at least two weeks of it, or the guess would swing with every purchase
+  const until = full ? last : today(), from = full ? first : began, days = Math.round((Date.parse(until) - Date.parse(from)) / 864e5) + 1;
+  const spent = Math.max(0, (await spending(u, from, until)).total);
+  const avgMonthlyMinor = full ? Math.round(spent / 3) : days >= 14 ? Math.round((spent / Math.max(30, days)) * 30) : 0;
   const suggestedMinor = avgMonthlyMinor * 3;
   const g = readGoal(u.emergency_goal);
   if (!g) return { goal: null, avgMonthlyMinor, suggestedMinor, currency: base };
@@ -568,7 +572,7 @@ async function txnFields(req: Request, prev?: any) {
   const transferId = type === "transfer" ? (b.transferAccountId !== undefined ? (b.transferAccountId ? (await owned("accounts", b.transferAccountId, uid)).id : null) : prev?.transfer_account_id ?? null) : null;
   let categoryId: number | null = prev?.category_id ?? null, subcategory: string | null = prev?.subcategory ?? null;
   if (b.categoryId !== undefined) { categoryId = b.categoryId ? (await owned("categories", b.categoryId, uid)).id : null; if (categoryId !== prev?.category_id) subcategory = null; }
-  else if (!prev) {
+  else if (!prev || (prev.type === "income" && type !== "income")) {
     if (type === "income") categoryId = null;
     else { const c = await resolveCategory(uid, key, type === "transfer" ? (ident.kind === "topup" ? "topup" : "transfer") : ident.category); categoryId = c.id; subcategory = c.learned ? null : ident.subcategory ?? null; }
   }
@@ -595,6 +599,8 @@ export async function addTransaction(user: User, body: any, source: "manual" | "
   if (again) return { transaction: await oneTxn(again.id, user) };
   const f = await txnFields({ user, body } as unknown as Request);
   const dup = await findDuplicate(user.id, f.fp, f.time);
+  // There and back again: two rides typed in at one price are ordinary. One the bank already reported is still asked about.
+  if (dup && !dup.raw_sms && source === "manual" && f.type === "expense" && f.categoryId === (await categoryByKey(user.id, "transport")).id) body = { ...body, force: true };
   if (dup && !body.force) return { duplicateOfId: dup.id };
   const t = now();
   const id = await insert(
@@ -837,7 +843,7 @@ core.get("/home", h(async (req, res) => {
     all<any>("SELECT date, type, amount_minor, currency FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund','income')", u.id, flowFrom, today()),
     all<any>("SELECT t.date, t.type, t.amount_minor, t.currency, COALESCE(c.slot, 0) slot FROM transactions t LEFT JOIN categories c ON c.id = t.category_id WHERE t.user_id = ? AND t.date >= ? AND t.date <= ? AND t.type IN ('expense','refund')", u.id, new Date(Date.parse(`${today()}T00:00:00Z`) - 6 * 864e5).toISOString().slice(0, 10), today()),
     get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ?", u.id),
-    queryTransactions(u, {}, 8),
+    queryTransactions(u, { to: today() }, 8), // a payment dated ahead waits in Activity, under Upcoming
   ]);
   const totals = new Map<string, { currency: string; spentMinor: number; inMinor: number; movedMinor: number }>();
   for (const t of fresh) {
@@ -891,7 +897,7 @@ core.get("/home", h(async (req, res) => {
   const totalTxns = countRow!.n;
   // Something typed in today for last month isn't news from "since your last visit".
   const lately = new Date(Date.parse(u.last_reviewed_at) - 2 * 864e5).toISOString().slice(0, 10);
-  const insights = await homeInsights(u, { today: today(), summary, fresh: fresh.filter((t) => t.date >= lately), income, totalTxns });
+  const insights = await homeInsights(u, { today: today(), summary, fresh: fresh.filter((t) => t.date >= lately && t.date <= today()), income, totalTxns });
   res.json({
     user: publicUser(u), accounts, summary, week, insights, flow, balance,
     sinceLastVisit: { since: u.last_reviewed_at, count: fresh.length, totals: [...totals.values()], transactions: fresh, changes },
