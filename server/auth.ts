@@ -46,13 +46,17 @@ export async function limit(key: string, max: number, windowMs: number) {
   await run("DELETE FROM rate_hits WHERE key = ? AND at < ?", key, t - windowMs);
   // Keys that are never used again (one per email tried) would otherwise stay for ever.
   if (Math.random() < 0.05) await run("DELETE FROM rate_hits WHERE at < ?", t - 864e5);
-  const n = (await get<{ n: number }>("SELECT COUNT(*) n FROM rate_hits WHERE key = ?", key))!.n;
-  if (n >= max) {
-    const first = (await get<{ at: number }>("SELECT MIN(at) at FROM rate_hits WHERE key = ?", key))?.at ?? t;
-    const mins = Math.max(1, Math.ceil((Number(first) + windowMs - t) / 60e3));
-    throw new HttpError(429, `Too many attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`);
-  }
-  await run("INSERT INTO rate_hits(key, at) VALUES (?, ?)", key, t);
+  // One count at a time for each key, or tries sent all at once would each see room and all slip under.
+  await tx(async () => {
+    await get("SELECT pg_advisory_xact_lock(hashtext(?))", key);
+    const n = Number((await get<{ n: number }>("SELECT COUNT(*) n FROM rate_hits WHERE key = ?", key))!.n);
+    if (n >= max) {
+      const first = (await get<{ at: number }>("SELECT MIN(at) at FROM rate_hits WHERE key = ?", key))?.at ?? t;
+      const mins = Math.max(1, Math.ceil((Number(first) + windowMs - t) / 60e3));
+      throw new HttpError(429, `Too many attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`);
+    }
+    await run("INSERT INTO rate_hits(key, at) VALUES (?, ?)", key, t);
+  });
 }
 
 function cookieOf(req: Request): string | null {
