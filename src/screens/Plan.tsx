@@ -313,7 +313,7 @@ function Income() {
                       <span className="row" style={{ gap: 8 }}><span>{p.expectedDate ? fmtDate(p.expectedDate) : p.receivedDate ? fmtDate(p.receivedDate) : "No date"}</span><span className={`badge ${cls}`}>{text}</span></span>
                       <span className="footnote muted" style={{ display: "block" }}>
                         {p.receivedMinor > 0 ? `Received ${formatMoney(p.receivedMinor, s.currency)} on ${fmtDate(p.receivedDate)}` : `Expected ${formatMoney(p.expectedMinor, s.currency)}`}
-                        {p.receivedMinor > 0 && p.outstandingMinor > 0 ? ` · ${formatMoney(p.outstandingMinor, s.currency)} outstanding` : ""}{p.note ? ` · ${p.note}` : ""}
+                        {p.receivedMinor > 0 && p.outstandingMinor > 0 ? ` · ${formatMoney(p.outstandingMinor, s.currency)} outstanding` : ""}{p.note && p.note !== "From bank message" ? ` · ${p.note}` : ""}
                       </span>
                     </span>
                     <span className="tx-amount" style={{ color: p.receivedMinor > 0 ? "var(--positive)" : "var(--label-2)" }}>{formatMoney(p.receivedMinor > 0 ? p.receivedMinor : p.expectedMinor, s.currency)}</span>
@@ -411,7 +411,7 @@ function EmergencyGoal() {
           <Ring pct={Math.min(100, g.pct)} size={88}><b className="num">{usedPct(g.pct)}</b></Ring>
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="eyebrow">Emergency fund</div>
-            <div className="headline num truncate">{m(g.savedMinor)} <span className="muted" style={{ fontWeight: 500 }}>of {m(g.targetMinor)}</span></div>
+            <div className="headline num">{m(g.savedMinor)} <span className="muted" style={{ fontWeight: 500 }}>of {m(g.targetMinor)}</span></div>
             <div className="footnote muted">
               {done ? "Goal reached. Well done." : `${m(g.targetMinor - g.savedMinor)} to go`}
               {g.monthsCovered != null && ` · covers ${coverage(g.monthsCovered)} of spending`}

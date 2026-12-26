@@ -50,10 +50,6 @@ export function LogoMark({ size = 28, mono = false }: { size?: number; mono?: bo
   );
 }
 
-export function AppIcon({ size = 76 }: { size?: number }) {
-  return <LogoMark size={size} />;
-}
-
 /** Loading mark: the tile with its rays drawing in, one after another, on a slow loop. */
 export function LogoLoader({ size = 64 }: { size?: number }) {
   const id = useId();

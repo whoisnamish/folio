@@ -140,16 +140,3 @@ export function BarChart({ bars, format, selected, onSelect, height = 170, color
     </div>
   );
 }
-
-/** Horizontal stacked bar for part-to-whole (allocation). Identity is carried by the legend beside it. */
-export function StackBar({ segments, active, onActive }: { segments: Segment[]; active: Segment["id"] | null; onActive: (id: Segment["id"] | null) => void }) {
-  const total = segments.reduce((a, s) => a + s.value, 0) || 1;
-  return (
-    <div style={{ display: "flex", gap: 2, height: 14, borderRadius: 7, overflow: "hidden" }} role="img" aria-label="Allocation">
-      {segments.map((s) => (
-        <div key={s.id} title={s.label} onPointerEnter={() => onActive(s.id)} onPointerLeave={() => onActive(null)}
-          style={{ width: `${(s.value / total) * 100}%`, minWidth: 3, background: s.color, opacity: active == null || active === s.id ? 1 : 0.3, transition: "opacity .2s" }} />
-      ))}
-    </div>
-  );
-}

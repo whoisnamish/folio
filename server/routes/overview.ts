@@ -43,12 +43,13 @@ overview.get("/overview", h(async (req, res) => {
   const point = (date: string, row: string, v: number) => { const k = `${date}|${row}`; points.set(k, (points.get(k) ?? 0) + v); };
 
   const tx = await all<any>(
-    `SELECT t.date, t.type, t.amount_minor, t.currency, t.category_id, a.kind AS account_kind
+    `SELECT t.date, t.type, t.amount_minor, t.currency, t.category_id, t.income_payment_id, a.kind AS account_kind
        FROM transactions t LEFT JOIN accounts a ON a.id = t.account_id
       WHERE t.user_id = ? AND t.date >= ? AND t.date <= ?`, u.id, from, to);
   for (const t of tx) {
     const m = data.get(t.date.slice(0, 7)); if (!m) continue;
     const v = toBase(Number(t.amount_minor), t.currency); if (v == null) continue;
+    if (t.type === "income" && t.income_payment_id) continue; // counted below, with the recorded income
     if (t.type === "income") { m.in += v; point(t.date, "in", v); if (t.date >= week.from) week.in += v; continue; }
     if (t.type === "transfer") { m.moved += v; point(t.date, "moved", v); continue; }
     const s = t.type === "refund" ? -v : v;

@@ -231,7 +231,7 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
   const kinds = [{ value: "expense", label: "Spent" }, { value: "income", label: "Income" }, { value: "transfer", label: "Transfer" }, ...(f.type === "withdrawal" ? [{ value: "withdrawal", label: "Cash" }] : [{ value: "refund", label: "Refund" }])];
   /** Pay lands in a bank account or cash, not on the credit card used last. */
   const owed = (id: string) => /credit/i.test(accounts.find((a) => String(a.id) === id)?.cardType ?? "");
-  const pickType = (type: string) => setF((p) => ({ ...p, type, categoryId: 0, accountId: !chose.current && (type === "income" || type === "transfer") && owed(p.accountId) ? String(accounts.find((a) => !owed(String(a.id)))?.id ?? "") : p.accountId }));
+  const pickType = (type: string) => setF((p) => ({ ...p, type, categoryId: 0, accountId: chose.current ? p.accountId : (type === "income" || type === "transfer") ? (owed(p.accountId) ? String(accounts.find((a) => !owed(String(a.id)))?.id ?? "") : p.accountId) : accounts.some((a) => a.id === quick.data?.accountId) ? String(quick.data!.accountId) : p.accountId }));
   // Someone with money in more than one currency finds it first, not off the edge.
   const mixed = new Set(accounts.map((a) => a.currency)).size > 1;
   const currency = <PillSelect icon="globe" label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency, amount: decimals(currency) ? f.amount : f.amount.split(".")[0] })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />;

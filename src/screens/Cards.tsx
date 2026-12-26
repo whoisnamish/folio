@@ -8,7 +8,7 @@ import { Empty, useLoad } from "../ui/kit.tsx";
 import { WalletCard, cardLine } from "../ui/WalletCard.tsx";
 import { Amt } from "../ui/parts.tsx";
 import { handOff, takeHandoff, useHideAmounts } from "../ui/prefs.ts";
-import { effect } from "./CardSheet.tsx";
+import { effect } from "../ui/statement.ts";
 
 const isCredit = (a: Account) => /credit/i.test(a.cardType ?? "");
 const ord = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;

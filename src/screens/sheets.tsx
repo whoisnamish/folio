@@ -25,7 +25,7 @@ const isCash = (t: Txn | null) => !!t && t.type === "transfer" && t.categoryKey 
 /** A transaction's details, and editing it. New ones start in AddSheet. */
 export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: boolean; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
-  const { user, accounts, categories, refresh } = useApp();
+  const { accounts, categories, refresh } = useApp();
   const [mode, setMode] = useState<"view" | "edit">(edit ? "edit" : "view");
   const [showSms, setShowSms] = useState(false);
   const [f, setF] = useState({
@@ -246,7 +246,7 @@ const STATUS: Record<string, [string, string]> = { new: ["verified", "New"], dup
 /** Bank messages in: paste them, choose a file, or set up automatic logging. */
 export function ImportSheet({ initialText, onClose }: { initialText?: string; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
-  const { refresh, user, setUser } = useApp();
+  const { refresh } = useApp();
   const [mode, setMode] = useState<"paste" | "file" | "auto">("paste");
   const [text, setText] = useState(initialText ?? "");
   const [file, setFile] = useState<{ name: string; content: string } | null>(null);

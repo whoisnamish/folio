@@ -1,4 +1,5 @@
 import { Btn, IconBtn, TextInput } from "../ui/controls.tsx";
+import { balanceSign, effect, lastDay } from "../ui/statement.ts";
 import { useMemo, useState } from "react";
 import { api, type Account, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -11,15 +12,6 @@ import { handOff, useHideAmounts } from "../ui/prefs.ts";
 
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 const shift = (m: string, by: number) => { const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + by, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
-const lastDay = (m: string) => `${m}-${String(new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate()).padStart(2, "0")}`;
-
-/** How a transaction moves this account's balance (minor units, account currency). */
-export function effect(t: Txn, id: number): number {
-  const left = !t.accountCurrency || t.accountCurrency === t.currency ? t.amountMinor : t.accountMinor ?? 0;
-  if (t.type === "transfer" && t.transferAccountId === id) return !t.transferCurrency || t.transferCurrency === t.currency ? t.amountMinor : t.transferMinor ?? 0;
-  if (t.accountId !== id) return 0;
-  return t.type === "income" || t.type === "refund" ? left : -left;
-}
 
 /**
  * One card or account: the card on top, its balance with the month's start, money in and spending,
@@ -41,9 +33,8 @@ export function CardSheet({ account: a, onClose }: { account: Account; onClose: 
     const moneyIn = inMonth.reduce((s, t) => s + Math.max(0, effect(t, a.id)), 0);
     const used = inMonth.reduce((s, t) => s + Math.max(0, -effect(t, a.id)), 0);
     if (a.balanceMinor == null) return { moneyIn, used, start: null as number | null, end: null as number | null };
-    const sign = /credit/i.test(a.cardType ?? "") && a.balanceMinor >= 0 ? -1 : 1; // what is owed grows with each purchase
-    const end = a.balanceMinor - sign * after.reduce((s, t) => s + effect(t, a.id), 0);
-    return { moneyIn, used, end, start: end - sign * (moneyIn - used) };
+    const way = balanceSign(a), end = a.balanceMinor - way * after.reduce((s, t) => s + effect(t, a.id), 0);
+    return { moneyIn, used, end, start: end - way * (moneyIn - used) };
   }, [data, month, a.balanceMinor]);
   const list = inMonth.filter((t) => !q || `${t.merchant} ${t.categoryName ?? ""} ${t.note ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   const days = useMemo(() => {

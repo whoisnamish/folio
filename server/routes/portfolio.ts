@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { all, get, run, insert, now } from "../db.js";
+import { all, get, run, now } from "../db.js";
 import { h, bad, idOf } from "./core.js";
 import { rates } from "../services/summary.js";
 import { HttpError, type User } from "../auth.js";

@@ -25,28 +25,6 @@ export const money = (major: number, ccy: string) => formatMoney(toMinor(String(
 
 const SPRING = { type: "spring", visualDuration: 0.5, bounce: 0.12 } as const;
 
-/** Issuers' card art (public/cards), fanned with depth. */
-export const CARDS = [
-  { file: "chase-sapphire-reserve", name: "Chase Sapphire Reserve" },
-  { file: "amex-blue-cash", name: "American Express Blue Cash" },
-  { file: "amex-platinum", name: "American Express Platinum" },
-];
-export function CardFan({ compact = false }: { compact?: boolean }) {
-  const pose = compact
-    ? [{ x: -46, y: 18, r: -10 }, { x: 46, y: 8, r: 8 }, { x: 0, y: -14, r: -2 }]
-    : [{ x: -64, y: 26, r: -12 }, { x: 62, y: 12, r: 10 }, { x: 0, y: -22, r: -3 }];
-  return (
-    <div className={`sc-fan ${compact ? "compact" : ""}`} aria-hidden="true">
-      {CARDS.map((c, i) => (
-        <motion.img key={c.file} src={`/cards/${c.file}.webp`} alt="" width={480} height={304} draggable={false} decoding="async"
-          initial={{ opacity: 0, y: 60, rotate: 0, scale: 0.9 }}
-          animate={{ opacity: 1, x: pose[i].x, y: pose[i].y, rotate: pose[i].r, scale: 1 }}
-          transition={{ ...SPRING, delay: 0.08 + i * 0.09 }} style={{ zIndex: i }} />
-      ))}
-    </div>
-  );
-}
-
 /** An iPhone-style notification from Folio (or, with `messages`, a bank's text arriving in Messages). */
 export function Notice({ title, body, delay = 0.7, when = "now", messages = false }: { title: string; body: string; delay?: number; when?: string; messages?: boolean }) {
   return (
@@ -63,16 +41,6 @@ export function Rolling({ from, to, ccy, delay = 900 }: { from: number; to: numb
   useEffect(() => { const t = setTimeout(() => setV(to), delay); return () => clearTimeout(t); }, [to, delay]);
   useEffect(() => { if (v !== from) setV(to); }, [to]); // eslint-disable-line react-hooks/exhaustive-deps
   return <Odometer text={money(v, ccy)} />;
-}
-
-/** Total balance, as a frosted pill. */
-export function BalancePill({ ccy, delay = 0.45 }: { ccy: string; delay?: number }) {
-  return (
-    <motion.div className="sc-pill" aria-hidden="true" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay }}>
-      <small>Total balance · 3 cards</small>
-      <b><Rolling from={ex(398240, ccy)} to={ex(412860, ccy)} ccy={ccy} delay={1300} /></b>
-    </motion.div>
-  );
 }
 
 const card = (delay: number) => ({ initial: { opacity: 0, y: 22, scale: 0.97 }, animate: { opacity: 1, y: 0, scale: 1 }, transition: { ...SPRING, delay } });
@@ -164,19 +132,6 @@ export function SavingsChart({ monthly, ccy, children }: { monthly: number; ccy:
   );
 }
 
-/**
- * How much of onboarding is done, as a thin bar across the top. It moves by scaleX only (compositor,
- * 60fps), easing in and out between steps the way an on-screen move should.
- */
-export function TopProgress({ value, label }: { value: number; label: string }) {
-  const v = Math.max(0, Math.min(1, value));
-  return (
-    <div className="wl-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)}>
-      <i style={{ transform: `scaleX(${v})` }} />
-    </div>
-  );
-}
-
 /** Changing screens: in with a short slide and fade (300 ms, ease-out); out faster (180 ms). */
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 export const STEP_MOTION = {
@@ -187,8 +142,3 @@ export const STEP_MOTION = {
   },
   initial: "in", animate: "on", exit: "out",
 } as const;
-/** Rows arrive one after another, 80 ms apart, after the title. */
-export const rowIn = (i: number, after = 0.12) => ({
-  initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.32, ease: EASE_OUT, delay: after + i * 0.08 },
-});

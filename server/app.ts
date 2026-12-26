@@ -1,4 +1,5 @@
 import { asPerson, inZone, realZone, rememberZone } from "./zone.js";
+import { maskCards } from "../shared/sms.js";
 import express, { type Request, type Response, type NextFunction } from "express";
 import { ConfigError, explainDbError, reads, ready, run } from "./db.js";
 import { secretConfigured } from "./crypto.js";
@@ -20,8 +21,7 @@ app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "no-referrer");
-  // The sha256 is index.html's inline theme/accent script; update it if that script changes.
-  res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' 'sha256-RieO1TjGgXU2Rc71Pc8PK9ODYEJoMI4pUWLYBdqGiSg=' https://s3.tradingview.com; frame-src https://s.tradingview.com https://www.tradingview-widget.com https://*.tradingview.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' https://s3.tradingview.com; frame-src https://s.tradingview.com https://www.tradingview-widget.com https://*.tradingview.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   if (process.env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   next();
 });
@@ -50,6 +50,8 @@ app.get("/api/auth/google/callback", h(googleCallback));
  * Personal ingest endpoint for automations that can see incoming SMS on the user's own device
  * (iOS Shortcuts "When I get a message", Android SMS forwarders). Authenticated by a bearer token.
  */
+/** What a shortcut sent, as kept for the Automation screen: card numbers masked. */
+const saidByPhone = (b: Record<string, unknown>) => maskCards([b.title, b.subtitle, b.body, b.text].filter((x) => typeof x === "string").join(" | ")).slice(0, 300) || null;
 /** The latest automation attempt, kept on the user so the Automation screen can show it. */
 async function noteAttempt(userId: number, a: Record<string, unknown>) {
   await run("UPDATE users SET ingest_last = ? WHERE id = ?", JSON.stringify({ ...a, at: new Date().toISOString() }), userId).catch(() => {});
@@ -81,11 +83,11 @@ app.post(["/api/ingest/wallet", "/api/ingest/wallet/:key"], h(async (req, res) =
   const got = Object.fromEntries(["amount", "merchant", "card", "text", "title", "subtitle", "body"].map((k) => [k, typeof b[k] === "string" ? (b[k].trim() ? "filled" : "empty") : b[k] == null ? "missing" : typeof b[k]]));
   try {
     const r = await asPerson(user, () => walletTransaction(user, b));
-    if ("ignored" in r) { await noteAttempt(user.id, { kind: "wallet", ok: true, got, result: "not a transaction", text: [b.title, b.subtitle, b.body, b.text].filter((x) => typeof x === "string").join(" | ").slice(0, 300) || null }); return res.json({ ignored: r.ignored }); }
+    if ("ignored" in r) { await noteAttempt(user.id, { kind: "wallet", ok: true, got, result: "not a transaction", text: saidByPhone(b) }); return res.json({ ignored: r.ignored }); }
     await noteAttempt(user.id, { kind: "wallet", ok: true, got, result: "duplicateOfId" in r ? "duplicate" : "added" });
     res.status("duplicateOfId" in r ? 200 : 201).json("duplicateOfId" in r ? { duplicate: true } : { added: true, merchant: r.transaction.merchant, amountMinor: r.transaction.amountMinor, currency: r.transaction.currency });
   } catch (e: any) {
-    await noteAttempt(user.id, { kind: "wallet", ok: false, got, error: String(e?.message ?? e).slice(0, 200), text: [b.title, b.subtitle, b.body, b.text].filter((x) => typeof x === "string").join(" | ").slice(0, 300) || null });
+    await noteAttempt(user.id, { kind: "wallet", ok: false, got, error: String(e?.message ?? e).slice(0, 200), text: saidByPhone(b) });
     throw e;
   }
 }));

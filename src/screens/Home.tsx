@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { fmtDate, fmtMonth, formatMoney, usedPct, initial, veilText } from "../format.ts";
+import { fmtDate, fmtMonth, formatMoney, usedPct, veilText } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";
@@ -383,7 +383,7 @@ function Cash() {
           <small className="faint">{usedPct(s.pctUsed)} of budget used · {monthPct}% of {fmtMonth(s.month).split(" ")[0]} gone</small>
         </> : <>
           <b>Set a monthly budget</b>
-          <small><Amt roll minor={s.spent} ccy={s.currency} hide={d.hide} /> spent so far in {fmtMonth(s.month).split(" ")[0]}. A budget shows what's left and a daily limit.</small>
+          <small>{s.spent < 0 ? <><Amt roll minor={-s.spent} ccy={s.currency} hide={d.hide} /> more came back than went out in {fmtMonth(s.month).split(" ")[0]}.</> : <><Amt roll minor={s.spent} ccy={s.currency} hide={d.hide} /> spent so far in {fmtMonth(s.month).split(" ")[0]}.</>} A budget shows what's left and a daily limit.</small>
         </>}
         {owed && <small className="insight-line"><Icon name={owed.kind === "scholarship" ? "cap" : "in"} />{owed.name.split(" (")[0]}: {d.hide ? MASK : formatMoney(owed.next!.outstandingMinor, owed.currency)} {owed.next!.status === "overdue" ? "expected since" : "expected"} {shortDate(owed.next!.expectedDate!)}{owed.next!.status === "overdue" ? " · not marked received yet" : ""}</small>}
       </button>

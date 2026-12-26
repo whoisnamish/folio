@@ -9,6 +9,13 @@ import { localNow } from "../zone.js";
 export const today = () => localNow().date;
 export const thisMonth = () => today().slice(0, 7);
 export const daysInMonth = (month: string) => new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+/** Day `day` of a month (UTC ms); a month that is shorter ends on its last day. */
+export const dayOfMonth = (year: number, month: number, day: number) => Date.UTC(year, month, Math.min(day, new Date(Date.UTC(year, month + 1, 0)).getUTCDate()));
+/** The next time a bill due on `day` of the month falls, on or after `from` (UTC ms of a date). */
+export function nextDue(from: number, day: number) {
+  const d = new Date(from), y = d.getUTCFullYear(), m = d.getUTCMonth(), due = dayOfMonth(y, m, day);
+  return due >= from ? due : dayOfMonth(y, m + 1, day);
+}
 export function shiftMonth(month: string, by: number) {
   const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -136,8 +143,6 @@ export async function monthComparison(user: User, endMonth: string, n = 6) {
 
 /** Merchants charged at a steady monthly or weekly rhythm (3+ times, similar amounts). An inference. */
 const BILLS = ["housing", "bills", "subscriptions", "education"];
-/** Day `d` of a month; a shorter month ends on its last day. */
-const dueOn = (y: number, m: number, d: number) => Date.UTC(y, m, Math.min(d, new Date(Date.UTC(y, m + 1, 0)).getUTCDate()));
 /** Rent, bills and subscriptions expected within `days`, going by the months before. */
 export const billsDue = async (userId: number, day: string, days: number) =>
   (await recurring(userId)).filter((r) => r.bill && r.nextExpected >= day && Date.parse(r.nextExpected) - Date.parse(day) <= days * 864e5);
@@ -159,7 +164,7 @@ export async function recurring(userId: number) {
     // A bill changes with the season and a subscription with its price; anything else has to stay about the same.
     if (!sorted.every((a) => Math.abs(a - median) <= median * (bill ? 0.6 : 0.1))) continue;
     const [y, mo, dd] = last.date.split("-").map(Number);
-    const next = new Date(cadence === "monthly" ? dueOn(y, mo, Math.max(dd, ...g.slice(-3).map((r) => Number(r.date.slice(8))))) : Date.parse(last.date) + 7 * 864e5).toISOString().slice(0, 10);
+    const next = new Date(cadence === "monthly" ? dayOfMonth(y, mo, Math.max(dd, ...g.slice(-3).map((r) => Number(r.date.slice(8))))) : Date.parse(last.date) + 7 * 864e5).toISOString().slice(0, 10);
     out.push({ merchant: last.merchant, merchantKey: last.merchant_key, cadence, amountMinor: bill ? last.amount_minor : median, currency: last.currency, lastDate: last.date, nextExpected: next, occurrences: g.length, bill });
   }
   return out;

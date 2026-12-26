@@ -117,13 +117,10 @@
 .ob-input::placeholder { color: var(--g2); }
 .ob-input:focus { box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.4); }
 textarea.ob-input { height: 96px; padding: 14px 16px; resize: none; line-height: 1.4; font-size: 15px; }
-.ob-select { display: flex; align-items: center; justify-content: space-between; color: var(--g); }
-.ob-select select { background: transparent; border: 0; font: 600 16px var(--display); color: var(--w); }
 .ob-pair { display: grid; grid-template-columns: minmax(0, 1fr) 118px; gap: 8px; }
 
 /* Card engraving (setup): the card shows what you type. */
 .ob-engrave { width: min(300px, 86%); perspective: 900px; }
-.ob-engrave .wcard { width: 100%; }
 .ob-dots { display: flex; flex-wrap: wrap; gap: 8px; }
 .ob-dot { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px 0 10px; border-radius: 17px; background: var(--surf2); color: var(--g); font: 500 13.5px var(--display); }
 .ob-dot i { width: 10px; height: 10px; border-radius: 50%; }
@@ -153,8 +150,6 @@ textarea.ob-input { height: 96px; padding: 14px 16px; resize: none; line-height:
 .ob-plan button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 12px; width: 100%; }
 
 /* Real pieces of Folio, dark */
-.sc-fan { position: relative; width: 260px; height: 180px; }
-.sc-fan img { position: absolute; left: 50%; top: 50%; width: 236px; height: auto; margin: -75px 0 0 -118px; border-radius: 13px; box-shadow: 0 22px 40px -18px rgb(0 0 0 / 0.8); }
 .sc-notice { display: flex; gap: 11px; align-items: center; padding: 12px 14px; border-radius: 22px; text-align: left; color: var(--w);
   background: rgb(58 58 62 / 0.75); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 18px 34px -16px rgb(0 0 0 / 0.8); }
 .sc-notice-ic { flex: none; line-height: 0; border-radius: 9px; overflow: hidden; }
@@ -216,7 +211,6 @@ textarea.ob-input { height: 96px; padding: 14px 16px; resize: none; line-height:
 }
 /* The bottom stays at the bottom of each screen, however tall the content above it. */
 .ob-foot-in { margin: auto -22px 0; position: sticky; bottom: 0; background: linear-gradient(transparent, var(--bg) 22%); }
-.ob-chip-select { background: transparent; border: 0; color: inherit; font: inherit; padding: 0 2px; }
 .ob-step.is-hello .ob-total { font-size: 34px; letter-spacing: 0.02em; }
 .ob-chip-ic { flex: none; }
 .ob-cta, .ob-alt, .ob-input, .ob-amount, .ob-range, .ob-chips, .ob-dots, .ob-added, .ob-problem, .ob-cost { flex: none; }

@@ -4,16 +4,16 @@ import { freshSession, HttpError, limit, normal, parseProfile, PASS_MAX, publicU
 import { ACCENTS } from "../../shared/accents.js";
 import { suggestTheme } from "../../shared/cardThemes.js";
 import { MAX_WATCH, SYMBOL_RE } from "../../shared/tradingview.js";
-import { encrypt, randomToken, sha256, verifyPassword } from "../crypto.js";
+import { randomToken, sha256, verifyPassword } from "../crypto.js";
 import { CURRENCIES, convertMinor, fromMinor, toMinor } from "../../shared/money.js";
 import { identifyMerchant, merchantKey, plainMerchant, rideRoute } from "../../shared/merchants.js";
-import { messagesFromFile, splitMessages } from "../../shared/sms.js";
+import { messagesFromFile, splitMessages, maskCards } from "../../shared/sms.js";
 import { categoryByKey, ensureWallet, fingerprint, findDuplicate, importMessages, previewMessages, resolveCategory, type IncomingSms } from "../services/ingest.js";
 import { homeInsights } from "../services/insights.js";
 import { liveRates } from "../services/fxlive.js";
 import { moveCash } from "../services/cash.js";
 import { localNow } from "../zone.js";
-import { afterTransactions, budgetCheck, isPushAddress, testPush, vapidKeys } from "../services/notify.js";
+import { afterTransactions, isPushAddress, testPush, vapidKeys } from "../services/notify.js";
 import { NOTIFY_KINDS } from "../auth.js";
 import { incomeSummary, monthComparison, monthSummary, rates, recurring, shiftMonth, spending, thisMonth, today, userRow } from "../services/summary.js";
 
@@ -681,7 +681,7 @@ export async function walletTransaction(user: User, b: any) {
     const v = typeof b?.[k] === "string" ? b[k].trim() : "";
     for (const line of v.split(/\r?\n/).map((l: string) => l.trim()).filter(Boolean)) if (!parts.includes(line)) parts.push(line);
   }
-  const rawText = parts.length ? parts.join("\n").slice(0, 500) : null;
+  const rawText = parts.length ? maskCards(parts.join("\n")).slice(0, 500) : null;
   if (!String(b?.amount ?? "").trim() && rawText) {
     const owned = await all<{ name: string; bank: string | null }>("SELECT name, bank FROM accounts WHERE user_id = ? AND archived = 0", user.id);
     const names = owned.flatMap((a) => [a.name, a.bank ?? "", a.name.split(" ").slice(0, 2).join(" ")]);
@@ -723,6 +723,15 @@ export async function walletTransaction(user: User, b: any) {
   return r;
 }
 
+/** The note on a payment made from a transaction, as opposed to one that was expected beforehand. */
+const FROM_TXN = "From bank message";
+/** A transaction stops being income: a payment made from it goes; an expected one is waited for again. */
+async function releaseIncome(userId: number, t: { id: number; income_payment_id: number }) {
+  await run("UPDATE transactions SET income_payment_id = NULL WHERE id = ? AND user_id = ?", t.id, userId);
+  await run("DELETE FROM income_payments WHERE id = ? AND user_id = ? AND note = ?", t.income_payment_id, userId, FROM_TXN);
+  await run("UPDATE income_payments SET received_minor = 0, received_date = NULL, updated_at = ? WHERE id = ? AND user_id = ?", now(), t.income_payment_id, userId);
+}
+
 core.patch("/transactions/:id", h(async (req, res) => {
   const prev = await owned("transactions", req.params.id, req.user.id);
   const f = await txnFields(req, prev);
@@ -730,6 +739,11 @@ core.patch("/transactions/:id", h(async (req, res) => {
   await tx(async () => {
     await run(`UPDATE transactions SET account_id=?, transfer_account_id=?, type=?, amount_minor=?, currency=?, date=?, time=?, merchant=?, merchant_key=?, category_id=?, subcategory=?, note=?, fingerprint=?, needs_review=0, updated_at=? WHERE id=?`,
       f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, f.fp, now(), prev.id);
+    if (prev.income_payment_id) {
+      if (f.type !== "income" || f.currency !== prev.currency) await releaseIncome(req.user.id, prev);
+      else await run("UPDATE income_payments SET received_minor = ?, received_date = ?, expected_minor = CASE WHEN note = ? THEN ? ELSE expected_minor END, expected_date = CASE WHEN note = ? THEN ? ELSE expected_date END, updated_at = ? WHERE id = ? AND user_id = ?",
+        f.amountMinor, f.date, FROM_TXN, f.amountMinor, FROM_TXN, f.date, now(), prev.income_payment_id, req.user.id);
+    }
     await moveCash(req.user.id, prev, -1);
     await moveCash(req.user.id, { type: f.type, amount_minor: f.amountMinor, currency: f.currency, date: f.date, account_id: f.accountId, transfer_account_id: f.transferId, created_at: prev.created_at }, 1);
     // Learn from a category correction so the same merchant is filed correctly next time.
@@ -747,7 +761,7 @@ core.patch("/transactions/:id", h(async (req, res) => {
 core.delete("/transactions/:id", h(async (req, res) => {
   const t = await owned("transactions", req.params.id, req.user.id);
   await tx(async () => {
-    if (t.income_payment_id) await run("DELETE FROM income_payments WHERE id = ? AND user_id = ?", t.income_payment_id, req.user.id);
+    if (t.income_payment_id) await releaseIncome(req.user.id, t);
     // Remember the message so re-importing the same SMS does not bring the transaction back.
     if (t.sms_hash) await run("INSERT INTO seen_sms(user_id, sms_hash, class, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", req.user.id, t.sms_hash, "deleted", now());
     await run("DELETE FROM transactions WHERE id = ?", t.id);
@@ -763,8 +777,12 @@ core.post("/transactions/:id/link-income", h(async (req, res) => {
   const s = await owned("income_sources", req.body.sourceId, req.user.id);
   if (s.currency !== t.currency) bad(`This source is in ${s.currency}; the transaction is in ${t.currency}.`);
   await tx(async () => {
-    const pid = await insert("INSERT INTO income_payments(user_id,source_id,expected_date,expected_minor,received_minor,received_date,note,updated_at) VALUES (?,?,?,?,?,?,?,?)",
-      req.user.id, s.id, t.date, t.amount_minor, t.amount_minor, t.date, "From bank message", now());
+    // The instalment this was expected as (same amount, within ten days) is marked received; otherwise it is a new one.
+    const due = (await all<{ id: number; expected_date: string }>("SELECT id, expected_date FROM income_payments WHERE user_id = ? AND source_id = ? AND received_minor = 0 AND expected_minor = ?", req.user.id, s.id, t.amount_minor))
+      .map((p) => ({ id: p.id, off: Math.abs(Date.parse(p.expected_date) - Date.parse(t.date)) })).filter((p) => p.off <= 10 * 864e5).sort((a, b) => a.off - b.off)[0];
+    if (due) await run("UPDATE income_payments SET received_minor = ?, received_date = ?, updated_at = ? WHERE id = ?", t.amount_minor, t.date, now(), due.id);
+    const pid = due ? due.id : await insert("INSERT INTO income_payments(user_id,source_id,expected_date,expected_minor,received_minor,received_date,note,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+      req.user.id, s.id, t.date, t.amount_minor, t.amount_minor, t.date, FROM_TXN, now());
     await run("UPDATE transactions SET income_payment_id = ?, needs_review = 0 WHERE id = ?", pid, t.id);
   });
   res.json({ ok: true });
