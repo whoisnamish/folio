@@ -1,5 +1,14 @@
 import type { Account, Txn } from "../api.ts";
-import { effect } from "../screens/CardSheet.tsx";
+
+/** How a transaction moves this account's money (minor units, account currency): spending is negative. */
+export function effect(t: Txn, id: number): number {
+  const left = !t.accountCurrency || t.accountCurrency === t.currency ? t.amountMinor : t.accountMinor ?? 0;
+  if (t.type === "transfer" && t.transferAccountId === id) return !t.transferCurrency || t.transferCurrency === t.currency ? t.amountMinor : t.transferMinor ?? 0;
+  if (t.accountId !== id) return 0;
+  return t.type === "income" || t.type === "refund" ? left : -left;
+}
+/** A credit card's balance is what's owed ("You owe"), so spending raises it. One typed in as a minus already counts as money held. */
+export const balanceSign = (a: Pick<Account, "cardType" | "balanceMinor">) => (/credit/i.test(a.cardType ?? "") && (a.balanceMinor ?? 0) >= 0 ? -1 : 1);
 
 export const lastDay = (m: string) => `${m}-${String(new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate()).padStart(2, "0")}`;
 
@@ -20,13 +29,14 @@ export function buildStatement(a: Account, all: Txn[], month: string): Statement
   const inMonth = mine.filter((t) => t.date >= `${month}-01` && t.date <= end)
     .sort((x, y) => x.date.localeCompare(y.date) || (x.time ?? "").localeCompare(y.time ?? "") || x.id - y.id);
   const after = mine.filter((t) => t.date > end);
-  const closing = a.balanceMinor == null ? null : a.balanceMinor - after.reduce((s, t) => s + effect(t, a.id), 0);
+  const way = balanceSign(a);
+  const closing = a.balanceMinor == null ? null : a.balanceMinor - way * after.reduce((s, t) => s + effect(t, a.id), 0);
   const net = inMonth.reduce((s, t) => s + effect(t, a.id), 0);
-  const opening = closing == null ? null : closing - net;
+  const opening = closing == null ? null : closing - way * net;
   let run = opening;
   const rows = inMonth.map((t) => {
     const e = effect(t, a.id);
-    if (run != null) run += e;
+    if (run != null) run += way * e;
     const desc = t.type === "transfer" ? (t.transferAccountId === a.id ? `Transfer from ${t.accountName ?? "account"}` : `Transfer to ${t.transferName ?? "account"}`) : t.merchant;
     return { id: t.id, date: t.date, desc, category: t.type === "transfer" ? null : t.categoryName, credit: Math.max(0, e), debit: Math.max(0, -e), balance: run,
       abroad: t.currency === a.currency ? null : { minor: t.amountMinor, currency: t.currency }, internal: t.type === "transfer" && !!t.accountId && !!t.transferAccountId && t.accountCurrency === t.transferCurrency };
@@ -63,8 +73,9 @@ export function totalsByCurrency(s: AllStatement) {
   for (const p of s.parts) {
     const c = p.account.currency, t = by.get(c) ?? { credit: 0, debit: 0, opening: 0, closing: 0 };
     for (const r of p.rows) if (!r.internal) { t.credit += r.credit; t.debit += r.debit; }
-    t.opening = t.opening == null || p.opening == null ? null : t.opening + p.opening;
-    t.closing = t.closing == null || p.closing == null ? null : t.closing + p.closing;
+    const way = balanceSign(p.account); // owed comes off the total, it isn't added to it
+    t.opening = t.opening == null || p.opening == null ? null : t.opening + way * p.opening;
+    t.closing = t.closing == null || p.closing == null ? null : t.closing + way * p.closing;
     by.set(c, t);
   }
   return [...by];

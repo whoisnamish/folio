@@ -109,3 +109,16 @@ test("a share's move is told once, for the day it happened, not as today's on th
   assert.deepEqual(keys, ["move:INFY:2026-12-24"]);
   setPushSender(null);
 });
+
+test("a credit card's statement walks back the amount owed, not money held", async () => {
+  const { buildStatement, totalsByCurrency, buildAllStatements } = await import("../src/ui/statement.ts");
+  const card = { id: 1, kind: "card", cardType: "Credit Card", currency: "JPY", balanceMinor: 12000 } as any;
+  const bank = { id: 2, kind: "bank", cardType: null, currency: "JPY", balanceMinor: 50000 } as any;
+  const t = (id: number, accountId: number, amountMinor: number, date: string) => ({ id, accountId, amountMinor, currency: "JPY", type: "expense", date, merchant: "Shop", time: null }) as any;
+  const all = [t(1, 1, 2000, "2026-11-10"), t(2, 1, 500, "2026-12-02"), t(3, 2, 1000, "2026-11-11")];
+  const s = buildStatement(card, all, "2026-11");
+  assert.deepEqual([s.opening, s.closing, s.debit], [9500, 11500, 2000], "owed goes up as you spend");
+  assert.equal(s.rows[0].balance, 11500);
+  // Held minus owed in the total.
+  assert.deepEqual(totalsByCurrency(buildAllStatements([card, bank], all, "2026-11"))[0][1], { credit: 0, debit: 3000, opening: 51000 - 9500, closing: 50000 - 11500 });
+});
