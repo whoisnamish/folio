@@ -6,7 +6,6 @@
 
 /* The library lays its insides out with Tailwind's `block` and `grid`, which tailwind.css keeps off Folio's own classes of the same name. */
 :is([data-glass-host], [data-glass-popup]) .block { display: block; } :is([data-glass-host], [data-glass-popup]) .grid { display: grid; }
-.sky-still .sky * { animation-play-state: paused !important; }
 
 /* ---- buttons, fields, selects */
 .gb { font-family: var(--font); letter-spacing: -0.012em; }

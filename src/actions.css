@@ -12,7 +12,6 @@
 .sheet .input { border-radius: 18px; min-height: 50px; }
 .sheet .segmented { border-radius: 999px; padding: 4px; } .sheet .segmented button { border-radius: 999px; min-height: 40px; }
 .sheet .field > span { font-size: 13.5px; padding-left: 6px; }
-.cs-transfer:disabled { opacity: 0.35; box-shadow: none; }
 
 /* ---- add screen */
 .ad { display: flex; flex-direction: column; gap: 12px; }
@@ -55,7 +54,6 @@
 @keyframes ls-right { 0% { opacity: 0; transform: translateX(-80px); } 20% { opacity: 1; } 70% { opacity: 1; transform: translateX(80px); } 100% { opacity: 0; transform: translateX(80px); } }
 @keyframes ls-hold { 0%, 100% { opacity: 0; transform: scale(1.4); } 30%, 75% { opacity: 1; transform: scale(0.9); } }
 .ls-plus { justify-self: center; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: var(--accent); color: var(--on-accent); } .ls-plus svg { width: 38px; height: 38px; }
-.cs-transfer.quiet { background: var(--fill); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--hair); }
 
 @media (prefers-reduced-motion: reduce) { .ls-hand { animation: none !important; opacity: 0.7; } .ls-tick { animation: none; } }
 .ad .xp-chip, .ad .xp-pill { white-space: nowrap; } .toast > span { text-wrap: balance; } .toast { width: max-content; }
@@ -66,8 +64,7 @@
 .mk-idx { display: flex; gap: 10px; overflow-x: auto; margin: 0 -18px; padding: 2px 18px 6px; scrollbar-width: none; } .mk-idx::-webkit-scrollbar { display: none; }
 .mk-idx .panel { flex: none; min-width: 142px; padding: 14px; display: grid; gap: 3px; } .mk-idx small { font-size: 13px; color: var(--ink-2); white-space: nowrap; } .mk-idx b { font: 600 19px var(--font-display); letter-spacing: -0.02em; }
 .mk .pos, .mk-hero .pos, .mk-own .pos { color: var(--positive); } .mk .neg, .mk-hero .neg, .mk-own .neg { color: var(--negative); }
-.mk-idx span, .mk-hero span, .mk .a small { display: inline-flex !important; align-items: center; justify-content: inherit; gap: 3px; font-weight: 550; font-size: 14px; } .mk .tx .a { display: grid; justify-items: end; }
-.mk-ic { font: 650 13px var(--font-display); } .mk-foot { font-size: 12.5px; color: var(--t2, var(--ink-3)); text-shadow: var(--ts, none); margin: 10px 4px 0; text-align: center; text-wrap: balance; } .sheet .mk-foot { color: var(--ink-3); }
+.mk-idx span, .mk-hero span, .mk .a small { display: inline-flex !important; align-items: center; justify-content: inherit; gap: 3px; font-weight: 550; font-size: 14px; } .mk .tx .a { display: grid; justify-items: end; } .mk-foot { font-size: 12.5px; color: var(--t2, var(--ink-3)); text-shadow: var(--ts, none); margin: 10px 4px 0; text-align: center; text-wrap: balance; } .sheet .mk-foot { color: var(--ink-3); }
 .mk-all { width: 100%; }
 .mk-hero { display: grid; justify-items: center; gap: 3px; padding: 4px 0 8px; } .mk-hero small { font-size: 15px; color: var(--ink-2); } .mk-hero b { font: 600 44px/1.1 var(--font-display); letter-spacing: -0.04em; } .mk-hero span { font-size: 16px; } .mk-hero em { font-style: normal; font-size: 13px; color: var(--ink-3); }
 .mk-range { display: grid; gap: 12px; padding: 4px 2px 6px; font-size: 13px; color: var(--ink-2); } .mk-range b { display: block; font-size: 15.5px; font-weight: 600; color: var(--ink); }
@@ -82,7 +79,7 @@
 .fl-pop { width: min(340px, calc(100vw - 36px)); } .fl-form .form-row { gap: 10px; } .fl-form .input { width: 100%; min-width: 0; }
 .mk .tx .a small.pos { color: var(--positive); } .mk .tx .a small.neg { color: var(--negative); }
 /* ---- controls a thumb could miss */
-.f-body .k button, .pocket .k button { position: relative; } .f-body .k button::before, .pocket .k button::before { content: ""; position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.f-body .k button { position: relative; } .f-body .k button::before { content: ""; position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 @media (max-width: 899px) { button.legend-row { min-height: 42px; } }
 .inv-hero .chg .pill { min-height: 0; height: auto; padding: 4px 10px; border-radius: 999px; }
 
