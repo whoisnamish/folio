@@ -44,7 +44,7 @@ export function Search({ onClose }: { onClose: () => void }) {
     <>
       <div className="gs-dim" onPointerDown={(e) => { e.preventDefault(); onClose(); }} aria-hidden="true" />
       <div className="gs" ref={box} role="search">
-        <GlassSearch label="Search Folio" placeholder="Search" layers={layers} limit={6} layersAfter={250} tempo="quick" material="tinted" empty="Nothing by that name" className="gs-field bg-[var(--ctl)] text-[color:var(--ink)]" onAction={(item, layer) => {
+        <GlassSearch label="Search Folio" placeholder="Search" layers={layers} limit={6} layersAfter={250} tempo="quick" material="tinted" empty="Nothing by that name" className="gs-field rounded-[24px] bg-[var(--ctl)] text-[color:var(--ink)]" onAction={(item, layer) => {
           onClose();
           setTimeout(() => {
             if (layer.value === "txn") { const t = found.current.get(item.value); if (t) openTxn(t); }
