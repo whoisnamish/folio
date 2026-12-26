@@ -17,7 +17,7 @@ import { takeHandoff, useTheme, type ThemePref } from "../ui/prefs.ts";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
 const THEME_LABEL: Record<ThemePref, string> = { system: "Automatic", light: "Light", dark: "Dark" };
-import { disablePush, enablePush, isIOS, pushState, sendTest, showLocal, type PushState, type TestResult } from "../ui/push.ts";
+import { disablePush, enablePush, forgetPush, isIOS, pushState, sendTest, showLocal, type PushState, type TestResult } from "../ui/push.ts";
 import { haptic, hapticsOn, setHapticsOn } from "../ui/haptics.ts";
 
 export function Settings() {
@@ -28,9 +28,10 @@ export function Settings() {
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 
-  async function signOut() { try { await api("/auth/logout", { method: "POST" }); setUser(null); } catch (e: any) { toast(e.status === 0 ? "You need a connection to sign out." : e.message); } }
+  async function signOut() { await forgetPush().catch(() => {}); try { await api("/auth/logout", { method: "POST" }); setUser(null); } catch (e: any) { toast(e.status === 0 ? "You need a connection to sign out." : e.message); } }
   async function exportData() {
-    const data = await api("/export");
+    let data;
+    try { data = await api("/export"); } catch (e: any) { toast(e.message); return; }
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     Object.assign(document.createElement("a"), { href: url, download: `folio-export-${new Date().toISOString().slice(0, 10)}.json` }).click();
     URL.revokeObjectURL(url);
@@ -71,8 +72,8 @@ export function Settings() {
 
       {at("notify") && <SimpleSheet title="Notifications" onClose={() => setSheet(null)}><Notifications /></SimpleSheet>}
       {at("privacy") && <SimpleSheet title="Privacy and data" onClose={() => setSheet(null)}>
-        <p className="subhead">Your password is scrambled before it is saved, so nobody can read it, not even Folio. Every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV. Bank messages you paste are read in the app; card numbers in them are masked before the text is stored.</p>
-        <p className="subhead">Exchange rates come from the European Central Bank via Frankfurter; share prices from NSE. Nothing about you is sent to either.</p>
+        <p className="subhead">Your password is scrambled before it is saved, so nobody can read it, not even Folio. Every record is tied to your account. Folio stores only the last four digits of a card and never a full number or CVV. Bank messages you paste or forward are sent to Folio's server, read there and kept with the transaction, with card numbers masked first.</p>
+        <p className="subhead">Folio runs on Vercel, with its database at Supabase. Exchange rates come from the European Central Bank via Frankfurter and share prices from NSE; neither is told who you are. Market charts come from TradingView, which sees your device when a chart is open. If you use them, Google handles Google sign-in, Resend sends password emails, and Apple or Google deliver notifications.</p>
         <Btn className="btn block" onClick={exportData}><Icon name="download" />Download my data</Btn>
         <Btn className="btn danger block" onClick={() => { setSheet(null); setTimeout(deleteAccount, 280); }}><Icon name="trash" />Delete my account</Btn>
       </SimpleSheet>}
@@ -156,7 +157,7 @@ function Rates({ data }: { data: any }) {
       <div className="stack" style={{ gap: 12 }}>
         {(data?.rates ?? []).map((r: any) => (
           <div className="between" key={r.currency}><span className="num">1 {r.currency} = {r.rate} {user.baseCurrency}<span className="footnote muted" style={{ display: "block" }}>Set {fmtDate(r.updatedAt)}</span></span>
-            <IconBtn icon="trash" label={`Remove ${r.currency} rate`} onClick={async () => { await api(`/fx/${r.currency}`, { method: "DELETE" }); refresh(); }} /></div>
+            <IconBtn icon="trash" label={`Remove ${r.currency} rate`} onClick={async () => { try { await api(`/fx/${r.currency}`, { method: "DELETE" }); refresh(); } catch (e: any) { toast(e.message); } }} /></div>
         ))}
         <div className="form-row">
           <Select label="Currency" value={ccy} onChange={(e) => setCcy(e.target.value)}>{CURRENCIES.filter((c) => c !== user.baseCurrency).map((c) => <option key={c}>{c}</option>)}</Select>
@@ -190,7 +191,7 @@ function CategoriesSheet({ rules, onClose, onOpen }: { rules: any[]; onClose: ()
         {rules.map((r: any) => (
           <div className="cell" key={r.id}>
             <span className="grow"><span>{r.merchant}</span><span className="footnote muted" style={{ display: "block" }}>Always filed under {r.category}</span></span>
-            <button className="icon-btn" aria-label={`Forget ${r.merchant}`} style={{ color: "var(--negative)" }} onClick={async () => { await api(`/rules/${r.id}`, { method: "DELETE" }); refresh(); toast("Rule removed"); }}><Icon name="trash" /></button>
+            <button className="icon-btn" aria-label={`Forget ${r.merchant}`} style={{ color: "var(--negative)" }} onClick={async () => { try { await api(`/rules/${r.id}`, { method: "DELETE" }); refresh(); toast("Rule removed"); } catch (e: any) { toast(e.message); } }}><Icon name="trash" /></button>
           </div>
         ))}
         {rules.length === 0 && <div className="cell subhead muted">When you change a transaction's category, Folio remembers the merchant and lists it here.</div>}

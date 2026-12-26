@@ -34,6 +34,10 @@ const sameKey = (sub: PushSubscription, publicKey: string) => {
   const a = new Uint8Array(k), b = keyBytes(publicKey);
   return a.length === b.length && a.every((x, i) => x === b[i]);
 };
+/** Set when the person turns notifications off here, so the next launch doesn't turn them back on. */
+const OFF = "folio-push-off";
+const turnedOff = (off: boolean) => { try { if (off) localStorage.setItem(OFF, "1"); else localStorage.removeItem(OFF); } catch { /* storage off */ } };
+const isOff = () => { try { return localStorage.getItem(OFF) === "1"; } catch { return false; } };
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
@@ -43,7 +47,7 @@ const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  */
 export async function syncPush(): Promise<PushSubscription | null> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return null;
-  if (Notification.permission !== "granted" || (isIOS() && !standalone())) return null;
+  if (Notification.permission !== "granted" || isOff() || (isIOS() && !standalone())) return null;
   const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
   await navigator.serviceWorker.ready;
   const { publicKey } = await api("/push/key");
@@ -71,6 +75,7 @@ export async function showLocal() {
 export async function enablePush(): Promise<PushState> {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return permission === "denied" ? "denied" : "off";
+  turnedOff(false);
   const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
   await navigator.serviceWorker.ready;
   const { publicKey } = await api("/push/key");
@@ -80,9 +85,15 @@ export async function enablePush(): Promise<PushState> {
   return "on";
 }
 
-export async function disablePush(): Promise<PushState> {
-  const reg = await navigator.serviceWorker.getRegistration();
+/** Stops this device hearing about the account that's signed in (used on signing out). */
+export async function forgetPush() {
+  const reg = await navigator.serviceWorker?.getRegistration();
   const sub = await reg?.pushManager.getSubscription();
   if (sub) { await api("/push/unsubscribe", { body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }
+}
+
+export async function disablePush(): Promise<PushState> {
+  turnedOff(true);
+  await forgetPush();
   return "off";
 }
