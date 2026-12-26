@@ -312,3 +312,14 @@ test("two people on one phone never see each other's cards, and an offline delet
   assert.ok(!(await a.evaluate(() => JSON.stringify(localStorage))).includes("Private Card"));
   await ctx.close();
 });
+
+test("the sky holds still while the + window is open and drifts on after", async () => {
+  const { page, ctx } = await phone("home");
+  const sky = () => page.evaluate(() => getComputedStyle(document.querySelector(".clouds")!).animationPlayState);
+  await page.locator("button.fab").tap(); await page.getByRole("group", { name: "Amount keypad" }).waitFor(); await sleep(2500);
+  assert.equal(await sky(), "paused");
+  await page.getByRole("button", { name: "Lawson" }).or(page.locator(".ad-meta")).first().waitFor(); // the card and shops still arrive
+  await page.keyboard.press("Escape"); await sleep(3500);
+  assert.equal(await sky(), "running");
+  await ctx.close();
+});

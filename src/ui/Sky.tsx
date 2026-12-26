@@ -45,12 +45,32 @@ export function Sky({ night = false }: { night?: boolean } = {}) {
     return () => { window.removeEventListener("resize", onResize); clearTimeout(t); (window as any).cancelIdleCallback?.(id); };
   }, [mode]);
 
+  // Frosted windows sit over this sky, and every step it takes makes the phone blur them again. So on a phone it
+  // holds still while a finger is down, the page is scrolling or a window is open, and drifts on once things are calm.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!matchMedia("(pointer: coarse)").matches) return;
+    let t: ReturnType<typeof setTimeout> | undefined, down = false, last = 0;
+    const play = (state: "paused" | "") => box.current?.querySelectorAll<HTMLElement>(".clouds, .moon").forEach((e) => { e.style.animationPlayState = state; });
+    const covered = () => [...document.querySelectorAll<HTMLElement>("[data-glass-popup], .sheet, .rm")].some((e) => e.offsetHeight > 0);
+    const check = () => { if (down || performance.now() - last < 900 || covered()) t = setTimeout(check, 1000); else { t = undefined; play(""); } };
+    const hold = () => { last = performance.now(); if (t === undefined) { play("paused"); t = setTimeout(check, 1000); } };
+    const press = () => { down = true; hold(); }, lift = () => { down = false; hold(); };
+    const o = { passive: true, capture: true };
+    addEventListener("pointerdown", press, o); addEventListener("scroll", hold, o); addEventListener("keydown", hold, o);
+    for (const e of ["pointerup", "pointercancel"]) addEventListener(e, lift, o);
+    return () => {
+      clearTimeout(t); removeEventListener("pointerdown", press, o); removeEventListener("scroll", hold, o); removeEventListener("keydown", hold, o);
+      for (const e of ["pointerup", "pointercancel"]) removeEventListener(e, lift, o);
+    };
+  }, []);
+
   useEffect(() => { if (mode === "night" && !moon) setMoon(moonUrl(260)); }, [mode, moon]);
 
   const p = PALETTE[mode];
   const dur = Math.max(60, tw / 9); // ~9 px per second
   return (
-    <div className={`sky ${mode}`} aria-hidden="true" style={{ background: `linear-gradient(180deg, ${p.top} 0%, ${p.mid} 45%, ${p.low} 100%)` }}>
+    <div ref={box} className={`sky ${mode}`} aria-hidden="true" style={{ background: `linear-gradient(180deg, ${p.top} 0%, ${p.mid} 45%, ${p.low} 100%)` }}>
       {mode === "night" && <i className="stars" />}
       {mode === "night" && moon && <img className="moon" src={moon} alt="" />}
       <canvas ref={ref} className={`clouds ${tw ? "on" : ""}`} style={{ ["--tw" as any]: `${tw}px`, animationDuration: `${dur}s` }} />

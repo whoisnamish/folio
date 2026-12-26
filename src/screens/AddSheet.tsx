@@ -71,7 +71,7 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
   });
   // The amount and the keypad come with the window; the pills under them follow once it has stopped moving.
   const [rest, setRest] = useState(false);
-  useEffect(() => { const t = setTimeout(() => startTransition(() => setRest(true)), 260); return () => clearTimeout(t); }, []);
+  useEffect(() => { const t = setTimeout(() => startTransition(() => setRest(true)), 420); return () => clearTimeout(t); }, []);
   const [note, setNote] = useState(!!copy?.note);
   const [typing, setTyping] = useState(false); // the phone's keyboard is up: the keypad steps aside
   const [error, setError] = useState("");
