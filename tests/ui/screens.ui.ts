@@ -323,3 +323,26 @@ test("the sky holds still while the + window is open and drifts on after", async
   assert.equal(await sky(), "running");
   await ctx.close();
 });
+
+test("the + window moves by transform and opacity only, and once closed it hears, shows and keeps nothing", async () => {
+  const { page, ctx } = await phone("home");
+  const plus = page.locator("button.fab"), pop = page.getByRole("dialog", { name: "New transaction" }), amount = pop.locator(".xp-amount");
+  const shut = async () => { await pop.waitFor({ state: "hidden" }); await sleep(600); };
+  await plus.tap(); await pop.waitFor(); await sleep(600);
+  assert.deepEqual((await pop.evaluate((e) => getComputedStyle(e).transitionProperty)).split(", ").filter((p) => !["transform", "opacity", "visibility", "background-color"].includes(p)), []);
+  assert.ok(await pop.evaluate((e) => e.contains(document.activeElement)), "the keyboard is inside it");
+  await page.keyboard.press("4"); await page.keyboard.press("2");
+  assert.equal(await amount.getAttribute("aria-label"), "Amount ¥42");
+  await page.keyboard.press("Escape"); await shut();
+  assert.equal(await page.getByRole("group", { name: "Amount keypad" }).count(), 0, "nothing left for a screen reader");
+  assert.ok(await plus.evaluate((e) => e === document.activeElement), "a keyboard lands back on the +");
+  await page.keyboard.press("7"); // closed: the page's, not the form's
+  await plus.tap(); await pop.waitFor(); await sleep(600);
+  assert.equal(await amount.getAttribute("aria-label"), "Amount ¥0", "a fresh form each time");
+  await page.goBack(); await shut();
+  assert.equal(await page.evaluate(() => location.hash), "#home", "Back closed the window, not the screen");
+  await plus.tap(); await pop.waitFor(); await sleep(600);
+  await page.touchscreen.tap(60, 40); await shut(); // outside
+  assert.equal(await page.locator(".sheet").count(), 0, "the tap went no further than closing it");
+  await ctx.close();
+});

@@ -52,7 +52,7 @@ export function Sky({ night = false }: { night?: boolean } = {}) {
     if (!matchMedia("(pointer: coarse)").matches) return;
     let t: ReturnType<typeof setTimeout> | undefined, down = false, last = 0;
     const play = (state: "paused" | "") => box.current?.querySelectorAll<HTMLElement>(".clouds, .moon").forEach((e) => { e.style.animationPlayState = state; });
-    const covered = () => [...document.querySelectorAll<HTMLElement>("[data-glass-popup], .sheet, .rm")].some((e) => e.offsetHeight > 0);
+    const covered = () => [...document.querySelectorAll<HTMLElement>("[data-glass-popup], .add-pop.open, .sheet, .rm")].some((e) => e.offsetHeight > 0);
     const check = () => { if (down || performance.now() - last < 900 || covered()) t = setTimeout(check, 1000); else { t = undefined; play(""); } };
     const hold = () => { last = performance.now(); if (t === undefined) { play("paused"); t = setTimeout(check, 1000); } };
     const press = () => { down = true; hold(); }, lift = () => { down = false; hold(); };

@@ -89,7 +89,19 @@ button.fab:not([data-glass-host]) { background: var(--ctl); box-shadow: var(--li
 .ask-red { background: #ff3b30 !important; color: #fff !important; }
 
 /* ---- add */
-.add-pop { width: min(370px, calc(100vw - 20px)); max-height: calc(100dvh - 24px); } .sheet[data-layer="add"] { max-width: 440px; } :is(.add-pop, .sheet[data-layer="add"]) .ad { gap: 8px; } .sheet[data-layer="add"] .sheet-body { padding-bottom: 14px; }
+.add-pop { width: min(370px, calc(100vw - 20px)); } .sheet[data-layer="add"] { max-width: 440px; }
+/* The + window on a phone. It moves by transform and opacity only; the frost arrives after it has landed. */
+.add-veil { position: fixed; inset: 0; z-index: 64; touch-action: none; visibility: hidden; } .add-veil.open { visibility: visible; }
+div.add-pop { position: fixed; z-index: 65; left: 0; right: 0; margin-inline: auto; bottom: max(calc(env(safe-area-inset-bottom) + 12px), calc(var(--kb, 0px) + 8px)); max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--kb, 0px) - 24px);
+  padding: 16px; border-radius: 26px; color: var(--ink); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-x; outline: none; isolation: isolate; background: rgb(var(--gw-solid) / 0.95); box-shadow: 0 20px 48px -12px rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(127 127 127 / 0.22);
+  visibility: hidden; opacity: 0; transform: scale(0.16); transform-origin: calc(50% + min(137px, 50vw - 47px)) calc(100% - 31px); transition: transform 200ms var(--ease-out), opacity 140ms linear 40ms, visibility 0s 200ms; }
+div.add-pop.open { visibility: visible; opacity: 1; transform: none; transition: transform 320ms cubic-bezier(0.22, 1.16, 0.36, 1), opacity 110ms linear, background-color 160ms linear; }
+@starting-style { div.add-pop.open { opacity: 0; transform: scale(0.16); } }
+div.add-pop[data-tall] { touch-action: pan-x pan-y; }
+div.add-pop.settled { background: rgb(var(--gw-solid) / 0.74); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); }
+.add-pop input:not([type="date"]) { border: 0; outline: none; margin: 0; box-shadow: none; -webkit-appearance: none; appearance: none; }
+@media (prefers-reduced-motion: reduce) { div.add-pop { transform: none; transition: opacity 120ms linear, visibility 0s 120ms; } div.add-pop.open { transition: opacity 120ms linear; background: rgb(var(--gw-solid) / 0.74); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); } @starting-style { div.add-pop.open { transform: none; } } }
+@media (prefers-reduced-transparency: reduce) { div.add-pop, div.add-pop.settled { background: rgb(var(--gw-solid)); -webkit-backdrop-filter: none; backdrop-filter: none; } } :is(.add-pop, .sheet[data-layer="add"]) .ad { gap: 8px; } .sheet[data-layer="add"] .sheet-body { padding-bottom: 14px; }
 @media (max-height: 480px) { .add-pop { width: min(640px, calc(100vw - 24px)); } .sheet[data-layer="add"] { max-width: 640px; } :is(.add-pop, .sheet[data-layer="add"]) .ad-keys { grid-template-columns: repeat(6, 1fr); max-width: none; } :is(.add-pop, .sheet[data-layer="add"]) .ad-keys button { height: 36px; } }
 .ad .ad-line { display: flex; flex-wrap: nowrap; gap: 8px; margin: 0 -14px; padding: 1px 14px; overflow-x: auto; overscroll-behavior-x: contain; } .ad .ad-line > * { flex: none; max-width: 240px; white-space: nowrap; } .ad .xp-pill { background: rgb(127 127 127 / 0.14); box-shadow: none; color: inherit; } .ad .ad-rep { background: rgb(127 127 127 / 0.14); box-shadow: none; }
 .ad .xp-pill > svg, .ad .xp-name, .ad .xp-amount, .ad .xp-amount span { color: inherit; } .ad .xp-name::placeholder { color: currentColor; opacity: 0.45; } :is(.add-pop, .sheet[data-layer="add"]) .ad-keys button { height: 50px; }

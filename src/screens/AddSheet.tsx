@@ -2,8 +2,9 @@
  * Adding a transaction, all on one screen: type the amount and save. The card used last is already
  * picked, the shops you buy from most are one tap to add again, and the shop itself is optional.
  */
-import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
-import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { createPortal } from "react-dom";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES, decimals, fromMinor } from "../../shared/money.ts";
@@ -26,27 +27,84 @@ export function AddSheet({ start, copy, onClose }: Adding & { onClose: () => voi
   return <Sheet closeRef={sheet.ref} title="New transaction" onClose={onClose} variant="plain" layer="add"><AddForm start={start} copy={copy} done={() => sheet.dismiss()} /></Sheet>;
 }
 
-/** The + itself: the library's popover, so the button opens into the form and folds back into the +. */
+/**
+ * The + itself, and its window. The window grows out of the button by transform and opacity alone, over glass
+ * that doesn't change while it moves, so the phone's compositor plays it at its own frame rate. The frost comes
+ * in once it has landed. The library's popover redrew liquid glass, a clip and a blur on every frame instead.
+ * The form is built ahead of time, while the app is quiet, so a tap has nothing to build.
+ */
 export default function AddPopover({ adding, setAdding }: { adding: Adding | null; setAdding: (a: Adding | null) => void }) {
   const last = useRef<Adding>({ start: "expense" }); if (adding) last.current = adding;
+  const { user } = useApp();
+  const open = !!adding;
+  const win = useRef<HTMLDivElement>(null), fab = useRef<HTMLButtonElement>(null);
+  const [gen, setGen] = useState(0); // a new number is a fresh form
+  const [ready, setReady] = useState(false);
+  const [settled, setSettled] = useState(false); // the motion is over
+  if (open && !ready) setReady(true);
+  useEffect(() => {
+    const w = window as any, warm = () => startTransition(() => setReady(true));
+    const id = w.requestIdleCallback ? w.requestIdleCallback(warm, { timeout: 2500 }) : setTimeout(warm, 1200);
+    return () => (w.cancelIdleCallback ?? clearTimeout)(id);
+  }, []);
+  // Once it has shrunk away, what was typed goes and the next form is made.
+  const was = useRef(false);
+  useEffect(() => {
+    if (open) { was.current = true; return; }
+    setSettled(false);
+    if (!was.current) return;
+    const t = setTimeout(() => { was.current = false; last.current = { start: "expense" }; startTransition(() => setGen((g) => g + 1)); }, 260);
+    return () => clearTimeout(t);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const el = win.current!, vv = window.visualViewport;
+    let typed = false; // a keyboard closed it: the focus goes back to the +
+    el.focus({ preventScroll: true });
+    const key = (e: KeyboardEvent) => {
+      const at = e.target as Element;
+      if (at.closest?.('[role="menu"], [role="listbox"]')) return; // a menu above it keeps its own keys
+      if (e.key === "Escape") { typed = true; e.stopPropagation(); e.preventDefault(); setAdding(null); return; }
+      if (e.key === "Enter") typed = true;
+      if (e.key !== "Tab") return;
+      const all = [...el.querySelectorAll<HTMLElement>("button, input, [tabindex='0']")].filter((x) => !(x as HTMLButtonElement).disabled && x.tabIndex >= 0 && x.getClientRects().length);
+      const first = all[0], end = all[all.length - 1], now = document.activeElement;
+      if (first && (e.shiftKey ? now === first || now === el : now === end)) { e.preventDefault(); (e.shiftKey ? end : first).focus(); }
+    };
+    // Above the phone's keyboard, and never taller than what can be seen.
+    const fit = () => { const under = vv ? innerHeight - vv.height - vv.offsetTop : 0; el.style.setProperty("--kb", `${under > 80 ? Math.round(under) : 0}px`); };
+    // Too tall for the screen (a phone held sideways): a finger scrolls it instead of pulling it closed.
+    const size = new ResizeObserver(() => el.toggleAttribute("data-tall", el.scrollHeight > el.clientHeight + 1));
+    size.observe(el); if (el.firstElementChild) size.observe(el.firstElementChild);
+    addEventListener("keydown", key, true); vv?.addEventListener("resize", fit); vv?.addEventListener("scroll", fit); fit();
+    return () => {
+      size.disconnect(); removeEventListener("keydown", key, true); vv?.removeEventListener("resize", fit); vv?.removeEventListener("scroll", fit);
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      if (typed) requestAnimationFrame(() => fab.current?.focus({ preventScroll: true }));
+    };
+  }, [open]);
+
   // Pulled down past a third of its height, or flicked, it goes, as a sheet would. It follows the finger by transform alone.
-  const box = useRef<HTMLDivElement>(null), pull = useRef<{ y: number; t: number; d: number } | null>(null);
-  const start = (e: React.TouchEvent) => { pull.current = (e.target as Element).closest(".ad-keys, .ad-line, input") ? null : { y: e.touches[0].clientY, t: performance.now(), d: 0 }; };
-  const move = (e: React.TouchEvent) => { const g = pull.current, el = box.current; if (!g || !el) return; g.d = Math.max(0, e.touches[0].clientY - g.y); el.style.transition = "none"; el.style.transform = g.d > 8 ? `translate3d(0, ${g.d * 0.5}px, 0)` : ""; };
+  const pull = useRef<{ y: number; t: number; d: number } | null>(null);
+  const start = (e: React.TouchEvent) => { pull.current = win.current?.hasAttribute("data-tall") || (e.target as Element).closest(".ad-keys, .ad-line, input") ? null : { y: e.touches[0].clientY, t: performance.now(), d: 0 }; };
+  const move = (e: React.TouchEvent) => { const g = pull.current, el = win.current; if (!g || !el) return; g.d = Math.max(0, e.touches[0].clientY - g.y); if (g.d > 8) { el.style.transition = "none"; el.style.transform = `translate3d(0, ${g.d * 0.5}px, 0)`; } };
   const end = () => {
-    const g = pull.current, el = box.current; pull.current = null; if (!g || !el) return;
-    el.style.transition = "transform 220ms cubic-bezier(0.23, 1, 0.32, 1)"; el.style.transform = "";
+    const g = pull.current, el = win.current; pull.current = null; if (!g || !el) return;
+    el.style.transition = ""; el.style.transform = "";
     if (g.d > el.offsetHeight / 3 || (g.d > 40 && g.d / (performance.now() - g.t) > 0.5)) setAdding(null);
   };
-  return (
-    <GlassPopover open={!!adding} onOpenChange={(o) => setAdding(o ? { start: "expense" } : null)} tempo="quick" from="bottom">
-      <GlassPopoverTrigger className="fab bg-[var(--ctl)]" data-tour="add" aria-label="Add a transaction"><Icon name="plus" /></GlassPopoverTrigger>
-      <GlassPopoverContent over="edge" side="top" align="end" className="pop add-pop">
-        <GlassPopoverTitle className="sr">New transaction</GlassPopoverTitle>
-        <div ref={box} style={{ touchAction: "pan-x" }} onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}><AddForm key={adding ? "on" : "off"} {...last.current} done={() => setAdding(null)} /></div>
-      </GlassPopoverContent>
-    </GlassPopover>
-  );
+  return (<>
+    <GlassButton ref={fab} material="tinted" pull={false} className="fab bg-[var(--ctl)]" data-tour="add" aria-label="Add a transaction" aria-haspopup="dialog" aria-expanded={open} onClick={() => setAdding({ start: "expense" })}><Icon name="plus" /></GlassButton>
+    {createPortal(<>
+      <div className={`add-veil ${open ? "open" : ""}`} data-glass-skip="" aria-hidden="true" onClick={() => setAdding(null)} />
+      <div ref={win} data-glass-skip="" className={`add-pop ${open ? "open" : ""} ${open && settled ? "settled" : ""}`} role="dialog" aria-modal="true" aria-label="New transaction" tabIndex={-1} inert={!open}
+        onTransitionEnd={(e) => { if (open && e.target === e.currentTarget && e.propertyName === "transform") setSettled(true); }}
+        onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}>
+        {ready && <AddForm key={`${user.id}-${gen}-${last.current.start}-${last.current.copy?.id ?? ""}`} {...last.current} on={open} done={() => setAdding(null)} />}
+      </div>
+    </>, document.body)}
+  </>);
 }
 
 /** A second tap on Save lands where the window was: it isn't meant for the page underneath. */
@@ -57,20 +115,29 @@ function guardTaps(ms = 450) {
   setTimeout(() => { for (const k of kinds) removeEventListener(k, eat, true); }, ms);
 }
 
-function AddForm({ start, copy, done }: Adding & { done: () => void }) {
+function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; on?: boolean }) {
   const sheet = { dismiss: done };
-  const { user, accounts, categories, refresh, openImport } = useApp();
-  const quick = useLoad(() => api<{ accountId: number | null; repeats: Repeat[] }>("/quick"), []);
+  const { user, version, accounts, categories, refresh, openImport } = useApp();
+  const quick = useLoad(() => api<{ accountId: number | null; repeats: Repeat[] }>("/quick"), [version]);
   const handed = useRef<string | null | undefined>(undefined);
-  if (handed.current === undefined) handed.current = takeHandoff("txn-account");
+  if (handed.current === undefined) handed.current = on ? takeHandoff("txn-account") : null;
   const copiedCash = copy?.type === "transfer" && copy.categoryKey === "cash";
   const [f, setF] = useState({
     type: (copy ? (copiedCash ? "withdrawal" : copy.type) : start) as string, amount: copy ? String(fromMinor(copy.amountMinor, copy.currency)) : "", currency: copy?.currency ?? user.baseCurrency,
     merchant: copy?.merchant ?? "", date: todayIso(), time: "", categoryId: copy?.categoryId && !copiedCash ? copy.categoryId : 0,
     accountId: copy?.accountId ? String(copy.accountId) : handed.current ?? "", transferAccountId: copy?.transferAccountId ? String(copy.transferAccountId) : "", note: copy?.note ?? "",
   });
+  const chose = useRef(!!f.accountId), opened = useRef(f.date);
   // The amount and the keypad come with the window; the pills under them follow once it has stopped moving.
   const [rest, setRest] = useState(false);
+  // Built ahead of time, it is brought up to date as it opens: the day may have turned, or a card asked for it.
+  useLayoutEffect(() => {
+    if (!on) return;
+    const from = copy ? null : takeHandoff("txn-account"), now = todayIso();
+    if (from) chose.current = true;
+    setF((p) => ((from && from !== p.accountId) || (p.date === opened.current && now !== p.date) ? { ...p, accountId: from ?? p.accountId, date: p.date === opened.current ? now : p.date } : p));
+    opened.current = now;
+  }, [on]);
   useEffect(() => { const t = setTimeout(() => startTransition(() => setRest(true)), 420); return () => clearTimeout(t); }, []);
   const [note, setNote] = useState(!!copy?.note);
   const [typing, setTyping] = useState(false); // the phone's keyboard is up: the keypad steps aside
@@ -80,7 +147,6 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
   const lock = useRef(false), sent = useRef({ what: "", id: "" });
   const touch = useMedia("(pointer: coarse)");
   // The card used last, until one is chosen here.
-  const chose = useRef(!!f.accountId);
   useEffect(() => {
     const id = quick.data?.accountId ?? (accounts.length === 1 ? accounts[0].id : null);
     if (!chose.current && id && accounts.some((a) => a.id === id)) setF((p) => (p.accountId ? p : { ...p, accountId: String(id) }));
@@ -144,15 +210,16 @@ function AddForm({ start, copy, done }: Adding & { done: () => void }) {
   // A real keyboard types the amount straight away, and Enter saves.
   const live = useRef({ key, save }); live.current = { key, save };
   useEffect(() => {
-    const on = (e: KeyboardEvent) => {
+    if (!on) return;
+    const press = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = document.activeElement;
       if (e.key === "Enter" && !(el instanceof HTMLButtonElement) && !(el instanceof HTMLSelectElement)) { e.preventDefault(); live.current.save(); return; }
       if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) return;
       if (/^\d$/.test(e.key) || e.key === ".") live.current.key(e.key); else if (e.key === "Backspace") live.current.key("del");
     };
-    addEventListener("keydown", on); return () => removeEventListener("keydown", on);
-  }, []);
+    addEventListener("keydown", press); return () => removeEventListener("keydown", press);
+  }, [on]);
   const blur = (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter" && touch) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); e.currentTarget.blur(); } };
 
   const today = todayIso();
