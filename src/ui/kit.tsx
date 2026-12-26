@@ -301,23 +301,6 @@ function applyTheme(t: "system" | "light" | "dark") {
   // Announce only once the change has applied (it runs inside the cross-fade callback).
   window.dispatchEvent(new Event("folio:theme"));
 }
-export function ThemeToggle() {
-  const [t, setT] = useState(currentTheme);
-  useEffect(() => { const f = () => setT(currentTheme()); window.addEventListener("folio:theme", f); return () => window.removeEventListener("folio:theme", f); }, []);
-  return <button className="icon-btn" aria-label={t === "dark" ? "Switch to light mode" : "Switch to dark mode"} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setTheme(t === "dark" ? "light" : "dark", { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }}><Icon name={t === "dark" ? "sun" : "moon"} /></button>;
-}
-/** Ambient background animation (Settings → Appearance); on unless turned off on this device. */
-/** The mesh background drifts only when turned on (it is still by default, which keeps scrolling cheap). */
-export const backgroundOn = () => { try { return localStorage.getItem("folio-bg") === "on"; } catch { return false; } };
-export function setBackground(on: boolean) {
-  try { localStorage.setItem("folio-bg", on ? "on" : "off"); } catch { /* storage off */ }
-  window.dispatchEvent(new Event("folio:bg"));
-}
-export function useBackground() {
-  const [on, setOn] = useState(backgroundOn);
-  useEffect(() => { const f = () => setOn(backgroundOn()); window.addEventListener("folio:bg", f); return () => window.removeEventListener("folio:bg", f); }, []);
-  return on;
-}
 export function useMedia(q: string) {
   const [m, setM] = useState(() => matchMedia(q).matches);
   useEffect(() => { const mq = matchMedia(q), f = () => setM(mq.matches); mq.addEventListener("change", f); return () => mq.removeEventListener("change", f); }, [q]);

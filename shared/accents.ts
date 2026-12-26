@@ -1,6 +1,6 @@
 /**
- * Accent colours. Each recolours the whole app: buttons, selection, highlights, the Folio mark's
- * gradient and the home-screen icon. Colours are Apple's system palette; every accent has a light-mode
+ * Accent colours. They give the icon sets and manifests in public/ (scripts/make-icons.ts).
+ * Colours are Apple's system palette; every accent has a light-mode
  * value dark enough for text on white and a dark-mode value bright enough on black (WCAG AA), each with
  * the text colour that reads on top of it.
  */
@@ -58,19 +58,4 @@ export function manifestFor(a: Accent) {
     ],
     share_target: { action: "/", method: "GET", params: { text: "share_text", title: "share_title" } },
   };
-}
-
-/**
- * CSS for every accent, keyed on <html data-accent>. Light values by default; dark values when the
- * system is dark (unless Folio is forced light) or Folio is forced dark. More specific than the base
- * theme rules, so it wins regardless of order.
- */
-export function accentCss(): string {
-  return ACCENTS.map((a) => {
-    const sel = `:root[data-accent="${a.key}"]`;
-    const soft = (hex: string, alpha: number) => `color-mix(in srgb, ${hex} ${alpha}%, transparent)`;
-    const light = `--g1:${a.stops[0]};--g2:${a.stops[1]};--g3:${a.stops[2]};--accent:${a.light};--on-accent:${a.onLight};--accent-soft:${soft(a.light, 12)};`;
-    const dark = `--accent:${a.dark};--on-accent:${a.onDark};--accent-soft:${soft(a.dark, 16)};`;
-    return `${sel}{${light}}@media (prefers-color-scheme: dark){${sel}:not([data-theme="light"]){${dark}}}${sel}[data-theme="dark"]{${dark}}`;
-  }).join("\n");
 }

@@ -414,5 +414,3 @@ export async function scheduledRun(kind: "daily" | "weekly" = "daily") {
   await run("DELETE FROM notify_log WHERE sent_at < ?", new Date(Date.now() - 120 * DAY).toISOString());
   return { kind, users: users.length, sent, queued };
 }
-/** Kept for the daily schedule's original name. */
-export const dailyRun = () => scheduledRun("daily");

@@ -1,32 +1,29 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { currentTheme } from "../ui/kit.tsx";
-import { currentAccent } from "../ui/accent.ts";
-import { accentOf } from "../../shared/accents.ts";
+import { ACCENTS } from "../../shared/accents.ts";
 
 /**
  * TradingView "Symbol Overview" embed. Market data and charts come from TradingView;
  * their attribution link must stay. Re-created when Folio switches between light and dark.
  */
-// The person's own symbols (TradingView "EXCHANGE:SYMBOL"); the chart follows Folio's light/dark mode and accent.
+// The person's own symbols (TradingView "EXCHANGE:SYMBOL"); the chart follows Folio's light/dark mode.
 function TradingViewWidget({ symbols }: { symbols: string[] }) {
   const container = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState(currentTheme);
-  const [accent, setAccent] = useState(currentAccent);
 
   useEffect(() => {
-    const update = () => { setTheme(currentTheme()); setAccent(currentAccent()); };
+    const update = () => { setTheme(currentTheme()); };
     const mq = matchMedia("(prefers-color-scheme: dark)");
     addEventListener("folio:theme", update);
-    addEventListener("folio:accent", update);
     mq.addEventListener("change", update);
-    return () => { removeEventListener("folio:theme", update); removeEventListener("folio:accent", update); mq.removeEventListener("change", update); };
+    return () => { removeEventListener("folio:theme", update); mq.removeEventListener("change", update); };
   }, []);
 
   useEffect(() => {
     const host = container.current?.querySelector(".tradingview-widget-container__widget");
     if (!host) return;
     const dark = theme === "dark";
-    const a = accentOf(accent), line = dark ? a.dark : a.light;
+    const a = ACCENTS[0], line = dark ? a.dark : a.light;
     const script = document.createElement("script");
     script.src = "https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js";
     script.type = "text/javascript";
@@ -72,7 +69,7 @@ function TradingViewWidget({ symbols }: { symbols: string[] }) {
     host.appendChild(script);
     // Clean up fully so a theme change (or React's dev double-mount) leaves one widget, not two.
     return () => { host.innerHTML = ""; };
-  }, [theme, accent, symbols.join(",")]);
+  }, [theme, symbols.join(",")]);
 
   return (
     <div className="tradingview-widget-container" ref={container} style={{ colorScheme: "normal" }}>
