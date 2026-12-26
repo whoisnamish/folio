@@ -7,6 +7,7 @@ import { MAX_WATCH, SYMBOL_RE } from "../../shared/tradingview.js";
 import { randomToken, sha256, verifyPassword } from "../crypto.js";
 import { CURRENCIES, convertMinor, fromMinor, toMinor } from "../../shared/money.js";
 import { identifyMerchant, merchantKey, plainMerchant, rideRoute } from "../../shared/merchants.js";
+import { safeToSpend } from "../services/safe.js";
 import { messagesFromFile, splitMessages, maskCards } from "../../shared/sms.js";
 import { categoryByKey, ensureWallet, fingerprint, findDuplicate, importMessages, previewMessages, resolveCategory, type IncomingSms } from "../services/ingest.js";
 import { homeInsights } from "../services/insights.js";
@@ -912,12 +913,13 @@ core.get("/home", h(async (req, res) => {
     balanceMinor += v; counted++;
   }
   const balance = { minor: balanceMinor, currency: u.base_currency, counted, skipped, rateDate: live.date };
+  const safe = await safeToSpend(u, accounts as any[], income, summary.remaining, toBase);
   const totalTxns = countRow!.n;
   // Something typed in today for last month isn't news from "since your last visit".
   const lately = new Date(Date.parse(u.last_reviewed_at) - 2 * 864e5).toISOString().slice(0, 10);
   const insights = await homeInsights(u, { today: today(), summary, fresh: fresh.filter((t) => t.date >= lately && t.date <= today()), income, totalTxns });
   res.json({
-    user: publicUser(u), accounts, summary, week, insights, flow, balance,
+    user: publicUser(u), accounts, summary, week, insights, flow, balance, safe,
     sinceLastVisit: { since: u.last_reviewed_at, count: fresh.length, totals: [...totals.values()], transactions: fresh, changes },
     recent, needsReview: review, incomeTotals: income.totals,
     // Each income source (scholarships first) with what has come in and the next payment still owed.

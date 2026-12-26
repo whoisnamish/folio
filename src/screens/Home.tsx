@@ -12,6 +12,7 @@ import { Amt, Delta, Flag, MASK, Odometer, Squares, TxRow, convMinor, currencyNa
 import { pushState } from "../ui/push.ts";
 import { useHideAmounts, usePref } from "../ui/prefs.ts";
 import { Bell } from "../App.tsx";
+import { SafeCard } from "./Safe.tsx";
 import { keepTrying } from "../ui/later.ts";
 import { Avatar, Btn, IconBtn } from "../ui/controls.tsx";
 import { flushSync } from "react-dom";
@@ -121,6 +122,7 @@ function OverviewScreen() {
   return (
     <div className="screen ov-grid">
       {hello}
+      {data.safe && <SafeCard safe={data.safe} hide={d.hide} className="g12" />}
 
       <section className="panel g4 cards-panel rise d1" aria-label="Your cards" data-tour="cards">
         <div className="panel-h"><h3>Your cards</h3><Btn className="btn plain small" onClick={() => go("cards")}>Manage</Btn></div>
@@ -371,10 +373,12 @@ function Cash() {
 
       {data.recent.length === 0 && <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn={false} />}
 
+      {data.safe && <SafeCard safe={data.safe} hide={d.hide} />}
+
       <button className="budget-card rise d2" onClick={() => go("plan")} data-tour="budget">
         {s.budget != null ? <>
           <b><Amt roll minor={Math.abs(s.remaining)} ccy={s.currency} hide={d.hide} /> {s.remaining >= 0 ? "left this month" : "over budget"}</b>
-          <small><Amt roll minor={s.spent} ccy={s.currency} hide={d.hide} /> spent{s.remaining > 0 ? <> · about <Amt roll minor={Math.floor(s.remaining / daysLeft)} ccy={s.currency} hide={d.hide} /> a day for {daysLeft} day{daysLeft === 1 ? "" : "s"}</> : ""}</small>
+          <small><Amt roll minor={s.spent} ccy={s.currency} hide={d.hide} /> spent{s.remaining > 0 && !data.safe ? <> · about <Amt roll minor={Math.floor(s.remaining / daysLeft)} ccy={s.currency} hide={d.hide} /> a day for {daysLeft} day{daysLeft === 1 ? "" : "s"}</> : ""}</small>
           {/* The bar is how much is spent; the tick is how far through the month it is. */}
           <span className="budget-track">
             <span className={`progress thin grow-in ${s.spent > s.budget ? "over" : s.pctUsed >= user.alertThreshold ? "warning" : ""}`}><i style={{ width: `${Math.min(100, s.pctUsed)}%` }} /></span>
@@ -385,7 +389,7 @@ function Cash() {
           <b>Set a monthly budget</b>
           <small>{s.spent < 0 ? <><Amt roll minor={-s.spent} ccy={s.currency} hide={d.hide} /> more came back than went out in {fmtMonth(s.month).split(" ")[0]}.</> : <><Amt roll minor={s.spent} ccy={s.currency} hide={d.hide} /> spent so far in {fmtMonth(s.month).split(" ")[0]}.</>} A budget shows what's left and a daily limit.</small>
         </>}
-        {owed && <small className="insight-line"><Icon name={owed.kind === "scholarship" ? "cap" : "in"} />{owed.name.split(" (")[0]}: {d.hide ? MASK : formatMoney(owed.next!.outstandingMinor, owed.currency)} {owed.next!.status === "overdue" ? "expected since" : "expected"} {shortDate(owed.next!.expectedDate!)}{owed.next!.status === "overdue" ? " · not marked received yet" : ""}</small>}
+        {owed && (owed.next!.status === "overdue" || !data.safe?.payday) && <small className="insight-line"><Icon name={owed.kind === "scholarship" ? "cap" : "in"} />{owed.name.split(" (")[0]}: {d.hide ? MASK : formatMoney(owed.next!.outstandingMinor, owed.currency)} {owed.next!.status === "overdue" ? "expected since" : "expected"} {shortDate(owed.next!.expectedDate!)}{owed.next!.status === "overdue" ? " · not marked received yet" : ""}</small>}
       </button>
 
       <div className="sec-title rise d2"><h2>Recent</h2>{data.recent.length > 0 && <button onClick={() => go("activity")}>See all</button>}</div>

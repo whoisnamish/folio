@@ -47,6 +47,7 @@ const Lesson = withMotion(() => import("./screens/Lesson.tsx").then((m) => m.Les
 const Market = later(() => import("./screens/Market.tsx").then((m) => m.Market));
 const GlassTabs = lazyGlass(() => import("./ui/GlassTabs.tsx").then((m) => m.default));
 export const Bell = lazyGlass(() => import("./screens/Bell.tsx").then((m) => m.default));
+export const SafeHow = lazyGlass(() => import("./screens/SafeHow.tsx").then((m) => m.default));
 const GlassNews = later(() => import("./ui/GlassNews.tsx").then((m) => m.default));
 const AddPopover = lazyGlass(() => import("./screens/AddSheet.tsx").then((m) => m.default));
 const LiquidPill = later(() => import("./ui/Liquid.tsx").then((m) => m.LiquidPill));

@@ -96,6 +96,18 @@ test("Home's budget card shows the real overspend, not ¥0", async () => {
   await page.context().close();
 });
 
+test("Safe to spend says one number, shows its sum in a small window, and Back closes that", async () => {
+  const { page, errors } = await signedIn(390, 844);
+  await page.goto(`${BASE}/#home`); await page.reload();
+  const card = page.locator(".safe-card"); await card.waitFor({ timeout: 15000 });
+  assert.match(await card.innerText(), /¥0\s+a day[\s\S]*budget is used up/, "far over budget, whatever the balance");
+  const how = page.locator("button.safe-how"); await how.waitFor({ timeout: 15000 }); await how.click();
+  const pop = page.locator(".safe-pop"); await pop.getByText("In your accounts").waitFor(); await page.waitForTimeout(700);
+  const box = (await pop.boundingBox())!; assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.height < 500, JSON.stringify(box));
+  await page.goBack(); await page.waitForTimeout(700); assert.equal(await page.locator(".safe-pop:visible").count(), 0);
+  assert.deepEqual(errors, []); await page.context().close();
+});
+
 // ---------- how many taps everyday things take ----------
 // These counts are a promise: if a change makes one of them longer, the test fails.
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
