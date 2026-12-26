@@ -230,3 +230,42 @@ test("a Japanese card notice in a paste never swallows the other banks' messages
     if (order.includes(jp)) assert.equal(card.length, 1);
   }
 });
+
+// Made-up messages in the shapes Indian banks use.
+const read = (s: string) => { const p = parseSms(s, "2026-12-12"); return p.class === "transaction" ? [p.type, p.amountMinor! / 100, p.merchant?.name ?? null] : p.class; };
+test("money that hasn't moved, or never will, is not recorded", () => {
+  for (const s of [
+    "Rs.649.00 will be debited from your A/c XX4321 on 14-12-26 for NETFLIX UPI AutoPay. -HDFC Bank",
+    "RAJU KUMAR has requested money Rs 500.00 from you on Google Pay. On approving, Rs 500 will be debited from your A/c.",
+    "Rs.5,00,000 loan can be credited to your account XX4321 in 10 mins. Apply: bit.ly/xyz",
+    "Rs.1500 credited to your RummyCircle wallet! Claim now http://rc.in/x",
+    "Your account XX1234 has been credited with Rs.25,00,000 in KBC lottery. Call 9999999999 to claim",
+  ]) assert.ok(!Array.isArray(read(s)), s);
+});
+test("Indian banks' own shapes: who, how much, and what kind", () => {
+  const cases: [string, unknown[]][] = [
+    ["Received Rs.60.00 from customer.one@okaxis in your A/c XX1234 on 12-12-26. UPI Ref 600000000001 -Example Bank", ["income", 60, "Customer One"]],
+    ["Rs.75.00 debited from A/c XX4321 on 12-12-26 to 9812345678@ybl. UPI Ref 634500000099 -HDFC Bank", ["expense", 75, null]],
+    ["Rs.220 Dr. from A/C XXXXXX2233 and Cr. to mohan.dairy@ybl. Ref:634500000008. AvlBal:Rs3100.00(2026:12:12 14:00:00). Not you? Call 18005700 -BOB", ["expense", 220, "Mohan Dairy"]],
+    ["आपके खाते XX4321 से रु.500.00 दिनांक 12-12-26 को डेबिट किया गया। उपलब्ध शेष रु.2000.00 -SBI", ["expense", 500, null]],
+    ["Aapke A/c XX4321 se Rs 500 kat gaye hain 12-12-26 ko. Bal Rs 2000 -SBI", ["expense", 500, null]],
+    ["Payment of Rs 12,000.00 has been received on your ICICI Bank Credit Card XX9012 through Bharat Bill Payment System on 12-DEC-26.", ["transfer", 12000, "Card payment"]],
+    ["Paid Rs.40 to Metro Parking from Paytm Wallet. Updated balance: Rs.160. Txn ID 123456789012", ["expense", 40, "Metro Parking"]],
+    ["Your a/c no. XXXXXXXX6543 is debited for Rs.1500.00 on 12-12-26 by transfer to LIC OF INDIA. -SBI", ["expense", 1500, "LIC"]],
+    ["INR 2,399.00 spent using ICICI Bank Card XX9012 on 12-Dec-26 on IND*Amazon. Avl Limit: INR 1,52,345.67. If not you, call 18002662/SMS BLOCK 9012 to 9215676766.", ["expense", 2399, "Amazon"]],
+    // Words that only look like the ones above
+    ["Rs.300.00 debited from A/c XX4321 on 12-12-26 to LUCKY STORES. Rs.300 will be credited to the payee shortly. -HDFC Bank", ["expense", 300, "Lucky Stores"]],
+    ["Rs.899.00 debited from A/c XX4321 on 12-12-26 to FLIPKART. EMI offers available, T&C apply. -HDFC Bank", ["expense", 899, "Flipkart"]],
+    ["Refund of Rs.399.00 from FLIPKART has been credited to your HDFC Bank Credit Card XX7788 on 12-12-26.", ["refund", 399, "Flipkart"]],
+    ["Rs.45,000.00 credited to A/c XX4321 on 12-12-26 by ACME SOFTWARE. Avl bal Rs.52,310.00 -HDFC Bank", ["income", 45000, "Acme Software"]],
+  ];
+  for (const [s, want] of cases) assert.deepEqual(read(s), want, s);
+  assert.equal(parseSms("Your EMI of Rs.4,500.00 for Loan XX7001 has been debited from A/c XX4321 on 12-12-26. -HDFC Bank").last4, "4321");
+  assert.equal(parseSms("Rs.130.00 debited A/cXX9988 and credited to KUMAR MEDICALS via UPI on 12Dec26. -BOI").bank, "Bank of India");
+  assert.equal(parseSms("Rs.130.00 debited A/cXX9988 and credited to KUMAR MEDICALS via UPI on 12Dec26. -State Bank of India").bank, "State Bank of India");
+});
+test("a word that starts like a shop is not that shop", () => {
+  for (const s of ["SONY INDIA", "UNION BANK OF INDIA", "ANITA"]) assert.ok(!/IndiGo|Animate/.test(identifyMerchant(s).name), s);
+  assert.equal(identifyMerchant("RELIANCE DIGITAL").name, "Reliance Digital");
+  assert.equal(identifyMerchant("INDIGO AIRLINES").name, "IndiGo");
+});

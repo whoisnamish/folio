@@ -35,6 +35,11 @@ const CASH: Entry = { name: "Cash withdrawal", aliases: ["ATM", "CASH WITHDRAWAL
 
 const ENTRIES: Entry[] = [
   CASH,
+  // Money moved, not spent: card bills, funds, and wallets a bank only names
+  ...([["Card payment", ["CARD PAYMENT"]], ["CRED", ["CRED", "CRED CLUB"]], ["Mutual fund SIP", ["INDIAN CLEARING CORP", "INDIAN CLEARING CORPORATION", "ACH D INDIAN CLEARING CORP", "NSE CLEARING", "BSE STAR MF"]]] as [string, string[]][])
+    .map(([name, aliases]): Entry => ({ name, aliases, category: "transfer", kind: "transfer" })),
+  W("Wallet top-up", ["WALLET TOP UP"]), W("UPI Lite", ["UPI LITE"]),
+  E("LIC", ["LIC", "LIC OF INDIA"], "bills", "Insurance"), E("BESCOM", ["BESCOM"], "bills", "Electricity"), E("Reliance Digital", ["RELIANCE DIGITAL"], "shopping", "Electronics"),
   // Stored-value wallets and transit cards: money moved, not yet spent
   W("Mobile Suica", ["MOBILE SUICA", "SUICA", "MOBILESUICA"]),
   W("PASMO", ["PASMO", "MOBILE PASMO"]),
@@ -356,7 +361,7 @@ export function matchMerchant(raw: string): Candidate | undefined {
         // Word ends within s, so a short name is compared with whole words, not the start of a longer one.
         const pieces = s.length >= a.length
           ? [a.length, a.length - 1, a.length + 1].filter((n) => a.length >= 7 || wordEnds.has(n)).map((n) => [s.slice(0, n), a])
-          : [[s, a], ...(s.length >= enough ? [[s, a.slice(0, s.length)]] : [])];
+          : [[s, a], ...(s.length >= Math.max(8, enough) ? [[s, a.slice(0, s.length)]] : [])]; // cut off and misspelt at once only counts for a long name: INDIA is not INDIG(O)
         let d = typos + 1;
         for (const [x, y] of pieces) if (x.length >= 5) d = Math.min(d, editDistance(x, y, typos));
         if (d <= typos) { consider({ entry, how: "fuzzy", score: 100 + a.length - d * 3 }); break; }
@@ -444,6 +449,7 @@ const WORDS: [RegExp, string][] = [
   [w("movies?|cinema|concert|karaoke|museum|bowling", "映画|カラオケ"), "entertainment"],
   [w("hotel|flight|airfare|hostel", "ホテル|航空券"), "travel"],
   [w("clothes|shoes", "洋服"), "shopping"],
+  [w("(?:bank|service|sms|late|annual|min(?:imum)? bal(?:ance)?) (?:charges?|fees?)"), "fees"],
 ];
 
 export function identifyMerchant(raw: string): MerchantMatch {

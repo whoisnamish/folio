@@ -41,9 +41,9 @@ export interface ParsedSms {
 }
 
 const CCY_WORD = "INR|JPY|USD|EUR|GBP|SGD|AED|AUD|CAD|CNY|KRW|THB|HKD|CHF|MYR|IDR|VND|NZD";
-const SYMBOLS: Record<string, string> = { "₹": "INR", "¥": "JPY", "$": "USD", "€": "EUR", "£": "GBP" };
+const SYMBOLS: Record<string, string> = { "₹": "INR", "¥": "JPY", "$": "USD", "€": "EUR", "£": "GBP", "रु": "INR", "रु.": "INR" };
 const AMOUNT_RE = new RegExp(
-  `(?:\\b(${CCY_WORD}|Rs\\.?|INR\\.)|([₹¥$€£]))\\s*([0-9][0-9,]*(?:\\.[0-9]{1,3})?)|\\b([0-9][0-9,]*(?:\\.[0-9]{1,3})?)\\s*((?:${CCY_WORD})\\b(?!\\s*\\d)|円)`,
+  `(?:\\b(${CCY_WORD}|Rs[.:]?|INR[.:])|([₹¥$€£]|रु\\.?))\\s*([0-9][0-9,]*(?:\\.[0-9]{1,3})?)|\\b([0-9][0-9,]*(?:\\.[0-9]{1,3})?)\\s*((?:${CCY_WORD})\\b(?!\\s*\\d)|円)`,
   "gi",
 );
 
@@ -54,6 +54,9 @@ const BANKS: [RegExp, string][] = [
   [/\bhsbc\b/i, "HSBC"], [/\bciti\b/i, "Citi"], [/\b(amex|american express)\b/i, "American Express"],
   [/\bniyo\b/i, "Niyo"], [/\bwise\b/i, "Wise"], [/\brevolut\b/i, "Revolut"], [/\bpnb\b/i, "Punjab National Bank"],
   [/\b(bob|bank of baroda)\b/i, "Bank of Baroda"], [/\bcanara\b/i, "Canara Bank"], [/\bfederal bank\b/i, "Federal Bank"],
+  [/\bunion bank\b/i, "Union Bank of India"], [/\b(boi|(?<!(?:state|union|central|reserve) )bank of india)\b/i, "Bank of India"],
+  [/\bcentral bank\b/i, "Central Bank of India"], [/\b(iob|indian overseas)\b/i, "Indian Overseas Bank"], [/\bsouth indian bank\b/i, "South Indian Bank"],
+  [/\b(?<!south )indian bank\b/i, "Indian Bank"], [/\bau (?:small finance )?bank\b/i, "AU Small Finance Bank"], [/\buco\b/i, "UCO Bank"], [/\bidbi\b/i, "IDBI Bank"], [/\bbandhan\b/i, "Bandhan Bank"],
   [/\brbl\b/i, "RBL Bank"], [/\bsmbc\b/i, "SMBC"], [/\bmufg\b/i, "MUFG"], [/\bmizuho\b/i, "Mizuho"],
 ];
 
@@ -79,7 +82,12 @@ export function findDate(text: string): { date: string; index: number } | null {
     const d = validDate(year4(m[3]), MONTHS[m[2].toLowerCase()], Number(m[1]));
     if (d) return { date: d, index: m.index! };
   }
-  m = text.match(/(?<!\d)(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})(?!\d)/);
+  m = text.match(/\b([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b/); // Dec 12, 2026
+  if (m && MONTHS[m[1].toLowerCase()]) {
+    const d = validDate(Number(m[3]), MONTHS[m[1].toLowerCase()], Number(m[2]));
+    if (d) return { date: d, index: m.index! };
+  }
+  m = text.match(/(?<!\d)(\d{4})[-/年:](\d{1,2})[-/月:](\d{1,2})(?!\d)/);
   if (m) {
     const d = validDate(Number(m[1]), Number(m[2]), Number(m[3]));
     if (d) return { date: d, index: m.index! };
@@ -134,25 +142,36 @@ function findAmounts(text: string): Amount[] {
   return out;
 }
 
-const OTP_RE = /\b(otp|one[\s-]?time\s*pass(word|code)|verification code|security code|passcode)\b|\bdo not share\b.*\b(code|otp)\b|\b(never|don'?t) share (this|the) (code|pin)\b|\buse \d{4,8} (to|for)\b|\b\d{4,8} is (the|your)\b.{0,30}\b(code|pin|password)\b|認証コード|認証番号|確認コード|ワンタイムパスワード|暗証番号/i;
+const OTP_RE = /\b(otp|one[\s-]?time\s*pass(word|code)|verification code|security code|passcode)\b|\bdo not share\b.*\b(code|otp)\b|\b(never|don'?t) share (this|the) (code|pin)\b|\buse \d{4,8} (to|for)\b|\b\d{4,8} is (the|your)\b.{0,30}\b(code|pin|password)\b|認証コード|認証番号|確認コード|ワンタイムパスワード|暗証番号|ओटीपी/i;
 /** "Never share your OTP or CVV with anyone" closes many real alerts; it isn't a passcode unless it holds one. */
 const SAFETY_LINE = /\b(?:never|do not|don'?t)\s+(?:ever\s+)?(?:share|disclose)\s+(?:your\s+)?(?:otp|cvv|pin|password)\b[^.\d]*(?:\.|$)/gi;
 const FAILED_RE = /\b(declined|failed|unsuccessful|could not be processed|not processed|was not completed|has been blocked|is blocked|not (?:been )?(?:successful|completed|approved|authori[sz]ed)|could(?: not|n'?t) (?:be )?(?:process|complete|authori[sz]e|approve)(?:ed|d)?|unable to (?:process|complete)|(?:has been|was|is|been) (?:rejected|cancelled|canceled)|insufficient (?:funds|balance)|no money (?:was|has been) debited)\b|承認され(?:ません|なか)|ご?利用(?:いただけません|できません)|否決/i;
 const BACK_RE = /\b(?:reversed|refunded|credited back|will be (?:reversed|refunded|credited))\b/i;
 const REMINDER_RE = /\b(is due|due on|due date|payment due|will be (auto[\s-]?)?(debited|deducted|charged)|minimum (amount )?due|bill (of|for).*generated|statement (is|for).*(ready|generated)|requested)\b/i;
+/** What hasn't happened yet: "will be debited on the 14th", "on approving, Rs 500 will be debited". */
+const FUTURE_RE = /\bwill (?:also |now )?be (?:auto[\s-]?)?(?:debited|deducted|charged|credited)\b/gi;
+/** Promises of money, not money: loans, prizes, games. */
+const LURE_RE = /\b(?:can|could|may) be credited\b|\bclaim (?:now|it|your)\b|\bto claim\b|\b(?:lottery|lucky draw|jackpot|prize money)\b/i;
+/** A card bill being paid: money moved between your own accounts. */
+const CARD_PAID_RE = /\bpayment\b.{0,60}\breceived\b.{0,50}\bcard\b(?!\s+bill)/i;
+const WALLET_ADD_RE = /\badded to (?:your |ur )?([A-Za-z ]{0,20}?wallet)\b/i;
 const PROMO_RE = /\b(offer|cashback up to|discount|pre[\s-]?approved|apply now|limited period|t&c|t & c|click here|upgrade (now|to)|win|voucher|reward points? (worth|of)|emi (at|starting)|loan (of|up ?to)|get up ?to|congratulations|exclusive)\b|https?:\/\/|\bbit\.ly\b/i;
-const DEBIT_RE = /\b(debited|spent|purchase|paid|payment of|withdrawn|withdrawal|has been made|txn of|transaction of|charged|deducted|used (for|at)|sent|transacted)\b|\busing\s+(?:your\s+)?[\w\s.]{0,40}?\bcard\b/i;
-const CREDIT_RE = /\b(credited|received|deposited|refund(ed)?|reversal|reversed|cashback (of|credited))\b/i;
+const DEBIT_RE = /\b(debited|spent|purchase|paid|payment of|withdrawn|withdrawal|has been made|txn of|transaction of|charged|deducted|used (for|at)|sent|transacted)\b|\bdr\.?\s+from\b|\bkat (?:gaya|gaye|gayi|liye)\b|डेबिट|\busing\s+(?:your\s+)?[\w\s.]{0,40}?\bcard\b/i;
+const CREDIT_RE = /\b(credited|received|deposited|refund(ed)?|reversal|reversed|cashback (of|credited))\b|\badded to (?:your |ur )?[A-Za-z ]{0,20}wallet\b|\bjama (?:hua|hue|ho|kiya|kiye)\b|क्रेडिट|जमा/i;
 const REFUND_RE = /\b(refund(ed)?|reversal|reversed|chargeback)\b|返金|取消/i;
 const JA_SPEND = /ご?利用(?:金額|日|先|のお知らせ|内容)|カード利用|お?支払い?(?:金額|先)|カードご利用|引き?落とし/;
 const JA_IN = /入金|返金|取消/;
-const REF_RE = /\b(?:ref(?:erence)?|refno|rrn|utr|txn|transaction)\s*(?:no|number|id)?\s*[.:#-]*\s*([A-Z]{0,4}\d{6,})\b|\bUPI[:/](?:P2[AMV]\/)?(\d{6,})\b/i;
-const BALANCE_RE = /\b(avl\.?|avbl\.?|available|current|closing|total|net)?\s*\bbal(ance)?\b/i;
+const REF_RE = /\b(?:ref(?:erence)?|refno|rrn|utr|txn|transaction)\s*(?:no|number|id)?\s*[.:#-]*\s*(?:is\s+)?([A-Z]{0,4}\d{6,})\b|\bUPI[:/](?:(?:P2[AMV]|DR|CR)\/)?(\d{6,})\b/i;
+const BALANCE_RE = /\b(avl\.?|avbl\.?|available|current|closing|total|net)?(?:\s*\b|(?<=avl))bal(ance)?\b|उपलब्ध शेष/i;
 /** Axis-style compact alert: "JPY 500 Axis Bank Card no. XX3390 03-10-26 17:03:00 IST UBER *TRIP". */
 const COMPACT_RE = /card\s*no\.?\s*[Xx*]*\d{4}\s+\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[A-Z]{3})?\s+(.+)$/i;
 
-function findLast4(text: string): string | undefined {
-  const m = text.match(/(?:[Xx*]{1,}[-\s]?|\bending(?:\s+(?:in|with))?\s+|\bcard\s*(?:no\.?\s*)?|\ba\/c\s*(?:no\.?\s*)?|下\s*4\s*[桁けた]+\s*[:：が]?\s*|末尾\s*[:：]?\s*)(\d{4})(?!\d)/i)
+function findLast4(whole: string): string | undefined {
+  // "EMI for Loan XX7001 debited from A/c XX4321": the account, not the loan.
+  const text = whole.replace(/\bloan\s*(?:a\/c|acct?|account)?\s*(?:no\.?\s*)?[Xx*]*\d{3,}/gi, " ");
+  const amex = /\bamex|american express/i.test(text) && text.match(/[*Xx]\s?\d(\d{4})(?!\d)/); // Amex shows five
+  if (amex) return amex[1];
+  const m = text.match(/(?:[Xx*]{1,}[-\s]?|\bending(?:\s+(?:in|with))?\s+|\bcard\s*(?:no\.?\s*)?|\ba\/c\s*(?:no\.?\s*|\.{2,}\s*)?|下\s*4\s*[桁けた]+\s*[:：が]?\s*|末尾\s*[:：]?\s*)(\d{4})(?!\d)/i)
     ?? text.match(/\b(?:acct?|a\/c|account|card)\s*(?:no\.?\s*)?[Xx*]+(\d{3})\b/i); // ICICI shows three
   return m?.[1];
 }
@@ -170,12 +189,16 @@ function findInstrument(text: string): string | undefined {
   return undefined;
 }
 
-const STOP = String.raw`(?=\s+on\s+\d|\s+dated\b|\s+at\s+\d|\s*[;(]|\.(?:\s|$)|\s+\.|\s+via\b|\s+using\b|\s+(?:has|have|was|is|could)\b|\s+(?:on|from|with|to)\s+(?:your\s+)?(?:[\w.]+\s+){0,4}?(?:card|a\/c|acct?|account)\b|\s+credited\b|\s+not you\b|\s+ref(?:no)?\b|\s+upi\b|\s+avl\b|\s+avbl\b|\s+available\b|\s+bal\b|\s+txn\b|\s+-\s+|$)`;
+const STOP = String.raw`(?=\s+on\s+\d|\s+dated\b|\s+at\s+\d|\s*[;(]|\.(?:\s|$)|\s+\.|\s+via\b|\s+using\b|\s+(?:has|have|was|is|could)\b|\s+(?:on|from|with|to|in|into)\s+(?:your\s+)?(?:[\w.]+\s+){0,4}?(?:card|a\/c|acct?|account|wallet)\b|\s+successfully\b|\s+credited\b|\s+not you\b|\s+ref(?:no)?\b|\s+upi\b|\s+avl\b|\s+avbl\b|\s+available\b|\s+bal\b|\s+txn\b|\s+-\s+|$)`;
 function cleanMerchant(s: string | undefined): string | undefined {
   if (!s) return undefined;
-  const t = s.replace(/\s+/g, " ").replace(/^[\s:,-]+|[\s:,.-]+$/g, "").trim();
+  let t = s.replace(/\s+/g, " ").replace(/^[\s:,-]+|[\s:,.-]+$/g, "").replace(/^UPI\s*Auto-?Pay\s+for\s+/i, "").replace(/^IND\*/i, "").trim();
+  // A UPI address is a name with a bank behind it: "mohan.dairy@ybl" is Mohan Dairy. A bare phone number names nobody.
+  const upi = t.match(/^([\w.-]+)@[a-z][\w.]*$/i);
+  if (upi) { t = upi[1].replace(/[._-]+/g, " ").trim(); if (!/[a-z]{3}/i.test(t)) return undefined; }
   if (!t || t.length > 60) return undefined;
-  if (/^(?:rs|inr|jpy|usd|eur|[₹¥$€£])\.?\s*\d/i.test(t)) return undefined; // an amount, not a shop
+  if (/^(?:rs|inr|jpy|usd|eur|[₹¥$€£])[.:]?\s*(?:\d|$)/i.test(t)) return undefined; // an amount, not a shop
+  if (/^(?:if|not)\b|^\d{6,}\b|^(?:upi|neft|imps|rtgs|mob bk|mobile banking|net ?banking)$/i.test(t)) return undefined;
   if (/^(your|ur|a\/c|acct?|account|card|bank|the bank|\d+$)/i.test(t)) return undefined;
   // "transacted at POS": the bank named the terminal, not the shop.
   if (/^(pos|pos txn|pos terminal|merchant|online|e-?com(merce)?)$/i.test(t)) return undefined;
@@ -193,8 +216,13 @@ function findMerchant(text: string, isCredit: boolean): string | undefined {
     const m = cleanMerchant(line?.[1]); if (m) return m;
   }
   const tries: RegExp[] = [
-    /\bUPI\/P2[AMV]\/\d+\/(.+?)(?=\s+not you\b|\s+-\s|[/.;]|$)/i,
+    /\bUPI\/(?:P2[AMV]|DR|CR)\/\d+\/(.+?)(?=\s+not you\b|\s+-\s|[/.;]|$)/i,
     /;\s*([^;]+?)\s+credited\b/i,
+    /\b(?:NEFT|RTGS|IMPS)\s*Cr[-:]\s*[A-Z0-9]+-(.+?)(?=-|\.|$)/i,
+    new RegExp(String.raw`\bon\s+\d{1,2}[-/ ]\w{2,9}[-/ ]\d{2,4}\s+(?:on|at)\s+(?!\d)(.+?)${STOP}`, "i"),
+    /\s@\s*(?:UPI_)?([A-Z].*?)(?=\s+\d{1,2}[-/]|\s+(?:on|avl)\b|\.|$)/i,
+    /\b(?:towards|for)\s+((?:(?!\b(?:towards|for|on)\b)[A-Za-z .])*?\bcharges?)\b/i,
+    /\bfor (?:your )?((?:(?!\bfor\b)[\w .&-])+?) bill\b/i,
     new RegExp(String.raw`\bat\s+(?!\d)(.+?)${STOP}`, "i"),
     new RegExp(String.raw`\binfo[:\s-]+(.+?)(?=[.;]|$)`, "i"),
     isCredit
@@ -245,6 +273,8 @@ export function parseSms(input: string, fallbackDate?: string, reversal = false)
   // Failed, and the money came back: read as a return, for the case where the charge was already recorded.
   if (FAILED_RE.test(raw) && !reversal) return { ...(BACK_RE.test(raw) && txnAmount ? { reversed: true } : {}), ...out, class: "failed", reason: "Declined or failed transaction" };
 
+  if (LURE_RE.test(raw) && !/\b(?:debited|spent)\b/i.test(raw)) return { ...out, class: "promo", reason: "Promotional message" };
+
   const looksLikeTxn = !!txnAmount && (hasDebit || hasCredit || compact);
   if (!looksLikeTxn) {
     if (balAmount && (last4 || bank) && !PROMO_RE.test(raw)) {
@@ -258,7 +288,7 @@ export function parseSms(input: string, fallbackDate?: string, reversal = false)
     if (PROMO_RE.test(raw)) return { ...out, class: "promo", reason: "Promotional message" };
     return { ...out, reason: "No transaction found" };
   }
-  if (REMINDER_RE.test(raw) && !/\b(debited|credited|spent|has been made)\b/i.test(raw)) {
+  if (REMINDER_RE.test(raw) && !/\b(debited|credited|spent|has been made)\b|\bdr\.?\s+from\b/i.test(raw.replace(FUTURE_RE, " "))) {
     return { ...out, class: "reminder", reason: "Reminder or upcoming payment" };
   }
 
@@ -272,6 +302,10 @@ export function parseSms(input: string, fallbackDate?: string, reversal = false)
 
   let type: TxnType = isCredit ? (reversal || REFUND_RE.test(raw) ? "refund" : "income") : "expense";
   if (!isCredit && merchant && merchant.kind !== "expense") type = "transfer";
+  const wallet = raw.match(WALLET_ADD_RE)?.[1];
+  if (CARD_PAID_RE.test(raw)) { merchant = identifyMerchant("CARD PAYMENT"); type = "transfer"; }
+  else if (wallet && !/\bcashback\b/i.test(raw)) { merchant = { ...identifyMerchant("WALLET TOP UP"), name: wallet.trim() }; type = "transfer"; }
+  else if (/\bupi lite\b.{0,20}\b(?:top-?\s?up|load|added)\b/i.test(raw)) { merchant = identifyMerchant("UPI LITE"); type = "transfer"; }
   if (!isCredit && /\b(self|own)\s+(a\/c|account|transfer)\b/i.test(raw)) type = "transfer";
 
   const d = findDate(raw);
