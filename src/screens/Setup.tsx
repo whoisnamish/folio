@@ -16,7 +16,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { api, type Account } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { CURRENCIES, toMinor } from "../../shared/money.ts";
+import { CURRENCIES, fromMinor, toMinor } from "../../shared/money.ts";
 import { formatMoney } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { toast, useLeave } from "../ui/kit.tsx";
@@ -108,7 +108,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
       if (s === "goals") await save({ profile: { ...profile, goals } });
       else if (s === "currency") await save({ baseCurrency: currency, profile });
       else if (s === "income") await save({ profile: { ...profile, incomes } });
-      else if (s === "budget") await save({ monthlyBudget: budget === "skip" || budgetValue == null ? null : String(fromMinorFor(budgetValue, currency)), profile });
+      else if (s === "budget") await save({ monthlyBudget: budget === "skip" || budgetValue == null ? null : String(fromMinor(budgetValue, currency)), profile });
       else if (s === "first") {
         if (fresh.length && !example) {
           await api("/sms/import", { body: { text: sms } });
@@ -148,7 +148,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
   return (
     <MotionConfig reducedMotion="user">
       <div className={`ob setup-wl ${s === "plan" ? "finish" : ""} ${exit.leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-label="Set up Folio" onAnimationEnd={exit.onAnimationEnd}>
-        <TopBar n={shown} at={Math.min(step, shown - 1)} part={s === "plan" ? 1 : 1}
+        <TopBar n={shown} at={Math.min(step, shown - 1)} part={1}
           onBack={s !== "plan" && !(step === 0 && mode === "first") ? (step === 0 ? () => finish({ tour: false, importNow: false }) : back) : undefined}
           onSkip={s !== "plan" ? () => finish({ tour: false, importNow: false }) : undefined} />
         <div className="ob-stage">
@@ -205,7 +205,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
                   </AnimatePresence>
                 </div>
               </>}
-              {s === "plan" && <Plan first={first} currency={currency} budgetMinor={budgetSet} spendMinor={spendMinor} problems={p.problems ?? []} goals={goals} cards={cards.length} firstTxn={firstTxn} />}
+              {s === "plan" && <Plan first={first} currency={currency} budgetMinor={budgetSet} spendMinor={spendMinor} problems={p.problems ?? []} cards={cards.length} firstTxn={firstTxn} />}
 
               <div className="ob-foot ob-foot-in">
                 {s === "plan" ? <>
@@ -226,8 +226,6 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
     </MotionConfig>
   );
 }
-
-const fromMinorFor = (minor: number, currency: string) => minor / 10 ** ((toMinor("1", currency) ?? 1).toString().length - 1);
 
 /** Budget: a big number, a fader, and three suggestions just under what they said they spend. */
 function Budget({ currency, spendMinor, value, chosen, onPick }: { currency: string; spendMinor: number | null; value: number | null; chosen: string; onPick: (minor: number | null) => void }) {
@@ -303,7 +301,7 @@ function Cards({ currency, cards, refresh, name }: { currency: string; cards: Ac
  * The finish is a result, not "you're all set": a figure that matters to them (their daily limit,
  * or what they could keep this year) on a metal plate, and the plan their answers built.
  */
-function Plan({ first, currency, budgetMinor, spendMinor, problems, goals, cards, firstTxn }: { first: string; currency: string; budgetMinor: number | null; spendMinor: number | null; problems: string[]; goals: string[]; cards: number; firstTxn: { merchant: string; category: string; amount: string } | null }) {
+function Plan({ first, currency, budgetMinor, spendMinor, problems, cards, firstTxn }: { first: string; currency: string; budgetMinor: number | null; spendMinor: number | null; problems: string[]; cards: number; firstTxn: { merchant: string; category: string; amount: string } | null }) {
   const unit = toMinor("1", currency) ?? 1;
   const days = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
   const tens = currency === "JPY" || currency === "INR" ? 10 : 1;
@@ -321,7 +319,6 @@ function Plan({ first, currency, budgetMinor, spendMinor, problems, goals, cards
     ...(firstTxn ? [["receipt", "First expense, sorted", `${firstTxn.merchant} · ${firstTxn.category} · ${firstTxn.amount}`] as [string, string, string]] : []),
     ["card", "Cards", cards ? `${cards} added` : "Add them from Home"],
   ];
-  void goals;
   return <>
     <div className="ob-medal">
       <motion.b initial={{ scale: 0.7, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} transition={{ type: "spring", visualDuration: 0.55, bounce: 0.35, delay: 0.1 }}><Odometer text={big} /></motion.b>
