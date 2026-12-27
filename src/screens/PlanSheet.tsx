@@ -2,7 +2,7 @@
  * Plans: an amount for a stretch of days (a trip, the rest of the month, a week), counting every
  * wallet and category unless some are picked, and leaving out any that shouldn't count.
  */
-import { Btn, IconBtn } from "../ui/controls.tsx";
+import { Btn } from "../ui/controls.tsx";
 import { useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -11,6 +11,7 @@ import { fmtDate, formatMoney, symbolOf, todayIso } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Sheet, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { CategoryChips, Pill, PillSelect } from "../ui/Pills.tsx";
+import { BigNumber, FormDelete, FormTop } from "../ui/Form.tsx";
 import { haptic } from "../ui/haptics.ts";
 
 export interface PlanView {
@@ -103,19 +104,13 @@ export function PlanSheet({ plan, onClose }: { plan: PlanView | "new"; onClose: 
 
   return (
     <Sheet closeRef={sheet.ref} title={p ? p.name : "New plan"} onClose={onClose} variant="plain">
-      <div className="cs-top xp-top">
-        <IconBtn icon="x" label="Close" onClick={() => sheet.dismiss()} />
-        <PillSelect label="Repeat" chevron="updown" value={f.repeat} onChange={setRepeat}
+      <FormTop onClose={() => sheet.dismiss()} onSave={save} ok={ok} busy={busy} save="Save plan">
+        <PillSelect label="Repeat" value={f.repeat} onChange={setRepeat}
           options={[{ value: "once", label: "Once" }, { value: "weekly", label: "Every week" }, { value: "monthly", label: "Every month" }]} />
-        <button className={`circle xp-done ${ok ? "on" : ""}`} aria-label="Save plan" disabled={!ok || busy} onClick={save}><Icon name="check" /></button>
-      </div>
+      </FormTop>
 
       <div className="xp-hero">
-        <label className="xp-amount num">
-          <span aria-hidden="true">{symbol}</span>
-          <input inputMode="decimal" value={f.amount} placeholder="0" aria-label={`Amount in ${user.baseCurrency}`} autoFocus={!p}
-            onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d.]/g, "") })} style={{ width: `${Math.max(1, f.amount.length || 1) + 0.3}ch` }} />
-        </label>
+        <BigNumber before={symbol} label={`Amount in ${user.baseCurrency}`} value={f.amount} onChange={(amount) => setF({ ...f, amount })} autoFocus={!p} />
         <input className="xp-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Plan name, like Trip to Osaka" maxLength={60} aria-label="Plan name" />
       </div>
 
@@ -143,7 +138,7 @@ export function PlanSheet({ plan, onClose }: { plan: PlanView | "new"; onClose: 
         <p className="xp-hint">So far: {formatMoney(p.spentMinor, p.currency)} spent{p.status === "active" && p.perDayMinor != null && p.remainingMinor > 0 ? `, ${formatMoney(p.perDayMinor, p.currency)} a day for the ${p.daysLeft} days left` : ""}.</p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
-      {p && <div className="xp-center"><Btn className="btn plain small" style={{ color: "var(--negative)" }} onClick={remove}><Icon name="trash" />Delete plan</Btn></div>}
+      {p && <FormDelete onClick={remove}>Delete plan</FormDelete>}
       <div style={{ height: 24 }} />
     </Sheet>
   );

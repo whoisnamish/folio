@@ -1,12 +1,15 @@
-import { Btn, Select, TextInput } from "../ui/controls.tsx";
+import { Btn } from "../ui/controls.tsx";
 import { useMemo, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES } from "../../shared/money.ts";
-import { formatMoney, pct, plain, signed } from "../format.ts";
+import { formatMoney, pct, plain, signed, symbolOf } from "../format.ts";
+import { BigNumber, Choices, FormDelete, FormTop, PillInput } from "../ui/Form.tsx";
+import { currencyName } from "../ui/parts.tsx";
+import { PillSelect } from "../ui/Pills.tsx";
 import { ShareLogo } from "../ui/ShareLogo.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Empty, Field, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose } from "../ui/kit.tsx";
+import { Empty, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose } from "../ui/kit.tsx";
 import { CountUp } from "../ui/motion.tsx";
 import { useHideAmounts } from "../ui/prefs.ts";
 import TradingViewWidget from "@/components/TradingViewWidget";
@@ -217,15 +220,18 @@ export function BuySheet({ symbol, price, holding, onClose }: { symbol: string; 
   );
 }
 
+const PLANS = ["Long-term keep", "Watch", "Buy more", "Sell at target"], OWN = "Something else";
 function HoldingSheet({ holding, onClose }: { holding: any | "new"; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { refresh } = useApp();
   const h = holding === "new" ? null : holding;
   const [f, setF] = useState({ symbol: h?.symbol ?? "", name: h?.name ?? "", quantity: h ? String(h.quantity) : "", avgPrice: h ? String(h.avgPrice) : "", currency: h?.currency ?? "INR", plan: h?.plan ?? "" });
   const [error, setError] = useState("");
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const [own, setOwn] = useState(!!h?.plan && !PLANS.includes(h.plan)), [busy, setBusy] = useState(false);
   async function save() {
-    try { await api(h ? `/holdings/${h.id}` : "/holdings", { method: h ? "PATCH" : "POST", body: { ...f, name: f.name || f.symbol } }); refresh(); toast("Holding saved"); sheet.dismiss(); } catch (e: any) { setError(e.message); }
+    if (!ok || busy) return;
+    setBusy(true); setError("");
+    try { await api(h ? `/holdings/${h.id}` : "/holdings", { method: h ? "PATCH" : "POST", body: { ...f, name: f.name || (NSE_NAMES[bare(f.symbol)] ?? f.symbol) } }); refresh(); toast("Holding saved"); sheet.dismiss(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   }
   async function remove() {
     try { await api(`/holdings/${h.id}`, { method: "DELETE" }); } catch (e: any) { return setError(e.message); }
@@ -233,22 +239,28 @@ function HoldingSheet({ holding, onClose }: { holding: any | "new"; onClose: () 
     const { symbol, name, quantity, avgPrice, currency, plan } = h;
     toast(`Removed ${symbol}`, { label: "Undo", onClick: () => { api("/holdings", { method: "POST", body: { symbol, name, quantity, avgPrice, currency, plan } }).then(refresh, (e) => toast(e.message)); } }, 5000, "delete");
   }
+  const symbol = symbolOf(f.currency), worth = Number(f.quantity) * Number(f.avgPrice);
+  const ok = f.symbol.trim() !== "" && Number(f.quantity) > 0 && f.avgPrice !== "";
   return (
-    <Sheet closeRef={sheet.ref} title={h ? h.symbol : "New holding"} onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</Btn>}>
-      <div className="form-row">
-        <Field label="NSE symbol"><TextInput className="input" value={f.symbol} onChange={(e) => setF({ ...f, symbol: e.target.value.toUpperCase() })} placeholder="e.g. RELIANCE" autoCapitalize="characters" autoFocus={!h} /></Field>
-        <Select label="Currency" value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
+    <Sheet closeRef={sheet.ref} title={h ? h.symbol : "New holding"} onClose={onClose} variant="plain">
+      <FormTop onClose={() => sheet.dismiss()} onSave={save} ok={ok} busy={busy} save="Save holding">{h ? "Edit holding" : "New holding"}</FormTop>
+      <div className="xp-hero">
+        <BigNumber after={Number(f.quantity) === 1 ? "share" : "shares"} label="How many shares" value={f.quantity} onChange={(quantity) => setF({ ...f, quantity })} autoFocus={!h} />
+        <input className="xp-name" value={f.symbol} onChange={(e) => setF({ ...f, symbol: e.target.value.toUpperCase() })} placeholder="Symbol, like INFY" maxLength={20} autoCapitalize="characters" autoCorrect="off" spellCheck={false} aria-label="NSE symbol" />
       </div>
-      <Field label="Company name"><TextInput className="input" value={f.name} onChange={set("name")} placeholder="Optional" /></Field>
-      <div className="form-row">
-        <Field label="Quantity"><TextInput className="input num" inputMode="decimal" value={f.quantity} onChange={set("quantity")} /></Field>
-        <Field label="Average price"><TextInput className="input num" inputMode="decimal" value={f.avgPrice} onChange={set("avgPrice")} /></Field>
+      <div className="xp-pills">
+        <PillInput icon="tag" before={`Paid ${symbol}`} after="each" label="Average price" value={f.avgPrice} onChange={(avgPrice) => setF({ ...f, avgPrice })} number />
+        <PillSelect icon="globe" label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency })} options={CURRENCIES.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}` }))} face={<><Icon name="globe" /><span className="xp-label">{f.currency}</span><Icon name="chevDown" className="pm-chev" /></>} />
+        <PillInput icon="briefcase" label="Company name" value={f.name} onChange={(name) => setF({ ...f, name })} placeholder={NSE_NAMES[bare(f.symbol)] ?? "Company name"} />
       </div>
-      <Field label="Your plan"><TextInput className="input" list="holding-plans" value={f.plan} onChange={set("plan")} placeholder="e.g. Long-term keep, Watch, Buy more" maxLength={60} /></Field>
-      <datalist id="holding-plans"><option value="Long-term keep" /><option value="Watch" /><option value="Buy more" /><option value="Sell at target" /></datalist>
-      <p className="footnote muted">Use the NSE symbol, like INFY. Shares on NSE get today's price; others are shown at cost.</p>
+      <p className="xp-hint">What's your plan for it?</p>
+      <Choices label="Your plan" value={own ? OWN : f.plan} onChange={(v) => { if (v === OWN) { setOwn(true); setF({ ...f, plan: "" }); } else { setOwn(false); setF({ ...f, plan: !own && v === f.plan ? "" : v }); } }}
+        options={[...PLANS, OWN].map((v) => ({ value: v, label: v }))} />
+      {own && <input className="xp-note" value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })} placeholder="Your own words" aria-label="Your plan, in your own words" maxLength={60} />}
+      <p className="xp-hint">{worth > 0 ? `${plain(worth, f.currency)} in all. ` : ""}Shares on NSE show today's price, others what you paid.</p>
       {error && <p className="error" role="alert">{error}</p>}
-      {h && <Btn className="btn danger block" onClick={remove}><Icon name="trash" />Remove holding</Btn>}
+      {h && <FormDelete onClick={remove}>Remove holding</FormDelete>}
+      <div style={{ height: 24 }} />
     </Sheet>
   );
 }

@@ -20,6 +20,10 @@ result against every one of them before saying something is done.
        a fitting icon first, then two or three words. Never bold, never coloured;
      - the one main action of a sheet or an empty page: `btn primary`; round ones: `IconBtn`; danger: `btn danger`.
      Never style a button on its own. If one looks different from "New plan", it's wrong.
+   - **A window that takes a few details** (New plan, New holding, Monthly budget, a goal, a category, income) is built from
+     `src/ui/Form.tsx`: close and a tick at the top, one big number and a name in the middle, then pills and chips.
+     Never a stack of labelled boxes with a Save button. "New plan" is the model. When the owner says a button "looks off",
+     look at the window it opens too.
    - **A page of settings** is a `list rows2`: icon, words, and a value, switch or arrow at the end. No tiles.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.

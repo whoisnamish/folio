@@ -13,6 +13,11 @@ export interface News { id: string; features: Feature[]; lines: string[]; fixes:
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-27c", at: "2026-12-27T07:38:00.000Z",
+    lines: ["New holding is quicker to fill in", "So are your budget, goals and income"],
+    fixes: ["The tick turns green when it's ready"],
+  },
+  {
     id: "2026-12-27b", at: "2026-12-27T07:00:00.000Z",
     lines: ["Menus and windows open smoothly", "The page behind goes dark", "Fast scrolling has a soft blur", "Every button looks the same", "Automation and Display are tidier"],
     fixes: ["Changing currency looks clean", "The sky returns after a statement"],

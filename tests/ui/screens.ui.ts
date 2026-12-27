@@ -452,3 +452,24 @@ test("an older Folio kept on the phone moves to the newest by itself, but never 
   assert.ok(await until(false), "moved on the next return");
   await ctx.close();
 });
+
+test("New holding, the budget, a goal and income are all filled in the way a plan is, and save", async () => {
+  const { page, ctx } = await phone("invest");
+  const open = async (name: string | RegExp) => { await page.getByRole("button", { name }).filter({ visible: true }).first().click(); await page.locator(".sheet .xp-top").waitFor(); await sleep(600); assert.equal(await page.locator(".sheet .field").count(), 0, `${name}: no stack of boxes`); };
+  const save = async (name: string) => { const tick = page.getByRole("button", { name, exact: true }); assert.equal(await tick.isEnabled(), true, name); await tick.click(); await page.locator(".sheet").waitFor({ state: "detached" }); };
+  await open("New holding"); assert.equal(await page.getByRole("button", { name: "Save holding" }).isEnabled(), false, "not before it's filled in");
+  await page.getByLabel("How many shares").fill("3.5.1x"); assert.equal(await page.getByLabel("How many shares").inputValue(), "3.51", "one dot, digits only");
+  await page.getByLabel("How many shares").fill("12"); await page.getByLabel("NSE symbol").fill("zzz"); await page.getByLabel("Average price").fill("10.5");
+  await page.getByRole("button", { name: /^Currency/ }).click(); await page.getByRole("menuitemradio", { name: /^USD/ }).click(); await sleep(500);
+  await page.getByRole("button", { name: "Watch", exact: true }).click(); await save("Save holding");
+  await page.evaluate(() => { location.hash = "plan"; }); await sleep(1500);
+  await open(/^(Edit|Set) budget$/); await page.getByLabel(/^Budget each month/).fill("90000"); await page.getByRole("button", { name: "90%", exact: true }).click(); await save("Save budget");
+  await open(/^(Set a|Edit) goal$/); await page.getByLabel(/^Goal in/).fill("150000"); await page.getByLabel(/^Saved so far/).fill("30000"); await save("Save goal");
+  await page.locator(".segmented button", { hasText: "Income" }).or(page.getByRole("tab", { name: "Income" })).first().click(); await sleep(900);
+  await open(/^Add (income|a source)/); await page.getByLabel("Name", { exact: true }).fill("Allowance"); await page.getByLabel(/^Amount each time/).fill("5000"); await page.getByLabel("First expected date").fill("2027-01-05"); await save("Save income");
+  const [me, goal, income, held] = await page.evaluate(() => Promise.all(["/api/me", "/api/goal", "/api/income", "/api/portfolio?range=1M&quick=1"].map((u) => fetch(u).then((r) => r.json()))));
+  const got = { me: me.user, goal: goal.goal, income, held: held.holdings };
+  assert.equal(got.me.monthlyBudgetMinor, 90000); assert.equal(got.me.alertThreshold, 90); assert.equal(got.goal.targetMinor, 150000); assert.equal(got.goal.savedMinor, 30000);
+  assert.ok(got.income.sources.some((s: any) => s.name === "Allowance")); const h = got.held.find((x: any) => x.symbol === "ZZZ"); assert.equal(h.quantity, 12); assert.equal(h.currency, "USD"); assert.equal(h.plan, "Watch");
+  await ctx.close();
+});
