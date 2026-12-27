@@ -170,14 +170,14 @@ test("losing the connection never blanks the app", async () => {
   await ctx.close();
 });
 
-test("buying the same thing again takes two taps and no typing", async () => {
+test("pasting a bank message is in sight on the add screen, with nothing to scroll", async () => {
   const { page, ctx, taps } = await phone("activity");
-  const before = (await txns(page)).length;
-  await page.getByRole("button", { name: "Add a transaction" }).click();
-  await page.locator(".ad-rep").first().click(); await sleep(1300);
-  if (await page.getByRole("button", { name: "Add it anyway" }).count()) { await page.getByRole("button", { name: "Add it anyway" }).click(); await sleep(1000); assert.equal(await taps(), 3); } // the same purchase already today
-  else assert.equal(await taps(), 2);
-  assert.equal((await txns(page)).length, before + 1);
+  await page.getByRole("button", { name: "Add a transaction" }).click(); await sleep(900);
+  const paste = page.getByRole("button", { name: "Paste a message" }), box = (await paste.boundingBox())!;
+  assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize()!.width, "all of it is on the screen");
+  await paste.click(); await sleep(900);
+  assert.equal(await taps(), 2);
+  assert.ok(await page.locator("textarea").first().isVisible(), "somewhere to paste");
   await ctx.close();
 });
 

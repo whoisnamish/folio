@@ -793,6 +793,37 @@ test("Suica rides arrive as Bus and Train, filed under transport, with the route
   assert.match(JSON.stringify(ts.find((t: any) => t.merchant === "Train")), /Kita → Minami/);
 });
 
+test("a Wallet payment that doesn't name its card goes on the only card used there, never on cash", async () => {
+  const N = withIp(client(), "10.0.9.43");
+  await N("POST", "/auth/register", { email: "noname@example.com", name: "N", password: "noname pw 12", baseCurrency: "JPY" });
+  const { token } = (await N("POST", "/me/ingest-token")).body;
+  const send = async (parts: object) => { const r = await fetch(`${base}/ingest/wallet/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parts) }); assert.equal(r.status, 201, await r.text()); };
+  const find = async (minor: number) => (await N("GET", "/transactions?limit=30")).body.transactions.find((t: any) => t.amountMinor === minor);
+  const add = async (body: object) => (await N("POST", "/accounts", body)).body.account.id;
+  const one = await add({ kind: "card", bank: "Test Bank", name: "Test Bank Card", currency: "JPY" }), ic = await add({ kind: "wallet", name: "Mobile Suica", currency: "JPY" });
+  const two = await add({ kind: "card", bank: "Other Bank", name: "Other Bank Card", currency: "JPY" });
+  await send({ subtitle: "Corner Shop, Town", body: "¥101" });
+  assert.equal((await find(101)).accountId, null, "nothing to go on yet"); assert.equal((await find(101)).source, "wallet");
+  await send({ title: "Test Bank", subtitle: "Corner Shop, Town", body: "¥102" });
+  await send({ subtitle: "Corner Shop, Town", body: "¥103" });
+  assert.equal((await find(102)).accountId, one); assert.equal((await find(103)).accountId, one);
+  await send({ subtitle: "¥210 for Bus", body: "Your new balance is ¥375." });
+  assert.equal((await find(210)).accountId, ic, "a ride is on the travel card");
+  await send({ subtitle: "Corner Shop, Town", body: "¥104. Your new balance is ¥271." });
+  assert.equal((await find(104)).accountId, ic, "only a travel card says what is left");
+  await send({ title: "Other Bank", subtitle: "Corner Shop, Town", body: "¥105" });
+  await send({ subtitle: "Corner Shop, Town", body: "¥106" });
+  assert.equal((await find(105)).accountId, two); assert.equal((await find(106)).accountId, null, "two cards in use: not guessed");
+});
+test("a tap is timed where the money was spent, even when another phone opened Folio last", async () => {
+  const { tapTime, inZone, localNow } = await import("../server/zone.ts"), { get, run } = await import("../server/db.ts");
+  const id = (await get<{ id: number }>("SELECT id FROM users WHERE email = 'noname@example.com'"))!.id;
+  const india = () => inZone("Asia/Kolkata", () => tapTime(id, "JPY")), at = (z: string) => inZone(z, () => localNow());
+  assert.deepEqual(await india(), at("Asia/Kolkata"), "no phone of theirs is in Japan");
+  await run("INSERT INTO push_subs(user_id, endpoint, p256dh, auth, tz, created_at) VALUES (?,?,?,?,?,?)", id, "https://push.example/z", "x", "y", "Asia/Tokyo", new Date().toISOString());
+  assert.deepEqual(await india(), at("Asia/Tokyo"));
+});
+
 test("profile photo: a small picture is kept and can be removed; anything else is refused", async () => {
   const V = withIp(client(), "10.0.9.42");
   await V("POST", "/auth/register", { email: "photo@example.com", name: "V", password: "photo pw 12", baseCurrency: "JPY" });

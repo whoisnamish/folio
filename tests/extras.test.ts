@@ -1,4 +1,4 @@
-/** One-tap repeats and the bell. */
+/** The card used last and the bell. */
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
@@ -18,16 +18,13 @@ async function person(email: string) {
 }
 const today = () => new Date().toISOString().slice(0, 10), ago = (d: number) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
 
-test("repeats: most-used shops first with the last price, and the last card", async () => {
+test("the add screen starts on the card used last", async () => {
   const A = await person("a@example.com"), B = await person("b@example.com");
-  assert.deepEqual((await A("GET", "/quick")).body, { accountId: null, repeats: [] });
+  assert.deepEqual((await A("GET", "/quick")).body, { accountId: null });
   const card = (await A("POST", "/accounts", { kind: "card", bank: "Test Bank", name: "Card", currency: "JPY" })).body.account.id;
-  for (const [merchant, amount, d] of [["Lawson", "300", 9], ["Lawson", "412", 1], ["Uniqlo", "2980", 2], ["Old Shop", "50", 90]] as const) await A("POST", "/transactions", { merchant, amount, date: ago(d), accountId: card });
-  await A("POST", "/transactions", { merchant: "Expense", amount: "70", date: today() }); // saved without a shop: nothing to repeat
-  const q = (await A("GET", "/quick")).body;
-  assert.equal(q.accountId, card);
-  assert.deepEqual(q.repeats.map((r: any) => [r.merchant, r.amountMinor]), [["Lawson", 412], ["Uniqlo", 2980]], "latest price; nothing older than 60 days");
-  assert.deepEqual((await B("GET", "/quick")).body.repeats, [], "nobody else's shops");
+  await A("POST", "/transactions", { merchant: "Lawson", amount: "300", date: ago(1), accountId: card });
+  assert.deepEqual((await A("GET", "/quick")).body, { accountId: card });
+  assert.deepEqual((await B("GET", "/quick")).body, { accountId: null }, "nobody else's card");
 });
 
 test("the bell: over budget, things to check, late income, a card due soon; new until reviewed", async () => {

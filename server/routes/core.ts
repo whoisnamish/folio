@@ -13,7 +13,7 @@ import { categoryByKey, ensureWallet, fingerprint, findDuplicate, importMessages
 import { homeInsights } from "../services/insights.js";
 import { liveRates } from "../services/fxlive.js";
 import { moveCash } from "../services/cash.js";
-import { localNow } from "../zone.js";
+import { tapTime } from "../zone.js";
 import { afterTransactions, isPushAddress, testPush, vapidKeys } from "../services/notify.js";
 import { NOTIFY_KINDS } from "../auth.js";
 import { incomeSummary, monthComparison, monthSummary, rates, recurring, shiftMonth, spending, thisMonth, today, userRow } from "../services/summary.js";
@@ -652,7 +652,7 @@ export function readWalletNotice(t: string, cards: string[] = []) {
   // Money coming in: a "+" amount, a top-up, credit or refund. Not a purchase.
   if (m[1] || /\bcredit\b|\badded\b|top.?up|チャージ|refund|返金|received/i.test(all)) return { incoming: true as const };
   const amount = m[0].replace(/^\+/, "").trim();
-  const rest = lines.map((l) => l.replace(AMOUNT_RE, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  const rest = lines.map((l) => l.replace(AMOUNT_RE, "").replace(/\s+/g, " ").trim()).filter((l) => /[\p{L}\p{N}]/u.test(l)); // a full stop left on its own is not a shop
   // A Suica ride: "¥590 for Transit / Kita Station → Minami Station", or "¥210 for Bus". The card,
   // when it's named, is the line that says neither.
   const ride = rest.find((l) => /^for (transit|bus|train)$/i.test(l)), route = rest.map(rideRoute).find(Boolean) ?? null;
@@ -666,6 +666,7 @@ export function readWalletNotice(t: string, cards: string[] = []) {
   const known = [...cards].sort((a, b) => b.length - a.length).find((c) => c && lc.startsWith(c.toLowerCase() + " "));
   const lead = known ?? one.match(/^(.*?\b(?:Bank|Card|カード|銀行))\s+\S/i)?.[1];
   if (lead) return { amount, card: lead, merchant: one.slice(lead.length).trim() };
+  if (/new balance|balance is|残高/i.test(t)) return { amount, card: "Suica", merchant: one }; // only a travel card says what's left on it
   // Only the card's name and an amount ("Axis Bank / ¥494"): Wallet didn't say where. Don't take
   // the bank for the shop; leave the shop for the person to fill in.
   const isCard = cards.some((c) => c && c.toLowerCase() === lc) || /^(.*\b(bank|card|express|visa|mastercard|jcb)|.*(カード|銀行))$/i.test(one);
@@ -693,9 +694,12 @@ export async function walletTransaction(user: User, b: any) {
   const raw = String(b?.amount || "").slice(0, 40);
   const card = text(b?.card, 80);
   const accounts = await all<{ id: number; name: string; last4: string | null; currency: string }>("SELECT id, name, last4, currency FROM accounts WHERE user_id = ? AND archived = 0", user.id);
+  // The phone sometimes leaves the card's name out. Someone who has only ever used one card in Wallet used that one.
+  const paid = card ? [] : await all<{ id: number }>("SELECT DISTINCT a.id FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.user_id = ? AND t.source = 'wallet' AND t.type = 'expense' AND a.kind = 'card'", user.id);
+  const usual = paid.length === 1 ? paid[0].id : null;
   const digits = card.match(/(\d{4})\D*$/)?.[1];
   const lc = card.toLowerCase();
-  const acct = (digits && accounts.find((a) => a.last4 === digits)) || (lc && accounts.find((a) => lc.includes(a.name.toLowerCase()) || a.name.toLowerCase().includes(lc))) || null;
+  const acct = (digits && accounts.find((a) => a.last4 === digits)) || (lc && accounts.find((a) => lc.includes(a.name.toLowerCase()) || a.name.toLowerCase().includes(lc))) || (!lc && accounts.find((a) => a.id === usual)) || null;
   const currency = CURRENCIES.includes(String(b?.currency)) ? String(b.currency) : currencyIn(raw, [acct?.currency ?? "", user.base_currency]) ?? acct?.currency ?? user.base_currency;
   // Nothing was bought: money back, or a card that was turned down.
   if (/^\s*[(\u2212-]|[\u2212-]\s?[^\d\s]{0,3}\s?\d/.test(raw)) return { ignored: "not a purchase" as const };
@@ -714,7 +718,7 @@ export async function walletTransaction(user: User, b: any) {
   if (b?.date) { body.date = b.date; if (b?.time) body.time = String(b.time).slice(0, 8); }
   else {
     // The moment of the tap, on the phone's own clock.
-    const at = localNow(); body.date = at.date; body.time = at.time;
+    const at = await tapTime(user.id, currency); body.date = at.date; body.time = at.time;
   }
   if (b?.route) body.descriptor = String(b.route).slice(0, 120);
   // No shop named: file it as uncategorised and flag it for a check, rather than guess.

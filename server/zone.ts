@@ -39,6 +39,15 @@ export async function asPerson<T>(u: { id: number; tz?: string | null; base_curr
   const tz = realZone(u.tz) ?? realZone((await get<{ tz: string }>("SELECT tz FROM push_subs WHERE user_id = ? AND tz IS NOT NULL ORDER BY created_at DESC LIMIT 1", u.id))?.tz) ?? HOME[u.base_currency] ?? "UTC";
   return inZone(tz, fn);
 }
+/**
+ * The moment of a tap. The last phone to open Folio may be a second one in another country, so when the
+ * money spent belongs to a place where one of this person's phones lives, that phone's clock is used.
+ */
+export async function tapTime(userId: number, currency: string) {
+  const there = HOME[currency];
+  const lives = there && there !== here.getStore() && await get("SELECT 1 FROM push_subs WHERE user_id = ? AND tz = ?", userId, there);
+  return lives ? here.run(there, () => localNow()) : localNow();
+}
 /** Remembers the zone a phone is in, for the work above. */
 export async function rememberZone(u: { id: number; tz?: string | null }, tz: string | null) {
   if (tz && tz !== u.tz) await run("UPDATE users SET tz = ? WHERE id = ?", tz, u.id);

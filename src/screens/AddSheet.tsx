@@ -1,10 +1,10 @@
 /**
  * Adding a transaction, all on one screen: type the amount and save. The card used last is already
- * picked, the shops you buy from most are one tap to add again, and the shop itself is optional.
+ * picked, pasting a bank message comes first in the row, and the shop is optional.
  */
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { createPortal } from "react-dom";
-import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES, decimals, fromMinor } from "../../shared/money.ts";
@@ -13,13 +13,11 @@ import { Icon } from "../ui/Icon.tsx";
 import { haptic } from "../ui/haptics.ts";
 import { Segmented, Sheet, toast, useLoad, useMedia, useSheetClose } from "../ui/kit.tsx";
 import { Btn } from "../ui/controls.tsx";
-import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 import { Pill, PillSelect } from "../ui/Pills.tsx";
 import { markAdded, Odometer } from "../ui/parts.tsx";
 import { takeHandoff } from "../ui/prefs.ts";
 import { addDay } from "./sheets.tsx";
 
-interface Repeat { merchant: string; amountMinor: number; currency: string; categoryId: number | null; accountId: number | null }
 export type Adding = { start: "expense" | "income" | "transfer"; copy?: Txn };
 /** Slides up as a small card and can be pulled down or tapped away, like every other sheet. */
 export function AddSheet({ start, copy, onClose }: Adding & { onClose: () => void }) {
@@ -118,7 +116,7 @@ function guardTaps(ms = 450) {
 function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; on?: boolean }) {
   const sheet = { dismiss: done };
   const { user, version, accounts, categories, refresh, openImport } = useApp();
-  const quick = useLoad(() => api<{ accountId: number | null; repeats: Repeat[] }>("/quick"), [version]);
+  const quick = useLoad(() => api<{ accountId: number | null }>("/quick"), [version]);
   const handed = useRef<string | null | undefined>(undefined);
   if (handed.current === undefined) handed.current = on ? takeHandoff("txn-account") : null;
   const copiedCash = copy?.type === "transfer" && copy.categoryKey === "cash";
@@ -201,15 +199,6 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
       if (e instanceof ApiError && e.status === 409) setDup(over);
     } finally { lock.current = false; setBusy(false); }
   }
-  /** With no amount yet, the same purchase again; with one typed, it only fills in the shop. */
-  function repeat(r: Repeat) {
-    const fill = { merchant: r.merchant, categoryId: r.categoryId ?? 0, accountId: r.accountId && accounts.some((a) => a.id === r.accountId) ? String(r.accountId) : f.accountId };
-    if (amountOk) { chose.current = true; setF({ ...f, ...fill }); return; }
-    save({ ...fill, type: "expense", amount: String(fromMinor(r.amountMinor, r.currency)), currency: r.currency });
-  }
-  const q = f.merchant.trim().toLowerCase();
-  const repeats = useMemo(() => (quick.data?.repeats ?? []).filter((r) => !typing || !q || r.merchant.toLowerCase().includes(q)), [quick.data, q, typing]);
-
   // A real keyboard types the amount straight away, and Enter saves.
   const live = useRef({ key, save }); live.current = { key, save };
   useEffect(() => {
@@ -243,17 +232,8 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
         <input className="xp-name" value={f.merchant} maxLength={80} onChange={(e) => setF({ ...f, merchant: e.target.value })} onFocus={focusIn} onBlur={focusOut} onKeyDown={blur} enterKeyHint="done"
           aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"} placeholder={f.type === "refund" ? "Who gave it back?" : cash ? "Cash withdrawal" : f.type === "transfer" ? "What for?" : f.type === "income" ? "Who paid you?" : "Where?"} />
       </div>
-      {rest && f.type === "expense" && repeats.length > 0 && (
-        <div className="ad-line" role="group" aria-label={amountOk ? "Shops you use" : "Add again"} data-no-pull>
-          {repeats.map((r) => (
-            <button key={r.merchant} className="ad-rep" aria-pressed={f.merchant === r.merchant} onPointerDown={(e) => typing && e.preventDefault()} onClick={() => repeat(r)} aria-label={amountOk ? `At ${r.merchant}` : `Add ${r.merchant} ${formatMoney(r.amountMinor, r.currency)} again`}>
-              <MerchantLogo merchant={r.merchant} className="ic" fallback={<span className="ic"><Icon name={r.merchant === "Bus" ? "bus" : r.merchant === "Train" ? "train" : categories.find((c) => c.id === r.categoryId)?.icon ?? "bag"} /></span>} />
-              <span>{r.merchant}</span>{!amountOk && <small className="num">{formatMoney(r.amountMinor, r.currency)}</small>}
-            </button>
-          ))}
-        </div>
-      )}
       {!rest ? <div className="ad-line" aria-hidden="true" /> : <div className={`ad-line ad-meta ad-in ${f.type === "transfer" ? "two" : ""}`} data-no-pull>
+        <button type="button" className="xp-pill" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" />Paste a message</button>
         {mixed && f.type !== "transfer" && currency}
         <PillSelect icon={f.type === "transfer" ? "swap" : "card"} label="Account" value={f.accountId} onChange={(accountId) => { chose.current = true; setF({ ...f, accountId }); }}
           options={[{ value: "", label: f.type === "transfer" ? "From…" : f.type === "income" || f.type === "refund" ? "Into…" : "No card" }, ...acct]} />
@@ -262,7 +242,6 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
         <Pill icon="calendar" label={dayLabel}><input type="date" className="xp-date" value={f.date} aria-label="Date" onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} /></Pill>
         {(!mixed || f.type === "transfer") && currency}
         <button type="button" className="xp-pill" aria-expanded={note} onClick={() => setNote(!note)}><Icon name="note" />Note</button>
-        <button type="button" className="xp-pill" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" />Paste a message</button>
       </div>}
       {note && <input className="xp-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} onFocus={focusIn} onBlur={focusOut} onKeyDown={blur} enterKeyHint="done" placeholder="Add a note" aria-label="Note" maxLength={300} />}
       <div className="ad-keys" role="group" aria-label="Amount keypad">

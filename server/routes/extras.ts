@@ -1,4 +1,4 @@
-/** Small endpoints behind the everyday shortcuts: one-tap repeats and the bell. */
+/** Small endpoints behind the everyday shortcuts: the card used last and the bell. */
 import { Router } from "express";
 import { all, get } from "../db.js";
 import { h, queryTransactions } from "./core.js";
@@ -14,23 +14,10 @@ const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
  * with what was paid there last time, so the same purchase can be added again in one tap.
  */
 extras.get("/quick", h(async (req, res) => {
-  const uid = req.user.id, since = iso(Date.parse(today()) - 60 * DAY);
-  const rows = await all<any>(
-    `SELECT DISTINCT ON (t.merchant_key) t.id, t.merchant, t.merchant_key, t.amount_minor, t.currency, t.category_id, t.account_id, c.name AS category_name, n.n, n.latest
-     FROM transactions t
-     JOIN (SELECT merchant_key, COUNT(*) n, MAX(date) latest FROM transactions WHERE user_id = ? AND type = 'expense' AND date >= ? GROUP BY merchant_key) n ON n.merchant_key = t.merchant_key
-     LEFT JOIN categories c ON c.id = t.category_id
-     WHERE t.user_id = ? AND t.date >= ? AND t.type = 'expense' AND t.needs_review = 0
-       AND t.merchant <> 'Expense' AND NOT EXISTS (SELECT 1 FROM categories x WHERE x.user_id = t.user_id AND x.name = t.merchant)
-     ORDER BY t.merchant_key, t.date DESC, t.id DESC`, uid, since, uid, since);
+  const uid = req.user.id;
   const last = await get<{ account_id: number | null }>(
     "SELECT t.account_id FROM transactions t JOIN accounts a ON a.id = t.account_id AND a.archived = 0 WHERE t.user_id = ? AND t.type = 'expense' ORDER BY t.created_at DESC, t.id DESC LIMIT 1", uid);
-  res.json({
-    accountId: last?.account_id ?? null,
-    repeats: rows.sort((a, b) => Number(b.n) - Number(a.n) || (a.latest < b.latest ? 1 : -1)).slice(0, 8).map((r) => ({
-      merchant: r.merchant, amountMinor: r.amount_minor, currency: r.currency, categoryId: r.category_id, accountId: r.account_id,
-    })),
-  });
+  res.json({ accountId: last?.account_id ?? null });
 }));
 
 /** What the bell shows: things that need attention now, then what was added lately. Nothing is sent. */
