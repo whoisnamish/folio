@@ -67,7 +67,7 @@
 .nw-st-dots { position: absolute; left: 0; right: 0; top: 246px; display: flex; justify-content: center; gap: 16px; } .nw-st-dots span { width: 32px; height: 32px; border-radius: 50%; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.7); animation: nw-pop 460ms calc(300ms + var(--n) * 1000ms) cubic-bezier(0.22, 1.5, 0.36, 1) both; }
 
 /* a new way to start: payments drop into the folder */
-.nw-start > .folder3 { left: 50%; top: 62px; width: 270px; margin-left: -135px; overflow: visible; animation: nw-rise 760ms 120ms cubic-bezier(0.22, 1.1, 0.36, 1) both; } .nw-start .f-papers { z-index: 3; } .nw-start .f-flap { z-index: 5; } .nw-start .f-paper .nw-real { width: 100%; } .nw-start .f-body .v { font: 680 30px/1.15 var(--font-display); letter-spacing: -0.04em; }
+.nw-start > .folder3 { left: 50%; top: 34px; width: 270px; margin-left: -135px; scale: 0.8; transform-origin: 50% 0; overflow: visible; animation: nw-rise 760ms 120ms cubic-bezier(0.22, 1.1, 0.36, 1) both; } .nw-start .f-papers { z-index: 3; } .nw-start .f-flap { z-index: 5; } .nw-start .f-paper .nw-real { width: 100%; } .nw-start .f-body .v { font: 680 30px/1.15 var(--font-display); letter-spacing: -0.04em; }
 .nw-start .folder3 > span { position: absolute; z-index: 4; left: calc(28px + var(--n) * 82px); top: 0; opacity: 0; animation: nw-into 1300ms calc(1100ms + var(--n) * 700ms) both; } .nw-start .nw-logo { width: 50px; height: 50px; border-radius: 50%; background: #fff; }
 @keyframes nw-into { 0% { opacity: 0; transform: translateY(-90px) scale(0.6); } 35% { opacity: 1; transform: translateY(-50px); } 60% { opacity: 1; transform: translateY(-56px); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); } to { opacity: 0; transform: translateY(140px) scale(0.7); } }
 
