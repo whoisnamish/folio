@@ -497,30 +497,24 @@ button.cell:active, .cell[role="button"]:active { background: rgb(var(--k) / 0.0
 /* launch veil */
 
 /* ---------- payment cards ---------- */
-.bcard { position: relative; display: block; width: 100%; aspect-ratio: 1.586; border-radius: 16px / 16px; overflow: hidden; text-align: left; color: #fff; isolation: isolate;
-  box-shadow: var(--shadow-card), inset 0 0 0 1px rgba(255, 255, 255, 0.12); transition: transform 220ms var(--ease-out); container-type: inline-size; }
-.bcard .card-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-button.bcard:active { transform: scale(0.97); }
-.bcard::after { /* soft sheen across every card face */ content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(120deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 32%, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, 0.06) 100%); }
-.bcard.pay-card { padding: 7cqw 7.5cqw; display: flex; flex-direction: column; justify-content: space-between; }
-.bc-top, .bc-bot { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.bc-bot { align-items: flex-end; }
-.bc-type { font-size: max(12px, 5.4cqw); font-weight: 500; letter-spacing: -0.01em; opacity: 0.92; }
-.bc-bank { font-size: max(10px, 4cqw); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; text-align: right; max-width: 55%; }
-.bc-chip { position: absolute; left: 7.5cqw; top: 38%; width: 13cqw; z-index: 1; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
-.bc-num { font: 500 max(11px, 4.6cqw) var(--font-mono); letter-spacing: 0.12em; opacity: 0.92; }
-.bc-net { font: italic 900 max(13px, 7cqw) / 1 'Helvetica Neue', Arial, sans-serif; letter-spacing: -0.02em; }
-.bc-bal { position: absolute; z-index: 2; left: 7.5cqw; bottom: 7cqw; font: 600 max(14px, 7.5cqw) var(--font-display); letter-spacing: -0.03em; }
-.bcard.light { color: #16201c; } /* a pale card stays pale in the dark, so its text stays dark */
-/* finishes (also the colour swatches in the account sheet) */
-.pay-card.graphite { background: conic-gradient(from 210deg at 62% 48%, #0e2f2c, #3c6b66 12%, #0f2e2b 24%, #2c5a55 38%, #0b2624 52%, #426f6a 66%, #102f2c 80%, #345f5a 92%, #0e2f2c); }
-.pay-card.plum { background: conic-gradient(from 200deg at 60% 50%, #3a0f2a, #7b3a63 14%, #34102a 30%, #6a2f55 48%, #2c0c22 64%, #7d4167 82%, #3a0f2a); }
-.pay-card.ember { background: conic-gradient(from 200deg at 60% 50%, #5a1e0c, #b8622f 14%, #5c200e 30%, #a45224 48%, #4c180a 64%, #c27240 82%, #5a1e0c); }
-.pay-card.sand { background: conic-gradient(from 210deg at 62% 48%, #b88a2c, #f4dc92 12%, #c29637 26%, #ecd07a 40%, #a9791f 54%, #f7e3a3 68%, #b98b2e 82%, #e3c46c 92%, #b88a2c); }
-.pay-card.mint { background: linear-gradient(150deg, #d9f5e3 0%, #a9e2bf 45%, #8bd6a8 100%); }
-.pay-card.ocean { background: linear-gradient(150deg, rgba(255, 255, 255, 0.95), rgba(236, 244, 250, 0.82)); }
-.pay-card.icici-student { background: radial-gradient(90% 90% at 50% 90%, #a8391b, #52180b 70%, #2c0d07); }
-.pay-card.axis-privilege { background: linear-gradient(120deg, #0b0c0d 45%, #9c1857 46%, #520120 80%); }
+.bcard { position: relative; display: block; width: 100%; aspect-ratio: 1.586; border-radius: 4.4% / 7%; overflow: hidden; text-align: left; color: #fff; isolation: isolate; background: var(--bc, #101317);
+  box-shadow: var(--shadow-card); transition: scale 220ms var(--ease-out); container-type: inline-size; }
+.bcard.light { color: #24211b; } /* a pale card stays pale in the dark, so its words stay dark */
+button.bcard:active { scale: 0.97; }
+.bcard::after { /* the thin edge that catches light */ content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0.35cqw 0.2cqw -0.1cqw rgb(255 255 255 / 0.38), inset 0 -0.4cqw 0.3cqw -0.1cqw rgb(0 0 0 / 0.35), inset 0 0 0 max(0.6px, 0.2cqw) rgb(255 255 255 / 0.1); }
+.bcard > * { position: absolute; }
+.bc-face, .bc-depths, .bc-depths > span, .bc-depths canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bc-depths .bc-depth { inset: -4%; width: 108%; height: 108%; }
+.bc-light { inset: -40% -60%; pointer-events: none; background: radial-gradient(closest-side, rgb(255 255 255 / 0.16), transparent); } .light > .bc-light { background: radial-gradient(closest-side, rgb(255 255 255 / 0.5), transparent); }
+.bc-brand { left: 6.4cqw; top: 6.4cqw; max-width: 58%; display: flex; align-items: center; gap: 2.1cqw; font: 600 max(11px, 4.7cqw)/1.25 var(--font-display); letter-spacing: -0.012em; } .bc-brand > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bcard .bc-mark { width: 6cqw; height: 6cqw; flex: none; }
+.bc-kind { right: 6.4cqw; top: 7cqw; max-width: 32%; font-size: max(10px, 3.7cqw); line-height: 1.25; opacity: 0.9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-num { left: 6.4cqw; bottom: 6cqw; font: 500 max(11px, 4.3cqw)/1.25 var(--font); letter-spacing: 0.05em; font-variant-numeric: tabular-nums; }
+.bc-net { right: 6.2cqw; bottom: 4.2cqw; height: 9.5cqw; fill: currentColor; } .bc-net.visa { height: 13cqw; bottom: 2.2cqw; } .bc-net.word { bottom: 6cqw; height: auto; font: 600 max(11px, 4.3cqw)/1.25 var(--font); }
+/* words over engraved lines keep a little of the card's own colour round them */
+.bc-kind, .bc-num, .bc-net.word { text-shadow: 0 0 1cqw var(--bc), 0 0 1.6cqw var(--bc), 0 0 2.4cqw var(--bc), 0 0 3.6cqw var(--bc); }
+/* thumbnails: the look and the mark, nothing to read */
+.bcard.mini { border-radius: 12% / 19%; } .bcard.mini .bc-brand { left: 10cqw; top: 10cqw; } .bcard.mini .bc-mark { width: 30cqw; height: 30cqw; }
 
 /* collapsed sidebar: icons only */
 @media (min-width: 900px) {
@@ -651,7 +645,6 @@ button.gl-card:active { transform: scale(0.97); }
 /* ---- refinement pass 2 ---- */
 .badge svg { width: 12px; height: 12px; }
 .badge.ai { background: #eef0ff; color: #4b4fb8; }
-.bcard.pay-card { padding: 6.5% 7.5%; }
 .tx .a { max-width: 46%; }
 .tx .a small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 599px) { .btn:has(.lbl-wide) { width: 44px; padding: 0; } }
@@ -826,12 +819,12 @@ button.gl-card:active { transform: scale(0.97); }
 .cf-shadow { position: absolute; left: 22%; right: 22%; bottom: -6px; height: 22px; border-radius: 50%; background: radial-gradient(closest-side, rgba(20, 50, 70, 0.22), transparent); filter: blur(4px); }
 @media (min-width: 900px) { .cflow-stage { height: 300px; } }
 @media (prefers-reduced-motion: reduce) { .cf { transition: opacity 200ms var(--ease-out); } }
-.cf-thumbs { display: flex; justify-content: center; gap: 10px; margin-top: -4px; flex-wrap: wrap; }
+.cf-thumbs { display: flex; justify-content: center; gap: 4px; margin-top: -4px; flex-wrap: wrap; }
 .cf-thumbs button { padding: 4px; border-radius: 12px; transition: transform 160ms var(--ease-out), box-shadow 200ms var(--ease-out), opacity 200ms; opacity: 0.6; }
 .cf-thumbs button.on { opacity: 1; box-shadow: 0 0 0 2px var(--green-900); }
 .cf-thumbs button:active { transform: scale(0.97); }
 .cf-thumbs .th { display: block; width: 58px; }
-.cf-thumbs .bcard { border-radius: 6px; box-shadow: 0 4px 10px -5px rgba(0, 0, 0, 0.4); }
+.cf-thumbs .bcard { box-shadow: 0 4px 10px -5px rgba(0, 0, 0, 0.4); }
 .cf-title { text-align: center; }
 .cf-title h2 { font: 500 24px/1.2 var(--font-display); letter-spacing: -0.025em; }
 .cf-title p { font-size: 14px; color: var(--ink-3); margin-top: 2px; }
@@ -913,10 +906,6 @@ html, body { overflow-x: clip; }
 @media (min-width: 900px) { .cflow { margin-left: 0; margin-right: 0; } }
 
 /* mini card faces (thumbnails, balance rows) */
-.bcard.mini.pay-card { padding: 0; border-radius: 7px; }
-.bc-chip.mini { left: 12%; top: 34%; width: 22%; }
-.bc-minimark { position: absolute; right: 9%; bottom: 10%; font: 800 11px/1 var(--font-display); opacity: 0.85; }
-.bcard.mini.art { border-radius: 7px; }
 
 /* Balances panel */
 .bal-panel { gap: 14px; }

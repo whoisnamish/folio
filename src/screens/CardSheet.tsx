@@ -67,7 +67,7 @@ export function CardSheet({ account: a, onClose }: { account: Account; onClose: 
         </div>
       </div>
 
-      <div className="cs-card"><WalletCard account={a} masked={hide} /></div>
+      <div className="cs-card"><WalletCard account={a} live masked={hide} /></div>
 
       <section className="cs-bal">
         <div className="between">

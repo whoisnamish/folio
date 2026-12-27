@@ -41,7 +41,7 @@ export function Folder({ cards, frontId, onPick, onOpen, onFlap, masked, childre
           const slot = isFront ? "front" : i === 0 ? "p1" : "p2";
           return (
             <div key={a.id} className={`f-paper ${slot}`} ref={(el) => { if (el) papers.current.set(a.id, el); else papers.current.delete(a.id); }}>
-              <WalletCard account={a} peek masked={masked} onClick={() => (isFront ? onOpen(a) : onPick(a.id))} />
+              <WalletCard account={a} peek live={isFront} masked={masked} onClick={() => (isFront ? onOpen(a) : onPick(a.id))} />
             </div>
           );
         })}

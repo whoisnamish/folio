@@ -13,6 +13,11 @@ export interface News { id: string; features: Feature[]; lines: string[]; fixes:
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-27e", at: "2026-12-27T08:04:00.000Z",
+    lines: ["All your cards are redrawn: engraved gold on black", "Each card's pattern comes from its last four digits", "Cards move a little, and tilt under your finger"],
+    fixes: [],
+  },
+  {
     id: "2026-12-27d", at: "2026-12-27T07:47:00.000Z",
     lines: ["Adding a card is simpler", "Market watch is quicker to fill in", "Numbers roll as you type"],
     fixes: [],

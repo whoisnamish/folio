@@ -10,6 +10,7 @@ import { fmtDate, formatMoney, slotColor, symbolOf, todayIso } from "../format.t
 import { txnAmount, txnCard, txnCategory, txnIcon } from "../ui/TxnRow.tsx";
 import { Field, Notice, Segmented, Sheet, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { DEFAULT_THEME } from "../../shared/cardThemes.ts";
 import { WalletCard } from "../ui/WalletCard.tsx";
 import { reducedMotion } from "../ui/spring.ts";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
@@ -334,14 +335,13 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
 }
 
 // ---------------------------------------------------------------- account
-const THEMES = ["icici-student", "axis-privilege", "ember", "plum", "graphite", "ocean", "mint", "sand"];
 export function AccountSheet({ account, onClose }: { account: Account | "new"; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { refresh, user } = useApp();
   const a = account === "new" ? null : account;
   const [f, setF] = useState({
     kind: a?.kind ?? "card", bank: a?.bank ?? "", name: a?.name ?? "", cardType: a?.cardType ?? "", last4: a?.last4 ?? "", currency: a?.currency ?? user.baseCurrency,
-    theme: a?.theme ?? "graphite", balance: a?.balanceMinor != null ? String(fromMinor(a.balanceMinor, a.currency)) : "",
+    balance: a?.balanceMinor != null ? String(fromMinor(a.balanceMinor, a.currency)) : "",
     cardLine: a?.cardLine ?? "auto", statementDay: a?.statementDay ? String(a.statementDay) : "", dueDay: a?.dueDay ? String(a.dueDay) : "", lastTopup: a?.lastTopup ?? "",
   });
   const credit = /credit/i.test(f.cardType), prepaid = /prepaid|forex/i.test(f.cardType) || f.kind === "wallet";
@@ -365,7 +365,7 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
     if (!a || !(await confirmAction({ title: `Remove ${a.name}?`, message: "Its transactions are kept but will no longer be linked to this account.", confirm: "Remove Account", destructive: true }))) return;
     await api(`/accounts/${a.id}`, { method: "DELETE" }); toast("Account removed"); refresh(); sheet.dismiss();
   }
-  const preview: Account = { id: 0, kind: f.kind, bank: f.bank || null, name: f.name || "Account", cardType: f.cardType || null, last4: /^\d{4}$/.test(f.last4) ? f.last4 : null, currency: f.currency, theme: f.theme,
+  const preview: Account = { id: 0, kind: f.kind, bank: f.bank || null, name: f.name || "Account", cardType: f.cardType || null, last4: /^\d{4}$/.test(f.last4) ? f.last4 : null, currency: f.currency, theme: a?.theme ?? DEFAULT_THEME,
     balanceMinor: f.balance === originalBalance ? a?.balanceMinor ?? null : null, balanceAsOf: a?.balanceAsOf ?? null, balanceSource: a?.balanceSource ?? null,
     cardLine: f.cardLine as any, statementDay: f.statementDay ? Number(f.statementDay) : null, dueDay: f.dueDay ? Number(f.dueDay) : null, lastTopup: f.lastTopup || null };
   return (
@@ -373,8 +373,7 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
       <FormTop onClose={() => sheet.dismiss()} onSave={save} ok={f.kind === "cash" || !!(f.name.trim() || f.bank.trim())} busy={busy} save="Save account">
         <PillSelect label="Type" value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={[{ value: "card", label: "Card" }, { value: "bank", label: "Bank account" }, { value: "wallet", label: "Prepaid wallet" }, { value: "cash", label: "Cash" }]} />
       </FormTop>
-      <div className="xp-card"><WalletCard account={preview} /></div>
-      <div className="xp-swatches" role="group" aria-label="Card colour">{THEMES.map((t) => <button key={t} type="button" aria-label={t} aria-pressed={f.theme === t} onClick={() => setF({ ...f, theme: t })}><i className={`pay-card ${t}`} /></button>)}</div>
+      <div className="xp-card"><WalletCard account={preview} live /></div>
       <div className="xp-hero">
         <BigNumber signed before={symbolOf(f.currency)} label={credit ? "What you owe now" : "Balance"} value={f.balance} onChange={(balance) => setF({ ...f, balance })} />
         <p className="xp-under">{credit ? "owed now" : "in it now"}{f.balance === "" ? ", if you know it" : ""}</p>

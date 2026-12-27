@@ -293,11 +293,12 @@ test("setup: accent, answers, watchlist and card looks are personal", async () =
   u = (await E("PATCH", "/me", { marketSymbols: ["NASDAQ:AAPL", "bse:tcs"] })).body.user;
   assert.deepEqual(u.marketSymbols, ["NASDAQ:AAPL", "BSE:TCS"]);
   assert.equal((await E("PATCH", "/me", { marketSymbols: ["<script>"] })).status, 400);
-  // Their own cards: matching art where Folio has it, otherwise colours in turn.
+  // Every new card gets the one standard look; a hand-picked one can be set, a made-up one can't.
   const c1 = (await E("POST", "/accounts", { kind: "card", bank: "ICICI Bank", cardType: "Forex Prepaid Card", name: "ICICI forex", last4: "1234", currency: "JPY" })).body.account;
   const c2 = (await E("POST", "/accounts", { kind: "card", bank: "HDFC Bank", cardType: "Credit Card", name: "HDFC credit", last4: "5678", currency: "INR" })).body.account;
-  assert.equal(c1.theme, "icici-student");
-  assert.notEqual(c2.theme, "icici-student");
+  assert.deepEqual([c1.theme, c2.theme], ["graphite", "graphite"]);
+  assert.equal((await E("PATCH", `/accounts/${c1.id}`, { theme: "suica-orbit" })).body.account.theme, "suica-orbit");
+  assert.equal((await E("PATCH", `/accounts/${c1.id}`, { theme: "constructor" })).body.account.theme, "suica-orbit");
   // Asking for setup again resets its progress.
   u = (await E("PATCH", "/me", { onboarded: false })).body.user;
   assert.deepEqual([u.profile.setupDone, u.profile.setupStep], [false, 0]);

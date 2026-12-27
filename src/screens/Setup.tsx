@@ -25,6 +25,7 @@ import { Notice, STEP_MOTION } from "../ui/Showcase.tsx";
 import { Chip, Obj, StickerBoard, Title, TopBar, Wallet, type Sticker } from "../ui/Bento.tsx";
 import { Select, Slider, TextInput } from "../ui/controls.tsx";
 import { Odometer } from "../ui/parts.tsx";
+import { DEFAULT_THEME } from "../../shared/cardThemes.ts";
 import { WalletCard } from "../ui/WalletCard.tsx";
 import { cap } from "./intro.ts";
 import { SAMPLE_MESSAGES } from "../../shared/sms.ts";
@@ -57,7 +58,6 @@ const BUDGETS: Record<string, number[]> = { JPY: [30000, 50000, 80000, 120000], 
 const BANKS = ["ICICI Bank", "Axis Bank", "HDFC Bank", "State Bank of India", "Kotak Mahindra Bank", "IDFC FIRST Bank", "Niyo", "Wise", "Revolut", "SMBC", "MUFG", "Mizuho", "Rakuten Bank", "Sony Bank", "PayPay Bank", "Japan Post Bank"];
 const CARD_KINDS = [{ id: "Credit Card", label: "Credit" }, { id: "Debit Card", label: "Debit" }, { id: "Prepaid Card", label: "Prepaid" }, { id: "bank", label: "Bank" }, { id: "cash", label: "Cash" }];
 /** Folio's own card finishes, chosen like a colour for a new card. */
-const FINISHES: [string, string, string][] = [["graphite", "Platinum", "#3a4a48"], ["ocean", "Frost", "#8fb2c6"], ["mint", "Mint", "#5cc48c"], ["ember", "Copper", "#b8622f"], ["plum", "Signature", "#6a2f55"], ["sand", "Gold", "#d4ac4e"]];
 const ALERT_FOR: Record<string, string> = { spending: "every expense", bills: "bills before they're due", overspend: "budget warnings", spread: "low balances", saving: "your weekly recap" };
 const stickersFrom = <T extends { id: string; obj: string; tint: string; sticker: string; x: number; y: number; r: number }>(list: T[], on: string[]): Sticker[] =>
   list.filter((g) => on.includes(g.id)).map((g) => ({ id: g.id, obj: g.obj, text: g.sticker, tint: g.tint, x: g.x, y: g.y, r: g.r }));
@@ -179,7 +179,7 @@ export function Setup({ mode, onFinish }: { mode: "first" | "replay"; onFinish: 
                 <div className="ob-chips">{MONEY_IN.map((m, i) => <Chip key={m.id} i={i} obj={m.obj} tint={m.tint} label={m.label} on={incomes.includes(m.id)} onClick={() => toggle(incomes, setIncomes, m.id, "none")} />)}</div>
               </>}
               {s === "budget" && <Budget currency={currency} spendMinor={spendMinor} value={budgetValue} chosen={budget} onPick={(v) => { setBudget(v == null ? "skip" : "set"); setBudgetValue(v); }} />}
-              {s === "cards" && <Cards currency={currency} cards={cards} refresh={refresh} name={user.name} />}
+              {s === "cards" && <Cards currency={currency} cards={cards} refresh={refresh} />}
               {s === "first" && <>
                 <Title lead="Paste your" rest="first bank text." sub="Copy any card alert from Messages. Folio sorts it the second it lands." />
                 <textarea className="ob-input" value={sms} onChange={(e) => setSms(e.target.value)} placeholder="e.g. JPY 680 spent on card XX3390 at STARBUCKS" aria-label="Bank message" />
@@ -252,20 +252,20 @@ function Budget({ currency, spendMinor, value, chosen, onPick }: { currency: str
   </>;
 }
 
-/** Cards: a Folio card that shows the bank and last four as they're typed, in the finish they pick. */
-function Cards({ currency, cards, refresh, name }: { currency: string; cards: Account[]; refresh: () => void; name: string }) {
-  const [f, setF] = useState({ bank: "", kind: "Credit Card", last4: "", cash: "", currency, theme: "graphite" });
+/** Cards: a Folio card that shows the bank and last four as they're typed. */
+function Cards({ currency, cards, refresh }: { currency: string; cards: Account[]; refresh: () => void }) {
+  const [f, setF] = useState({ bank: "", kind: "Credit Card", last4: "", cash: "", currency });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const isBank = f.kind === "bank", isCash = f.kind === "cash";
   const ok = isCash ? !f.cash || Number(f.cash) >= 0 : f.bank.trim().length > 1 && (isBank || /^\d{4}$/.test(f.last4));
-  const draft = { id: 0, kind: isCash ? "cash" : isBank ? "bank" : "card", bank: isCash ? null : f.bank || "Your bank", name: isCash ? "Cash" : f.bank || "Your card", cardType: isBank || isCash ? null : f.kind, last4: isCash ? null : f.last4 || "0000", currency: f.currency, theme: f.theme, balanceMinor: null } as unknown as Account;
+  const draft = { id: 0, kind: isCash ? "cash" : isBank ? "bank" : "card", bank: isCash ? null : f.bank || "Your bank", name: isCash ? "Cash" : f.bank || "Your card", cardType: isBank || isCash ? null : f.kind, last4: isCash ? null : f.last4 || "0000", currency: f.currency, theme: DEFAULT_THEME, balanceMinor: null } as unknown as Account;
   async function add() {
     if (!ok) return;
     setBusy(true); setError("");
     const bank = f.bank.trim();
     try {
-      await api("/accounts", { body: isCash ? { kind: "cash", name: "Cash", currency: f.currency, theme: f.theme, ...(f.cash ? { balance: f.cash } : {}) } : { kind: isBank ? "bank" : "card", bank, cardType: isBank ? null : f.kind, name: isBank ? `${bank} account` : `${bank} ${f.kind}`, last4: f.last4 || null, currency: f.currency, theme: f.theme } });
+      await api("/accounts", { body: isCash ? { kind: "cash", name: "Cash", currency: f.currency, ...(f.cash ? { balance: f.cash } : {}) } : { kind: isBank ? "bank" : "card", bank, cardType: isBank ? null : f.kind, name: isBank ? `${bank} account` : `${bank} ${f.kind}`, last4: f.last4 || null, currency: f.currency } });
       haptic("success"); refresh();
       setF({ ...f, bank: "", last4: "", cash: "" });
     } catch (e: any) { haptic("error"); setError(e.message); }
@@ -275,8 +275,8 @@ function Cards({ currency, cards, refresh, name }: { currency: string; cards: Ac
   return <>
     <Title lead="Add your" rest="cards." sub="Only the last four digits: that's how Folio matches your bank texts." />
     <div className="ob-hero" style={{ minHeight: 150 }}>
-      <motion.div className="ob-engrave" key={f.theme} initial={{ rotateY: -18, scale: 0.96 }} animate={{ rotateY: 0, scale: 1 }} transition={{ type: "spring", visualDuration: 0.45, bounce: 0.25 }}>
-        <WalletCard account={draft} />
+      <motion.div className="ob-engrave" initial={{ rotateY: -18, scale: 0.96 }} animate={{ rotateY: 0, scale: 1 }} transition={{ type: "spring", visualDuration: 0.45, bounce: 0.25 }}>
+        <WalletCard account={draft} live />
       </motion.div>
     </div>
     {!isCash && <TextInput className="ob-gi" list="setup-banks" placeholder="Bank, e.g. Axis Bank" value={f.bank} onChange={(e) => setF({ ...f, bank: e.target.value })} aria-label="Bank or issuer" />}
@@ -287,13 +287,12 @@ function Cards({ currency, cards, refresh, name }: { currency: string; cards: Ac
       <Select label="Card currency" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
     </div>
     <div className="ob-dots" role="group" aria-label="Type">{CARD_KINDS.map((k) => <button key={k.id} className={`ob-dot ${f.kind === k.id ? "on" : ""}`} aria-pressed={f.kind === k.id} onClick={() => { haptic("selection"); setF({ ...f, kind: k.id }); }}>{k.label}</button>)}</div>
-    <div className="ob-dots" role="group" aria-label="Finish">{FINISHES.map(([id, label, c]) => <button key={id} className={`ob-dot ${f.theme === id ? "on" : ""}`} aria-pressed={f.theme === id} onClick={() => { haptic("selection"); setF({ ...f, theme: id }); }}><i style={{ background: c }} />{label}</button>)}</div>
     {error && <p className="ob-error" role="alert">{error}</p>}
     <button className="ob-alt" disabled={!ok || busy} onClick={add}><Icon name="plus" />Add {isCash ? "cash" : isBank ? "account" : "card"}</button>
     {cards.length > 0 && <div className="ob-added">{cards.map((a) => (
       <div key={a.id}><Obj name="card" size={24} /><span>{a.bank ?? a.name}{a.last4 ? ` ••${a.last4}` : ""}</span><small>{a.currency}</small><button aria-label={`Remove ${a.name}`} onClick={() => remove(a)}><Icon name="x" /></button></div>
     ))}</div>}
-    <span className="ob-fine" style={{ textAlign: "left" }}>{name ? `Shown as ${name}'s card. ` : ""}Never the full number or CVV.</span>
+    <span className="ob-fine" style={{ textAlign: "left" }}>Never the full number or CVV.</span>
   </>;
 }
 

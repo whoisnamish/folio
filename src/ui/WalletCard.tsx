@@ -1,10 +1,13 @@
-import { useContext } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { cardLook } from "../../shared/cardThemes.ts";
 import type { Account } from "../api.ts";
-import { Ctx } from "../ctx.ts";
 import { fmtDate, formatMoney } from "../format.ts";
-import { CardArt, Chip, isArtTheme } from "./CardArt.tsx";
-import { CountUp } from "./motion.tsx";
-import { LogoMark } from "./Logo.tsx";
+import { bringToLife } from "./cardLife.ts";
+import { AXIS, ICICI, MASTERCARD, VISA } from "./cardMarks.ts";
+import { isPale } from "./cardPaint.ts";
+import { cardLayers, cardPicture, type Picture } from "./cardPicture.ts";
+import { Icon } from "./Icon.tsx";
+import { reducedMotion } from "./spring.ts";
 
 const short = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const onDay = (y: number, m: number, day: number) => new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
@@ -38,46 +41,93 @@ export function cardLine(a: Account, today = new Date()): string {
     : "No balance reported yet";
 }
 
-/** Look for an account's card: the user's own card art, or a reference finish for everything else. */
-const FINISH: Record<string, { label: string; dark: boolean }> = {
-  graphite: { label: "Platinum", dark: true }, plum: { label: "Signature", dark: true }, ember: { label: "Copper", dark: true },
-  ocean: { label: "Frost", dark: false }, mint: { label: "Mint", dark: false }, sand: { label: "Gold", dark: false },
-};
-const kindLabel = (a: Account) => a.cardType ?? (a.kind === "wallet" ? "Stored-value wallet" : a.kind === "cash" ? "Cash" : a.kind === "bank" ? "Bank account" : "Card");
-const network = (a: Account) => /visa/i.test(a.cardType ?? "") ? "VISA" : /master/i.test(a.cardType ?? "") ? "mastercard" : /amex|american/i.test(a.cardType ?? "") ? "AMEX" : /rupay/i.test(a.cardType ?? "") ? "RuPay" : null;
+const kindLabel = (a: Account) => a.cardType ?? (a.kind === "wallet" ? "Prepaid wallet" : a.kind === "cash" ? "Cash" : a.kind === "bank" ? "Bank account" : "Card");
+/** The word on the card itself: "Privilege", not "Privilege Credit Card". */
+const shortKind = (a: Account) => { const k = kindLabel(a); if (a.kind === "cash") return ""; return k.replace(/\s+(credit|debit|prepaid)?\s*cards?$/i, "") || k; };
+
+/** Who runs the card: the real mark for Visa and Mastercard, a plain word for the rest, else the currency. */
+function Network({ a }: { a: Account }) {
+  const t = a.cardType ?? "";
+  const mark = /visa/i.test(t) || /^(icici-student|axis-privilege)$/.test(a.theme) ? VISA : /master/i.test(t) ? MASTERCARD : null;
+  if (mark) return <svg className={`bc-net ${mark === VISA ? "visa" : ""}`} viewBox="0 0 24 24" aria-hidden="true"><path d={mark} /></svg>;
+  return <span className="bc-net word">{/amex|american/i.test(t) ? "Amex" : /rupay/i.test(t) ? "RuPay" : a.currency}</span>;
+}
+/** The bank's own mark where Folio has it, otherwise a fitting icon. */
+function Mark({ a }: { a: Account }) {
+  const d = /\baxis\b/i.test(a.bank ?? "") ? AXIS : /\bicici\b/i.test(a.bank ?? "") ? ICICI : null;
+  if (d) return <svg className="bc-mark" viewBox="0 0 24 24" aria-hidden="true"><path d={d} fill="currentColor" /></svg>;
+  return <Icon className="bc-mark" name={a.kind === "cash" ? "cash" : /suica|pasmo|icoca|transit/i.test(`${a.bank} ${a.name}`) ? "train" : a.kind === "wallet" ? "wallet" : a.kind === "bank" || a.bank ? "bank" : "card"} />;
+}
+
+const show = (canvas: HTMLCanvasElement, p: Picture) => { canvas.width = p.width; canvas.height = p.height; canvas.getContext("2d")!.drawImage(p, 0, 0); };
+const frame = () => new Promise((r) => requestAnimationFrame(r));
 
 /**
- * A payment card. Shows the last four digits only — never a full number or CVV.
- * `peek` keeps the face clean for stacked presentations; `masked` hides the balance line.
+ * A payment card. Shows the last four digits only, never a full number or CVV.
+ * `peek` keeps the face clean for stacked presentations. `live` is for the one card in front: it sways a little by itself
+ * and tilts under a finger.
  */
-export function WalletCard({ account, onClick, peek = false, masked = false, showBalance = false, mini = false }: { account: Account; onClick?: () => void; peek?: boolean; masked?: boolean; showBalance?: boolean; mini?: boolean }) {
-  const a = account;
-  const holder = useContext(Ctx)?.user?.name;
-  const art = isArtTheme(a.theme);
-  const f = FINISH[a.theme] ?? FINISH.graphite;
+export function WalletCard({ account: a, onClick, peek = false, masked = false, mini = false, live = false }: { account: Account; onClick?: () => void; peek?: boolean; masked?: boolean; mini?: boolean; live?: boolean }) {
+  const root = useRef<HTMLElement | null>(null), face = useRef<HTMLCanvasElement>(null), depths = useRef<HTMLSpanElement>(null);
+  const look = cardLook(a.theme), seed = look.seed ?? (Number(a.last4) || 5527);
+  useLayoutEffect(() => {
+    let on = true;
+    const p = cardPicture(look, seed, mini ? 200 : 880);
+    if (p instanceof Promise) p.then((q) => { if (on && face.current) show(face.current, q); });
+    else if (face.current) show(face.current, p);
+    return () => { on = false; };
+  }, [look, seed, mini]);
+  useEffect(() => {
+    const el = root.current, into = depths.current;
+    if (!live || !el || !into || reducedMotion() || typeof el.animate !== "function") return;
+    let on = true, stop = () => {};
+    // Once whatever brought it here has settled: the pieces go up one a frame, then it starts to move.
+    const t = setTimeout(async () => {
+      const layers = await cardLayers(look, seed, 880);
+      const back = document.createElement("canvas"), all = document.createElement("span"), at = new Map<number, HTMLElement>();
+      for (const l of layers) {
+        if (on) {
+          const c = l.depth < 0 ? back : document.createElement("canvas");
+          show(c, l.picture);
+          if (l.depth < 0) all.append(back);
+          else {
+            let s = at.get(l.depth);
+            if (!s) { s = document.createElement("span"); s.className = "bc-depth"; s.dataset.depth = String(l.depth); at.set(l.depth, s); all.append(s); }
+            s.append(c);
+          }
+        }
+        if ("close" in l.picture) l.picture.close();
+        if (on) await frame();
+      }
+      if (!on) return;
+      into.replaceChildren(all);
+      all.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: "ease-out" });
+      stop = bringToLife(el);
+    }, 420);
+    return () => {
+      on = false; clearTimeout(t); stop();
+      // iPhones keep a canvas's memory until it's emptied.
+      for (const c of into.querySelectorAll("canvas")) c.width = c.height = 0;
+      into.replaceChildren();
+    };
+  }, [live, look, seed]);
+
   const has = a.balanceMinor != null;
-  const bal = has ? (masked ? "••••••" : formatMoney(a.balanceMinor!, a.currency)) : "No balance yet";
   const label = `${a.bank ?? a.name} ${kindLabel(a)}${a.last4 ? ` ending ${a.last4}` : ""}${has && !masked ? `, ${formatMoney(a.balanceMinor!, a.currency)}` : ""}`;
-  // Thumbnails: no text that would crowd at a few dozen pixels; just the finish, chip and a mark.
-  const miniFace = (
-    <>
-      {a.kind === "card" && <svg className="bc-chip mini" viewBox="0 0 124 92" aria-hidden="true"><Chip /></svg>}
-      <span className="bc-minimark">{a.kind === "cash" ? <LogoMark size={14} mono /> : (a.bank ?? a.name).replace(/[^A-Za-z]/g, "").slice(0, 1).toUpperCase()}</span>
-    </>
-  );
-  const face = art ? <CardArt theme={a.theme} holder={holder} /> : mini ? miniFace : (
-    <>
-      <div className="bc-top"><span className="bc-type">{kindLabel(a)}</span><span className="bc-bank">{a.kind === "cash" ? <LogoMark size={22} mono /> : (a.bank ?? a.name)}</span></div>
-      {(a.kind === "card" || a.kind === "bank") && !peek && <svg className="bc-chip" viewBox="0 0 124 92" aria-hidden="true"><Chip /></svg>}
-      <div className="bc-bot">
-        <span className="bc-num">{a.last4 ? `•••• ${a.last4}` : a.name}</span>
-        <span className="bc-net">{network(a) ?? a.currency}</span>
-      </div>
-    </>
-  );
-  const cls = `bcard ${art ? "art" : `pay-card ${a.theme} ${f.dark ? "dark" : "light"}`} ${peek ? "peek" : ""} ${mini ? "mini" : ""}`;
-  const body = <>{face}{showBalance && <span className="bc-bal num">{has && !masked ? <CountUp id={`card-${a.id}`} value={a.balanceMinor!} format={(v) => formatMoney(Math.round(v), a.currency)} /> : bal}</span>}</>;
+  const cls = `bcard ${isPale(look) ? "light" : ""} ${peek ? "peek" : ""} ${mini ? "mini" : ""}`;
+  const [h, s, l] = look.colour, style = { "--bc": `hsl(${h} ${s}% ${l}%)` } as React.CSSProperties;
+  const body = <>
+    <canvas ref={face} className="bc-face" aria-hidden="true" />
+    <span ref={depths} className="bc-depths" aria-hidden="true" />
+    {live && <span className="bc-light" aria-hidden="true" />}
+    <span className="bc-brand"><Mark a={a} />{!mini && <span>{a.bank ?? a.name}</span>}</span>
+    {!mini && <>
+      <span className="bc-kind">{shortKind(a)}</span>
+      {a.last4 && <span className="bc-num">•• {a.last4}</span>}
+      {a.kind !== "cash" && <Network a={a} />}
+    </>}
+  </>;
   return onClick
-    ? <button type="button" className={cls} onClick={onClick} aria-label={label}>{body}</button>
-    : <div className={cls} role="img" aria-label={label}>{body}</div>;
+    ? <button ref={root as React.RefObject<HTMLButtonElement>} type="button" className={cls} style={style} onClick={onClick} aria-label={label}>{body}</button>
+    : <div ref={root as React.RefObject<HTMLDivElement>} className={cls} style={style} role="img" aria-label={label}>{body}</div>;
 }

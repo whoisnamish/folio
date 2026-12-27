@@ -3,7 +3,7 @@ import { RELEASES } from "../../shared/releases.js";
 import { all, get, run, insert, now, tx } from "../db.js";
 import { freshSession, HttpError, limit, normal, parseProfile, PASS_MAX, publicUser, type Profile, type User } from "../auth.js";
 import { ACCENTS } from "../../shared/accents.js";
-import { suggestTheme } from "../../shared/cardThemes.js";
+import { CARD_LOOKS, DEFAULT_THEME } from "../../shared/cardThemes.js";
 import { MAX_WATCH, SYMBOL_RE } from "../../shared/tradingview.js";
 import { randomToken, sha256, verifyPassword } from "../crypto.js";
 import { CURRENCIES, convertMinor, fromMinor, toMinor } from "../../shared/money.js";
@@ -358,7 +358,6 @@ core.post("/review", h(async (req, res) => {
 }));
 
 // ---------- accounts ----------
-const THEMES = ["icici-student", "axis-privilege", "graphite", "ember", "plum", "ocean", "mint", "sand"];
 const accountOut = (a: any) => ({
   id: a.id, kind: a.kind, bank: a.bank, name: a.name, cardType: a.card_type, last4: a.last4, currency: a.currency,
   balanceMinor: a.balance_minor, balanceAsOf: a.balance_as_of, balanceSource: a.balance_source, theme: a.theme,
@@ -391,7 +390,7 @@ function accountFields(b: any, prev?: any) {
     kind, last4, name, bank: b.bank !== undefined ? text(b.bank, 40) || null : prev?.bank ?? null,
     cardType: b.cardType !== undefined ? text(b.cardType, 40) || null : prev?.card_type ?? null,
     currency: b.currency !== undefined ? ccy(b.currency) : prev?.currency ?? "JPY",
-    theme: THEMES.includes(b.theme) ? b.theme : prev?.theme ?? null,
+    theme: typeof b.theme === "string" && Object.hasOwn(CARD_LOOKS, b.theme) ? b.theme : prev?.theme ?? DEFAULT_THEME,
     cardLine: ["auto", "cycle", "topup", "updated"].includes(b.cardLine) ? b.cardLine : prev?.card_line ?? "auto",
     statementDay: b.statementDay !== undefined ? day(b.statementDay) : prev?.statement_day ?? null,
     dueDay: b.dueDay !== undefined ? day(b.dueDay) : prev?.due_day ?? null,
@@ -406,7 +405,6 @@ function day(v: unknown): number | null {
 }
 core.post("/accounts", h(async (req, res) => {
   const f = accountFields(req.body);
-  if (!f.theme) f.theme = suggestTheme(f.bank, f.cardType, (await get<{ n: number }>("SELECT COUNT(*) n FROM accounts WHERE user_id = ?", req.user.id))!.n);
   const id = await insert("INSERT INTO accounts(user_id,kind,bank,name,card_type,last4,currency,theme,card_line,statement_day,due_day,last_topup,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
     req.user.id, f.kind, f.bank, f.name, f.cardType, f.last4, f.currency, f.theme, f.cardLine, f.statementDay, f.dueDay, f.lastTopup, now());
   await setBalance(id, req.body.balance, f.currency);

@@ -64,7 +64,7 @@ export function Cards() {
               return (
                 <div key={c.id} className={`cf ${off === 0 ? "on" : ""}`} aria-hidden={off !== 0}
                   style={{ zIndex: 10 - abs, opacity: abs === 2 ? 0.45 : 1, transform: `translateX(calc(-50% + ${off * 46}%)) translateZ(${-abs * 120}px) rotateY(${-off * 22}deg) scale(${1 - abs * 0.06})` }}>
-                  <WalletCard account={c} masked={hide} onClick={() => (off === 0 ? openCard(c) : setI(k))} />
+                  <WalletCard account={c} live={off === 0} masked={hide} onClick={() => (off === 0 ? openCard(c) : setI(k))} />
                 </div>
               );
             })}

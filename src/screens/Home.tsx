@@ -6,6 +6,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";
 import { Folder } from "../ui/Folder.tsx";
+import { CARD_LOOKS } from "../../shared/cardThemes.ts";
 import { WalletCard } from "../ui/WalletCard.tsx";
 const WalletCardMini = ({ account }: { account: Account }) => <WalletCard account={account} mini />;
 import { Amt, Delta, Flag, MASK, Odometer, Squares, TxRow, convMinor, currencyName, useRates } from "../ui/parts.tsx";
@@ -280,7 +281,8 @@ function SpendingPanel({ month, budget, currency, hide, className = "" }: { mont
 }
 
 /** Colour of each card finish, for the balance split bar. */
-const FINISH_COLOR: Record<string, string> = { "icici-student": "#b8441f", "axis-privilege": "#9c1857", graphite: "#2c5a55", plum: "#6a2f55", ember: "#b8622f", ocean: "#8fb2c6", mint: "#5cc48c", sand: "#d4ac4e" };
+/** Each account's part of the bar: its card's own colour, or the next one along when it has none. */
+const BAR = ["#c9a45c", "#5f93b8", "#b8622f", "#5cc48c", "#8d6bb0", "#8a949b"];
 
 /**
  * Balances: money that sits in an account (cash, wallets like Suica, prepaid forex cards, bank
@@ -305,7 +307,7 @@ function BalancesPanel({ accounts, base, rates, hide, className = "" }: { accoun
           <b><Amt roll minor={total} ccy={base} hide={hide} /></b>
         </div>
         <div className="bal-split" role="img" aria-label="How your balance is split between accounts">
-          {rows.filter((r) => (r.v ?? 0) > 0).map((r) => <i key={r.a.id} title={r.a.name} style={{ flexGrow: r.v!, background: FINISH_COLOR[r.a.theme] ?? "var(--green-700)" }} />)}
+          {rows.filter((r) => (r.v ?? 0) > 0).map((r, i) => <i key={r.a.id} title={r.a.name} style={{ flexGrow: r.v!, background: CARD_LOOKS[r.a.theme]?.dot ?? BAR[i % BAR.length] }} />)}
         </div>
         <div className="bal-rows">
           {rows.map(({ a, v }) => (

@@ -492,3 +492,17 @@ test("a card and Market watch are filled in the way a plan is, with a number tha
   assert.deepEqual(await page.evaluate(() => fetch("/api/me").then((r) => r.json()).then((r) => r.user.marketSymbols)), ["NASDAQ:AAPL", "BSE:TCS"], "what was typed but not added yet counts too");
   await ctx.close();
 });
+
+test("a card moves by itself, follows a finger, and still opens with a tap", async () => {
+  const { page, ctx } = await phone("cards"); const card = page.locator(".cf.on .bcard"); await card.waitFor();
+  await page.waitForFunction(() => document.querySelectorAll(".cf.on .bc-depth canvas").length > 1); await sleep(700);
+  const drawn = await page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>(".cf.on .bc-face")!, d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; return new Set(Array.from({ length: 400 }, (_, i) => d[i * 4004])).size; });
+  assert.ok(drawn > 5, "the card is drawn, not a flat colour");
+  const loops = () => page.evaluate(() => document.querySelector(".cf.on .bcard")!.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
+  const moving = await loops(); assert.ok(moving >= 3, "it sways by itself");
+  await card.dispatchEvent("pointerdown", { clientX: 300, clientY: 200 }); await sleep(300);
+  assert.equal(await loops(), 0, "it stops swaying"); assert.match(await card.evaluate((e) => (e as HTMLElement).style.transform), /rotateY/, "and follows the finger");
+  await card.dispatchEvent("pointercancel"); await sleep(2500); assert.equal(await loops(), moving, "then picks up where it was");
+  const b = (await card.boundingBox())!; await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await page.locator(".sheet .cs-card").waitFor();
+  await ctx.close();
+});
