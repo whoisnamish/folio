@@ -1147,7 +1147,9 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 .sp-top { display: flex; justify-content: space-between; align-items: baseline; }
 .sp-top b { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; }
 .sp-top small { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.sp-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.sp-bar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.home-setup.rows { padding-bottom: 6px; } .home-setup.rows:active { transform: none; } .home-setup.rows button { width: 100%; min-height: 50px; display: flex; align-items: center; gap: 12px; text-align: left; font-size: 16px; font-weight: 500; } .home-setup.rows button + button { border-top: 1px solid rgb(var(--k) / 0.07); } .home-setup.rows button span { flex: 1; } .home-setup.rows button svg { width: 21px; height: 21px; } .home-setup.rows button svg:last-child { width: 16px; height: 16px; color: var(--ink-3); } .home-setup.rows button:active { opacity: 0.6; }
+.f-empty { width: 100%; aspect-ratio: 1.586; border-radius: 16px; display: flex; align-items: flex-start; justify-content: center; gap: 8px; padding-top: 22px; font-size: 16px; font-weight: 600; color: #fff; background: rgb(255 255 255 / 0.1); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.35); } .f-empty svg { width: 20px; height: 20px; }
 .sp-bar i { height: 5px; border-radius: 3px; background: rgb(var(--k) / 0.08); }
 .sp-bar i.on { background: var(--ink); }
 :root[data-theme="dark"] .sp-bar i.on { background: rgb(255 255 255 / 0.85); }

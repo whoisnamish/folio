@@ -4,8 +4,6 @@ import { prefetch } from "./api.ts";
 import "./tailwind.css";
 import "./ds.css";
 import "./flows.css";
-import "./onboarding.css";
-import "./welcome.css";
 import "./actions.css";
 import "./glass.css";
 import { App } from "./App.tsx";
@@ -19,7 +17,7 @@ const firstTab = location.hash.slice(1) || "home";
 let signedIn = false;
 try { signedIn = localStorage.getItem("folio-signed-in") === "1"; } catch { /* storage off */ }
 // Not signed in last time: the onboarding screens are needed first, so fetch them alongside /me.
-if (!signedIn) void import("./screens/Welcome.tsx");
+if (!signedIn) void import("./screens/Onboarding.tsx");
 prefetch(signedIn ? ["/me", "/accounts", "/categories", ...(firstTab === "home" ? ["/home", "/overview?months=7"] : [])] : ["/me"]);
 startSmear(); startScrollBlur();
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

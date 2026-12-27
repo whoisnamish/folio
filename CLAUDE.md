@@ -48,6 +48,11 @@ result against every one of them before saying something is done.
 6. **Pop-ups are small.** They grow out of what was tapped and cover only what they need. Never most of the screen
    for a few items.
 
+   - **Starting with Folio** (`src/screens/Onboarding.tsx`, scenes in `src/screens/onboarding/`): black, a very faint light and a card's pressed texture, never lines
+     or a plain gradient. The folder from Home with the real engraved cards is the picture; every page moves, like What's new. One question
+     ("What matters most?") decides the pages, Home and the guide. Sign-in and connecting payments happen inside it, with the steps acted out on a small phone;
+     it ends with the folder gliding to its place on Home. A new step has to look different for each answer, or it doesn't belong there.
+
 ## Content
 7. **One place for each thing.** No setting, button or link that repeats something reachable another way.
 8. **Transactions read like a person wrote them**: "Bus", "Train", "GU", not "for Bus", "for Transit" or

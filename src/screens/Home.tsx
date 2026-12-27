@@ -11,7 +11,7 @@ import { WalletCard } from "../ui/WalletCard.tsx";
 const WalletCardMini = ({ account }: { account: Account }) => <WalletCard account={account} mini />;
 import { Amt, Delta, Flag, MASK, Odometer, Squares, TxRow, convMinor, currencyName, useRates } from "../ui/parts.tsx";
 import { pushState } from "../ui/push.ts";
-import { useHideAmounts, usePref } from "../ui/prefs.ts";
+import { handOff, useHideAmounts, usePref } from "../ui/prefs.ts";
 import { Bell } from "../App.tsx";
 import { SafeCard } from "./Safe.tsx";
 import { keepTrying } from "../ui/later.ts";
@@ -124,6 +124,7 @@ function OverviewScreen() {
     <div className="screen ov-grid">
       {hello}
       {data.safe && <SafeCard safe={data.safe} hide={d.hide} className="g12" />}
+      {user.profile?.focus && <SetupProgress hasCard={cards.length > 0} hasBudget={data.summary.budget != null} hasTxn={data.recent.length > 0} className="g12" />}
 
       <section className="panel g4 cards-panel rise d1" aria-label="Your cards" data-tour="cards">
         <div className="panel-h"><h3>Your cards</h3><Btn className="btn plain small" onClick={() => go("cards")}>Manage</Btn></div>
@@ -361,19 +362,17 @@ function Cash() {
       {top}
 
       <section className="rise" aria-label="Balance and cards" data-tour="cards">
-        {cards.length ? (
-          <Folder cards={cards} frontId={front?.id ?? null} onPick={setFrontId} onOpen={openCard} onFlap={() => go("cards")} masked={d.hide} className="m-folder">
-            <div className="k">Balance<button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button></div>
-            <div className="row2">
-              {/* A long balance shrinks to fit beside the currency pill instead of pushing it off the card. */}
-              <div className="v" style={{ ["--fit" as string]: Math.min(1, 11 / Math.max(11, formatMoney(d.toDisplay(bal.minor), d.display).length)) }}>{bal.counted ? <Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /> : <span style={{ fontSize: 20 }}>Not known yet</span>}</div>
-              <PillSelect className="ccy-pill" align="end" label="Show balance in" value={d.display} onChange={d.setShown} options={d.ccys.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}`, disabled: c !== user.baseCurrency && !d.rates?.rates[c] }))} face={<><Flag ccy={d.display} />{d.display}<Icon name="chevDown" className="chev" /></>} />
-            </div>
-          </Folder>
-        ) : <div className="card"><Empty icon="card" title="No cards yet"><Btn className="btn primary small" onClick={() => openAccount("new")}>Add your first card</Btn></Empty></div>}
+        <Folder cards={cards} frontId={front?.id ?? null} onPick={setFrontId} onOpen={openCard} onFlap={() => go(user.profile?.focus === "invest" && !bal.counted ? "market" : "cards")} masked={d.hide} className="m-folder" empty={{ label: "Add your card", onClick: () => openAccount("new") }}>
+          <div className="k">{bal.counted || !user.profile?.focus ? "Balance" : <FaceLabel />}{(bal.counted > 0 || user.profile?.focus !== "invest") && <button onClick={() => d.setHide(!d.hide)} aria-label={d.hide ? "Show balance" : "Hide balance"} aria-pressed={d.hide}><Icon name={d.hide ? "eye" : "eyeOff"} /></button>}</div>
+          <div className="row2">
+            {/* A long balance shrinks to fit beside the currency pill instead of pushing it off the card. */}
+            <div className="v" style={{ ["--fit" as string]: bal.counted ? Math.min(1, 11 / Math.max(11, formatMoney(d.toDisplay(bal.minor), d.display).length)) : 1 }}>{bal.counted ? <Amt roll minor={d.toDisplay(bal.minor)} ccy={d.display} hide={d.hide} className="light" /> : user.profile?.focus ? <Face spent={s.spent} ccy={s.currency} hide={d.hide} /> : <span style={{ fontSize: 20 }}>Not known yet</span>}</div>
+            {(bal.counted > 0 || !user.profile?.focus) && <PillSelect className="ccy-pill" align="end" label="Show balance in" value={d.display} onChange={d.setShown} options={d.ccys.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}`, disabled: c !== user.baseCurrency && !d.rates?.rates[c] }))} face={<><Flag ccy={d.display} />{d.display}<Icon name="chevDown" className="chev" /></>} />}
+          </div>
+        </Folder>
       </section>
 
-      {data.recent.length === 0 && <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn={false} />}
+      {(data.recent.length === 0 || user.profile?.focus) && <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn={data.recent.length > 0} />}
 
       {data.safe && <SafeCard safe={data.safe} hide={d.hide} />}
 
@@ -402,7 +401,7 @@ function Cash() {
         </div>
       </section>
 
-      {data.recent.length > 0 && <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn />}
+      {data.recent.length > 0 && !user.profile?.focus && <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn />}
       <QuietNudge recent={data.recent} onPaste={() => openImport()} />
 
       {/* Reference information, not an action: it sits below the things you do, and the balance's own
@@ -419,30 +418,42 @@ function Cash() {
   );
 }
 
+/** Until a balance is known, the folder says what matters to its owner: what went out, what is put aside, what they follow. */
+function FaceLabel() {
+  const { user } = useApp(), p = user.profile;
+  return <>{p?.focus === "save" ? `Saved for ${{ trip: "a trip", laptop: "a laptop", cushion: "a cushion" }[p.goalKind ?? "cushion"]}` : p?.focus === "invest" ? "You follow" : "Spent this month"}</>;
+}
+function Face({ spent, ccy, hide }: { spent: number; ccy: string; hide: boolean }) {
+  const { user, version } = useApp(), focus = user.profile?.focus;
+  const goal = useLoad(() => (focus === "save" ? api("/goal") : Promise.resolve(null)), [version, focus]).data as any;
+  if (focus === "invest") { const n = user.marketSymbols.length; return <span>{n} {n === 1 ? "share" : "shares"}</span>; }
+  if (focus === "save" && goal?.goal) return <Amt roll minor={goal.goal.savedMinor} ccy={goal.currency} hide={hide} className="light" />;
+  return <Amt roll minor={spent} ccy={ccy} hide={hide} className="light" />;
+}
+
 /**
- * Getting set up, as a progress bar (Zeigarnik: an unfinished list pulls you back to finish it).
- * Four steps; only the next one is offered, and the card is gone once all four are done.
+ * Getting set up. Whoever told Folio what matters to them sees up to three things still to do, chosen for that answer; it is
+ * gone once all are done. Everyone else sees the next of four.
  */
-function SetupProgress({ hasCard, hasBudget, hasTxn }: { hasCard: boolean; hasBudget: boolean; hasTxn: boolean }) {
-  const { go, openAccount, addExpense } = useApp();
+function SetupProgress({ hasCard, hasBudget, hasTxn, className = "" }: { hasCard: boolean; hasBudget: boolean; hasTxn: boolean; className?: string }) {
+  const { user, version, go, openAccount, addExpense } = useApp(), { focus, pay } = user.profile ?? {};
   const [push, setPush] = useState<boolean | null>(null);
   useEffect(() => { pushState().then((st) => setPush(st === "on")).catch(() => setPush(false)); }, []);
-  if (push === null) return null;
-  const steps = [
-    { done: hasCard, label: "Add your card", run: () => openAccount("new") },
-    { done: hasTxn, label: "Add your first expense", run: addExpense },
-    { done: hasBudget, label: "Set a monthly budget", run: () => go("plan") },
-    { done: push, label: "Turn on notifications", run: () => go("settings") },
-  ];
-  const done = steps.filter((x) => x.done).length, next = steps.find((x) => !x.done);
+  const auto = pay === "apple" || pay === "text";
+  const more = useLoad(async () => (focus ? { linked: auto ? await api("/automation").then((r) => r.sms.count + r.wallet.count > 0) : true, saved: focus === "save" ? await api("/goal").then((r) => (r.goal?.savedMinor ?? 0) > 0) : true, owns: focus === "invest" ? await api("/portfolio?quick=1").then((r) => (r.holdings ?? []).length > 0) : true } : null), [version, focus, auto]).data;
+  if (push === null || (focus && !more)) return null;
+  const card = { done: hasCard, icon: "card", label: "Add your card", run: () => openAccount("new") }, txn = { done: hasTxn, icon: "plus", label: "Add your first payment", run: addExpense },
+    budget = { done: hasBudget, icon: "pie", label: "Set a monthly budget", run: () => go("plan") }, bell = { done: push, icon: "bell", label: "Turn on notifications", run: () => { handOff("settings", "notify"); go("settings"); } };
+  const link = { done: !!more?.linked, icon: pay === "text" ? "chat" : "phone", label: pay === "text" ? "Connect your bank texts" : "Connect Apple Pay", run: () => { handOff("settings", "automation"); go("settings"); } };
+  const steps = !focus ? [card, txn, budget, bell]
+    : focus === "invest" ? [{ done: !!more?.owns, icon: "trend", label: "Add what you own", run: () => go("invest") }, bell]
+    : [...(auto ? [link] : []), ...(focus === "save" ? [{ done: !!more?.saved, icon: "plant", label: "Put the first money aside", run: () => go("plan") }] : []), txn, card, bell];
+  const done = steps.filter((x) => x.done).length, left = steps.filter((x) => !x.done), next = left[0];
   if (!next) return null;
-  return (
-    <button className="home-setup rise d2" onClick={next.run}>
-      <span className="sp-top"><b>Finish setting up</b><small>{done} of {steps.length} done</small></span>
-      <span className="sp-bar" aria-hidden="true">{steps.map((x, i) => <i key={i} className={x.done ? "on" : ""} />)}</span>
-      <span className="sp-next">Next: {next.label}<Icon name="chevron" /></span>
-    </button>
-  );
+  const head = <><span className="sp-top"><b>{focus ? "Getting started" : "Finish setting up"}</b><small>{done} of {steps.length} done</small></span>
+    <span className="sp-bar" aria-hidden="true">{steps.map((x, i) => <i key={i} className={i < done ? "on" : ""} />)}</span></>;
+  if (focus) return <section className={`home-setup rows rise d2 ${className}`} aria-label="Getting started" data-tour="todo">{head}<div>{left.slice(0, 3).map((x) => <button key={x.label} type="button" onClick={x.run}><Icon name={x.icon} /><span>{x.label}</span><Icon name="chevron" /></button>)}</div></section>;
+  return <button className="home-setup rise d2" onClick={next.run}>{head}<span className="sp-next">Next: {next.label}<Icon name="chevron" /></span></button>;
 }
 
 /**

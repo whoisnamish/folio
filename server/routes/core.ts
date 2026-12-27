@@ -4,6 +4,7 @@ import { all, get, run, insert, now, tx } from "../db.js";
 import { freshSession, HttpError, limit, normal, parseProfile, PASS_MAX, publicUser, type Profile, type User } from "../auth.js";
 import { ACCENTS } from "../../shared/accents.js";
 import { DEFAULT_THEME, isTheme } from "../../shared/cardThemes.js";
+import { FOCUSES, GOAL_KINDS, MAX_PLACES, PAYS } from "../../shared/focus.js";
 import { MAX_WATCH, SYMBOL_RE } from "../../shared/tradingview.js";
 import { randomToken, sha256, verifyPassword } from "../crypto.js";
 import { CURRENCIES, convertMinor, fromMinor, toMinor } from "../../shared/money.js";
@@ -129,10 +130,14 @@ core.patch("/me", h(async (req, res) => {
     const list = (v: unknown, allowed: string[]) => (Array.isArray(v) ? [...new Set(v.map(String))].filter((x) => allowed.includes(x)) : undefined);
     const p = b.profile;
     const goals = list(p.goals, GOALS), incomes = list(p.incomes, INCOMES), problems = list(p.problems, PROBLEMS);
+    const one = <T extends string>(v: unknown, allowed: readonly T[]) => allowed.find((x) => x === v);
+    const focus = one(p.focus, FOCUSES), goalKind = one(p.goalKind, GOAL_KINDS), pay = one(p.pay, PAYS);
+    const places = Array.isArray(p.places) ? [...new Set(p.places.filter((x: unknown) => typeof x === "string").map((x: string) => x.trim().slice(0, 40)))].filter(Boolean).slice(0, MAX_PLACES) as string[] : undefined;
     const spend = Number(p.spendMinor);
     profile = {
       ...profile,
       ...(goals ? { goals } : {}), ...(incomes ? { incomes } : {}), ...(problems ? { problems } : {}),
+      ...(focus ? { focus } : {}), ...(goalKind ? { goalKind } : {}), ...(pay ? { pay } : {}), ...(places ? { places } : {}),
       ...(Number.isFinite(spend) && spend > 0 && spend < 1e13 ? { spendMinor: Math.round(spend) } : {}),
       ...(p.setupStep !== undefined ? { setupStep: Math.max(0, Math.min(20, Math.trunc(Number(p.setupStep)) || 0)) } : {}),
       ...(p.setupDone !== undefined ? { setupDone: !!p.setupDone } : {}),

@@ -12,6 +12,7 @@ import { formatMoney } from "../format.ts";
 import type { Feature, Film, News } from "../../shared/releases.ts";
 import { Btn, IconBtn } from "./controls.tsx";
 import { haptic } from "./haptics.ts";
+import { FLAP } from "./Folder.tsx";
 import { Icon } from "./Icon.tsx";
 import { useBackCloses } from "./kit.tsx";
 import { newsSeen } from "./newsSeen.ts";
@@ -61,6 +62,10 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
   budget: (l) => <Mini art={<Art look={PAGE_LOOKS.gold} seed={PAGE_LOOKS.gold.seed} className="nw-art" />}>
     <b className="nw-num up">{l.safe}</b><small className="nw-say">left this month</small><div className="nw-bar"><i /></div><Dots />
   </Mini>,
+  /** Payments drop into the folder, one after another. */
+  start: (l) => <div className="nw-sc nw-start"><div className="folder3 m-folder"><div className="f-back" /><div className="f-papers"><div className="f-paper front"><Real card={l.card} /></div></div>
+    {["starbucks.svg", "lawson.png", "uniqlo.png"].map((n, i) => <span key={n} style={{ ["--n" as string]: i }}><Logo name={n} /></span>)}
+    <div className="f-flap"><svg className="f-rim" viewBox="0 0 100 64" preserveAspectRatio="none"><path d={FLAP} /></svg><div className="f-body"><div className="k">Welcome to</div><div className="v">Folio</div></div></div></div></div>,
   /** One card turns into another, and another, as its dots are tapped. */
   studio: () => <div className="nw-sc nw-st">
     <div className="nw-st-card">{STUDIO.map((n, i) => { const p = PRESETS.find((x) => x.name === n)!; return <Art key={n} look={p.look} seed={8063 + i * 977} className={`nw-st-art n${i}`} />; })}<i /></div>
@@ -136,7 +141,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   const next = () => setAt((i) => Math.min(pages.length - 1, i + 1));
   const lastStep = step === steps;
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
-  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
+  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
     <div ref={dim} className="nw-dim" onClick={() => close()} />
     <div ref={box} className={`nw-card ${held ? "held" : ""}`} role="dialog" aria-modal="true" aria-label="What's new" tabIndex={-1}>

@@ -14,6 +14,7 @@ import { haptic } from "../ui/haptics.ts";
 import { Segmented, Sheet, toast, useLoad, useMedia, useSheetClose } from "../ui/kit.tsx";
 import { Btn } from "../ui/controls.tsx";
 import { Pill, PillSelect } from "../ui/Pills.tsx";
+import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 import { markAdded, Odometer } from "../ui/parts.tsx";
 import { takeHandoff } from "../ui/prefs.ts";
 import { addDay } from "./sheets.tsx";
@@ -232,6 +233,10 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
         <input className="xp-name" value={f.merchant} maxLength={80} onChange={(e) => setF({ ...f, merchant: e.target.value })} onFocus={focusIn} onBlur={focusOut} onKeyDown={blur} enterKeyHint="done"
           aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"} placeholder={f.type === "refund" ? "Who gave it back?" : cash ? "Cash withdrawal" : f.type === "transfer" ? "What for?" : f.type === "income" ? "Who paid you?" : "Where?"} />
       </div>
+      {/* The places they said they go to: one tap instead of typing. */}
+      {f.type === "expense" && !!user.profile?.places?.length && <div className="ad-line ad-places" role="group" aria-label="Your places" data-no-pull>
+        {user.profile.places.map((p) => <button key={p} type="button" className="xp-pill" aria-pressed={f.merchant === p} onClick={() => { haptic("selection"); setF({ ...f, merchant: f.merchant === p ? "" : p }); }}><MerchantLogo merchant={p} fallback={null} />{p}</button>)}
+      </div>}
       {!rest ? <div className="ad-line" aria-hidden="true" /> : <div className={`ad-line ad-meta ad-in ${f.type === "transfer" ? "two" : ""}`} data-no-pull>
         <button type="button" className="xp-pill" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" />Paste a message</button>
         {mixed && f.type !== "transfer" && currency}

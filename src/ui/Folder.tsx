@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { reducedMotion } from "./spring.ts";
 import type { Account } from "../api.ts";
+import { Icon } from "./Icon.tsx";
 import { WalletCard } from "./WalletCard.tsx";
 
 /**
@@ -8,8 +9,8 @@ import { WalletCard } from "./WalletCard.tsx";
  * Cards stand in the folder like papers; the front card is the chosen one. Tapping a card behind
  * brings it forward; tapping the front card opens it. The flap's frosted glass blurs whatever is behind.
  */
-export function Folder({ cards, frontId, onPick, onOpen, onFlap, masked, children, className = "" }: {
-  cards: Account[]; frontId: number | null; onPick: (id: number) => void; onOpen: (a: Account) => void; masked: boolean; /** Tapping the folder itself, anywhere that isn't a button. */ onFlap?: () => void; children: ReactNode; className?: string;
+export function Folder({ cards, frontId, onPick, onOpen, onFlap, masked, children, className = "", empty }: {
+  cards: Account[]; frontId: number | null; onPick: (id: number) => void; onOpen: (a: Account) => void; masked: boolean; /** Tapping the folder itself, anywhere that isn't a button. */ onFlap?: () => void; children: ReactNode; className?: string; /** What a folder without cards has in it. */ empty?: { label: string; onClick: () => void };
 }) {
   const front = cards.find((a) => a.id === frontId) ?? cards[0];
   // Up to three papers: the two behind fan out slightly, the front one sits lowest.
@@ -45,9 +46,10 @@ export function Folder({ cards, frontId, onPick, onOpen, onFlap, masked, childre
             </div>
           );
         })}
+        {!front && empty && <div className="f-paper front"><button type="button" className="f-empty" onClick={empty.onClick}><Icon name="plus" />{empty.label}</button></div>}
       </div>
       <div className="f-flap" onClick={(e) => { if (onFlap && e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest("button, select, label, input")) onFlap(); }}>
-        {onFlap && <button className="sr" onClick={onFlap}>All cards</button>}
+        {onFlap && front && <button className="sr" onClick={onFlap}>All cards</button>}
         <svg className="f-rim" viewBox="0 0 100 64" preserveAspectRatio="none" aria-hidden="true"><path d={FLAP} /></svg>
         <div className="f-body">{children}</div>
       </div>

@@ -88,10 +88,10 @@ const ICLOUD: Record<"sms" | "wallet", string> = {
   sms: (import.meta as any).env?.VITE_SHORTCUT_SMS ?? "",
   wallet: (import.meta as any).env?.VITE_SHORTCUT_WALLET ?? "",
 };
-const NAME = { sms: "Folio Bank SMS", wallet: "Folio Apple Wallet" };
+export const NAME = { sms: "Folio Bank SMS", wallet: "Folio Apple Wallet" };
 /** The signed, ready-made shortcut served from public/shortcuts/, once one has been signed on a Mac. */
 const FILE = (kind: "sms" | "wallet") => `/shortcuts/${encodeURIComponent(NAME[kind])}.shortcut`;
-function usePreset(kind: "sms" | "wallet") {
+export function usePreset(kind: "sms" | "wallet") {
   const { data } = useLoad(async () => {
     if (ICLOUD[kind]) return ICLOUD[kind];
     try {

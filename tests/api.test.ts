@@ -191,6 +191,12 @@ test("first-run tour progress is saved and finishing marks the account onboarded
   const again = (await C("PATCH", "/me", { onboarded: false })).body.user;
   assert.equal(again.onboarded, false, "setup can be asked for again");
   assert.equal(again.tourStep, 0, "and starts from the welcome");
+  // What someone answers while starting is kept, and only what Folio knows.
+  const p = (await C("PATCH", "/me", { profile: { focus: "track", goalKind: "trip", pay: "apple", places: ["Starbucks", " Starbucks ", "", 7, "x".repeat(90), ...Array.from({ length: 12 }, (_, i) => `Shop ${i}`)] } })).body.user.profile;
+  assert.equal(p.focus, "track"); assert.equal(p.goalKind, "trip"); assert.equal(p.pay, "apple");
+  assert.equal(p.places.length, 8); assert.equal(p.places[0], "Starbucks"); assert.equal(p.places[1].length, 40);
+  const q = (await C("PATCH", "/me", { profile: { focus: "hacking", pay: { a: 1 }, setupStep: 2 } })).body.user.profile;
+  assert.equal(q.focus, "track", "an unknown answer changes nothing"); assert.equal(q.pay, "apple"); assert.equal(q.setupStep, 2);
 });
 
 const D = client(); // shared by the tests below (sign-ups are rate-limited)

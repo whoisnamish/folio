@@ -49,9 +49,10 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   return r!.data as T;
 }
 
+import type { Focus, GoalKind, Pay } from "../shared/focus.ts";
 import type { News } from "../shared/releases.ts";
 export interface User { id: number; email: string; name: string; baseCurrency: string; monthlyBudgetMinor: number | null; alertThreshold: number; lastReviewedAt: string; hasIngestToken: boolean; onboarded: boolean; tourStep: number;
-  avatar?: string | null; accent: string; marketSymbols: string[]; notify: Record<"budget" | "scholarship" | "card" | "transactions" | "daily" | "weekly" | "investing" | "updates" | "quiet", boolean>; news?: News | null; profile: { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; setupStep?: number; setupDone?: boolean; gesturesSeen?: boolean; newsSeen?: string } }
+  avatar?: string | null; accent: string; marketSymbols: string[]; notify: Record<"budget" | "scholarship" | "card" | "transactions" | "daily" | "weekly" | "investing" | "updates" | "quiet", boolean>; news?: News | null; profile: { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; focus?: Focus; places?: string[]; goalKind?: GoalKind; pay?: Pay; setupStep?: number; setupDone?: boolean; gesturesSeen?: boolean; newsSeen?: string } }
 export interface Account { id: number; kind: string; bank: string | null; name: string; cardType: string | null; last4: string | null; currency: string; balanceMinor: number | null; balanceAsOf: string | null; balanceSource: string | null; theme: string;
   /** What the card shows under its balance. */ cardLine?: "auto" | "cycle" | "topup" | "updated"; statementDay?: number | null; dueDay?: number | null; lastTopup?: string | null }
 export interface Category { id: number; key: string | null; name: string; icon: string; slot: number; kind: string; budgetMinor: number | null }

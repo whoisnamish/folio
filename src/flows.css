@@ -13,22 +13,6 @@
 .ob-dots i { width: 7px; height: 7px; border-radius: 4px; background: var(--fill-strong); transition: width 300ms cubic-bezier(0.2, 0.9, 0.25, 1), background 0.3s var(--ease-out); }
 .ob-dots i.done { background: var(--label-3); }
 .ob-dots i.on { width: 22px; background: var(--label); }
-.grad-words > span, .grad-words span { background: linear-gradient(100deg, var(--g1) 5%, var(--g2) 45%, var(--g3) 95%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.tour-veil { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 24px; background: rgba(4, 4, 8, 0.58); animation: veil-in 300ms var(--ease-out) both; color: #fff; }
-.tour-welcome { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; max-width: 520px; }
-.tour-welcome .logo-loader { margin-bottom: 14px; filter: drop-shadow(0 8px 30px rgba(32, 183, 201, 0.35)); animation: logo-rise 300ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.tour-hero { font-size: clamp(40px, 11vw, 64px); line-height: 1.05; font-weight: 800; letter-spacing: -0.045em; }
-.tour-hero.small { font-size: clamp(32px, 8.5vw, 48px); }
-.tour-sub { font-size: 17px; line-height: 24px; color: rgba(255, 255, 255, 0.72); margin-top: 6px; }
-.tour-start { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 30px; opacity: 0; transform: translateY(16px) scale(0.96); pointer-events: none; transition: opacity 300ms var(--ease-out), transform 300ms cubic-bezier(0.25, 1, 0.5, 1); }
-.tour-start.in { opacity: 1; transform: none; pointer-events: auto; }
-.tour-veil .tour-start.in[style] { animation: start-in 300ms cubic-bezier(0.25, 1, 0.5, 1) both; }
-.tour-cta { min-height: 56px; min-width: 220px; padding: 0 32px; border-radius: 28px; font-size: 17px; font-weight: 600; color: #0b0b0d; background: #fff; box-shadow: 0 10px 40px rgba(255, 255, 255, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.4) inset; }
-.tour-cta:active { transform: scale(0.97); }
-.tour-later { color: rgba(255, 255, 255, 0.7); opacity: 1; }
-.tour-check { width: 84px; height: 84px; margin-bottom: 12px; fill: none; stroke: url(#tour-g); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
-.tour-check circle { stroke-dasharray: 176; stroke-dashoffset: 176; animation: draw 300ms cubic-bezier(0.65, 0, 0.35, 1) 0.1s forwards; }
-.tour-check path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw 300ms cubic-bezier(0.65, 0, 0.35, 1) 300ms forwards; }
 .tour-layer { position: fixed; inset: 0; z-index: 70; }
 .tour-catch { position: absolute; inset: 0; }
 .tour-spot { position: fixed; pointer-events: none; box-shadow: 0 0 0 200vmax rgba(3, 3, 8, 0.66); transition: top 300ms var(--ease-in-out), left 300ms var(--ease-in-out), width 300ms var(--ease-in-out), height 300ms var(--ease-in-out), border-radius 300ms var(--ease-out); animation: spot-in 300ms var(--ease-out) both; }
@@ -58,7 +42,6 @@
 .tour-spot::before { animation: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 26px 4px rgba(255, 255, 255, 0.34), inset 0 0 18px rgba(255, 255, 255, 0.12); }
 .tour-spot::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; box-shadow: 0 0 40px 10px rgba(255, 255, 255, 0.22); opacity: 0; animation: glow-breathe 2.4s var(--ease-in-out) infinite alternate; }
 .tour-spot.none::after { display: none; }
-.tour-veil { animation: tour-fade 300ms var(--ease-out) both; }
 
 @media (prefers-reduced-motion: reduce) {
   .tour-spot::after { animation: none; }
@@ -67,11 +50,10 @@
 .tour-dim { position: fixed; inset: 0; pointer-events: none; opacity: 0.66; animation: tour-fade 300ms var(--ease-out) both; }
 .dim-panel { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; background: #000; transform-origin: 0 0; }
 .dim-corner { position: absolute; left: 0; top: 0; }
-.setup.leaving, .tour-veil.leaving, .tour-layer.leaving { animation: overlay-out 300ms cubic-bezier(0.32, 0.72, 0, 1) both; pointer-events: none; }
+.tour-layer.leaving { animation: overlay-out 300ms cubic-bezier(0.32, 0.72, 0, 1) both; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
-  .setup.leaving, .tour-veil.leaving, .tour-layer.leaving { animation: overlay-fade 0.25s var(--ease-out) both; }
+  .tour-layer.leaving { animation: overlay-fade 0.25s var(--ease-out) both; }
 }
-.tour-veil.leaving { background: rgba(4, 4, 8, 0.82); }
 @keyframes veil-in { from { opacity: 0; } }
 @keyframes logo-rise { from { opacity: 0; transform: translateY(14px) scale(0.9); } }
 @keyframes start-in { from { opacity: 0; transform: translateY(16px) scale(0.96); } }
@@ -87,3 +69,15 @@
 @keyframes overlay-fade { to { opacity: 0; } }.tour-fade { animation: tour-fade 300ms var(--ease-out) 220ms backwards; } @keyframes tour-fade { from { opacity: 0; } }
 
 /* "Add expense": the bank message comes first; manual entry sits quietly under a hairline. */
+
+/* Setting up covers everything; Home is drawn unseen behind it. */
+.setup-open .app { visibility: hidden; } .setup-open .toast { z-index: 95; }
+
+/* typing reveal: each letter appears at its moment, with no layer for each letter */
+.typed .tw { display: inline-block; white-space: nowrap; }
+.typed .tc { visibility: hidden; animation: type-in 0s linear forwards; }
+@keyframes type-in { to { visibility: visible; } }
+.typed .caret { display: inline-block; width: 0.08em; height: 0.95em; margin-left: 0.06em; vertical-align: -0.1em; border-radius: 2px; background: currentColor; opacity: 0;
+  animation: caret-blink 1s steps(1) var(--typed-end) 2 forwards, caret-off 300ms var(--ease-out) calc(var(--typed-end) + 2s) forwards; }
+@keyframes caret-blink { 0% { opacity: 0.85; } 50% { opacity: 0; } 100% { opacity: 0.85; } }
+@keyframes caret-off { to { opacity: 0; } }

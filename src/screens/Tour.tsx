@@ -1,22 +1,18 @@
 /**
- * First-run welcome and guided tour.
- *  1. Welcome — "Welcome to Folio" over the live, blurred dashboard; after 5 s, Start Setup.
- *  2. Tour — a spotlight glides between the main components, dims everything else and outlines the
- *     current one with a soft breathing glow; a panel explains it, with Back / Next / Skip tour.
- *  3. Done — a personalised "You're all set" screen.
+ * The guide. A spotlight glides between parts of the app, dims everything else and outlines the current one; a panel explains it.
+ *  - "first", straight after setting up: two or three stops, in words that fit what matters to them. Trying the + for real is
+ *    one of them; the guide steps aside for it (`aside`) and carries on afterwards.
+ *  - "replay", from Get help: the whole app.
  * Progress is saved to the account (tour_step), so a reload resumes where the user left off.
  */
 import { Btn } from "../ui/controls.tsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, useSpring, useTransform, type MotionValue } from "motion/react";
+import type { Focus } from "../../shared/focus.ts";
 import { api } from "../api.ts";
 import { useApp, type Tab } from "../ctx.ts";
-import { TextEffect } from "@/components/ui/text-effect";
-import { LogoLoader } from "../ui/Logo.tsx";
-import { Reveal } from "../ui/Reveal.tsx";
 import { Typed } from "../ui/Typed.tsx";
 import { reducedMotion } from "../ui/spring.ts";
-import { formatMoney } from "../format.ts";
 import { useLeave } from "../ui/kit.tsx";
 
 interface Step { id: string; tab: Tab; planView?: "budget" | "income"; only?: "desktop" | "phone"; title: string; body: string }
@@ -33,7 +29,18 @@ const ALL_STEPS: Step[] = [
   { id: "invest", tab: "invest", title: "Your investments", body: "Add the shares you own to see today's value, gains and losses. Market shows the indices, the day's movers and any NSE share." },
   { id: "profile", tab: "settings", title: "Profile and settings", body: "Notifications, automation, statements and privacy live here. You can replay this tour from Get help at any time." },
 ];
-const WELCOME_MS = 5000;
+const FIRST: Record<Focus, [string, string]> = {
+  track: ["This is your Folio", "Every payment lands here. The number is what went out this month."],
+  budget: ["This is your Folio", "Every payment lands here. Under it: what you can still spend."],
+  save: ["This is your Folio", "The number is what you've put aside so far."],
+  cards: ["Your cards live here", "Tap one to see its month, its bill and its payments."],
+  invest: ["Your shares live here", "Tap the folder for today's prices."],
+};
+const firstSteps = (focus: Focus, desktop: boolean, places: boolean): Step[] => [
+  { id: "cards", tab: "home", title: FIRST[focus][0], body: FIRST[focus][1] },
+  ...(desktop || focus === "invest" ? [] : [{ id: "add", tab: "home" as Tab, title: "Add one yourself", body: places ? "Type the amount, tap a place, save. Try it now." : "Type the amount, say where, save. Try it now." }]),
+  { id: "todo", tab: "home" as Tab, title: "What's left", body: "Do these whenever you like. The list goes away once it's done." },
+];
 /** The spotlight glides between targets on a spring (no overshoot to speak of), and keeps its velocity
  *  when the target changes mid-flight — e.g. while the page scrolls the next section into view. */
 const GLIDE = { visualDuration: 0.5, bounce: 0 };
@@ -45,18 +52,16 @@ const PAD = 8;
 
 type Rect = { top: number; left: number; width: number; height: number; radius: number };
 
-export function Tour({ tab, mode, start, onClose }: { tab: Tab; mode: "first" | "replay"; start: number; onClose: () => void }) {
-  const { user, setUser, go, openImport, accounts } = useApp();
-  const first = user.name.split(" ")[0];
+export function Tour({ tab, mode, start, aside = false, onClose }: { tab: Tab; mode: "first" | "replay"; start: number; /** Something else is open on top: wait. */ aside?: boolean; onClose: () => void }) {
+  const { user, setUser, go } = useApp();
   // Only the parts this person said they care about in setup (everything, for accounts set up before it).
   const goals = user.profile?.goals ?? [], incomes = user.profile?.incomes ?? [], answered = !!user.profile?.setupDone;
   const isDesktop = typeof matchMedia !== "undefined" && matchMedia("(min-width: 900px)").matches;
-  const STEPS = ALL_STEPS.filter((x) => (!x.only || (x.only === "desktop") === isDesktop)).filter((x) =>
+  const short = mode === "first";
+  const STEPS = short ? firstSteps(user.profile?.focus ?? "track", isDesktop, !!user.profile?.places?.length) : ALL_STEPS.filter((x) => (!x.only || (x.only === "desktop") === isDesktop)).filter((x) =>
     x.id === "income" ? !answered || goals.includes("scholarship") || incomes.some((i) => i !== "none")
     : x.id === "invest" ? !answered || goals.includes("investing") : true);
-  const [phase, setPhase] = useState<"welcome" | "tour" | "done">(start === 0 ? "welcome" : "tour");
   const [step, setStep] = useState(Math.min(Math.max(start - 1, 0), STEPS.length - 1));
-  const [ready, setReady] = useState(false); // welcome: Start Setup shown after 5 s
   const [rect, setRect] = useState<Rect | null>(null);
   const [panelPos, setPanelPos] = useState<{ top: number; left: number } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -81,13 +86,6 @@ export function Tour({ tab, mode, start, onClose }: { tab: Tab; mode: "first" | 
     api("/me", { method: "PATCH", body }).then((r) => { if ((body as any).onboarded) setUser(r.user); }).catch(() => {});
   }, [mode, setUser]);
 
-  // ---- welcome: hold for five seconds, then offer Start Setup
-  useEffect(() => {
-    if (phase !== "welcome") return;
-    const t = setTimeout(() => setReady(true), WELCOME_MS);
-    return () => clearTimeout(t);
-  }, [phase]);
-
   // ---- measure the current target and keep the spotlight on it while scrolling / resizing
   // While the page scrolls a section into view, the spotlight is already gliding to where that section
   // will end up; following it mid-scroll would make the light swing past and come back.
@@ -105,7 +103,6 @@ export function Tour({ tab, mode, start, onClose }: { tab: Tab; mode: "first" | 
   }, []);
 
   useLayoutEffect(() => {
-    if (phase !== "tour") return;
     const s = STEPS[step];
     let cancelled = false, raf = 0;
     target.current = null;
@@ -137,10 +134,9 @@ export function Tour({ tab, mode, start, onClose }: { tab: Tab; mode: "first" | 
     raf = requestAnimationFrame(find);
     return () => { cancelled = true; cancelAnimationFrame(raf); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, step]);
+  }, [step]);
 
   useEffect(() => {
-    if (phase !== "tour") return;
     let raf = 0;
     const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure); };
     addEventListener("scroll", on, { passive: true });
@@ -149,112 +145,60 @@ export function Tour({ tab, mode, start, onClose }: { tab: Tab; mode: "first" | 
     if (target.current) ro.observe(target.current);
     const poll = setInterval(on, 400); // content inside the target may still be loading
     return () => { removeEventListener("scroll", on); removeEventListener("resize", on); ro.disconnect(); clearInterval(poll); cancelAnimationFrame(raf); };
-  }, [phase, step, measure, rect === null]);
+  }, [step, measure, rect === null]);
 
   // ---- place the explanation below the spotlight, or above it, whichever has room
   useLayoutEffect(() => {
-    if (phase !== "tour") return;
     const ph = panel.current?.offsetHeight ?? 240, pw = Math.min(420, innerWidth - 32);
     if (!rect) { setPanelPos({ top: (innerHeight - ph) / 2, left: (innerWidth - pw) / 2 }); return; }
     const below = rect.top + rect.height + 16, above = rect.top - 16 - ph;
     const top = below + ph <= innerHeight - 16 ? below : above >= 16 ? above : innerHeight - ph - 16;
     const left = Math.min(Math.max(16, rect.left + rect.width / 2 - pw / 2), innerWidth - pw - 16);
     setPanelPos({ top, left });
-  }, [rect, phase, step]);
+  }, [rect, step]);
 
-  useEffect(() => { if (phase === "tour") panel.current?.focus({ preventScroll: true }); }, [phase, step]);
+  useEffect(() => { panel.current?.focus({ preventScroll: true }); }, [step]);
 
   // ---- navigation
-  const startTour = () => { setPhase("tour"); setStep(0); save({ tourStep: 1 }); };
   const next = () => {
     if (step < STEPS.length - 1) { setStep(step + 1); save({ tourStep: step + 2 }); }
-    else {
-      save({ onboarded: true, tourStep: 0 }); go("home");
-      setPhase("done");
-    }
+    else skip();
   };
   const back = () => { if (step > 0) { setStep(step - 1); save({ tourStep: step }); } };
   // Leaving fades the tour away while the page settles in, rather than removing it at once.
   const exit = useLeave(false);
   const skip = () => { save({ onboarded: true, tourStep: 0 }); go("home"); exit.leave(onClose); };
-  const finish = (importNow?: boolean) => exit.leave(() => { onClose(); if (importNow) setTimeout(() => openImport(), 200); });
+  // The + was tried: on to the next stop as soon as its window is gone.
+  const tried = useRef(false);
+  useEffect(() => { if (aside) { tried.current = true; return; } if (!tried.current) return; tried.current = false; const t = setTimeout(() => { if (STEPS[step]?.id === "add") next(); }, 350); return () => clearTimeout(t); }, [aside]);
   const leaveCls = exit.leaving ? " leaving" : "";
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (phase === "tour") {
-        if (e.key === "ArrowRight") next();
-        else if (e.key === "ArrowLeft") back();
-        else if (e.key === "Escape") skip();
-      } else if (phase === "welcome" && ready && e.key === "Enter") startTour();
+      if (aside) return;
+      if (e.key === "ArrowRight") next();
+      else if (e.key === "ArrowLeft") back();
+      else if (e.key === "Escape") skip();
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   });
 
   // ---- render
-  if (phase === "welcome") {
-    return (
-      <div className={`tour-veil${leaveCls}`} role="dialog" aria-modal="true" aria-label="Welcome to Folio" onAnimationEnd={exit.onAnimationEnd}>
-        <div className="tour-welcome">
-          <LogoLoader size={96} />
-          <h1 className="tour-hero">
-            <Reveal text="Welcome to " delay={0.15} />
-            <Reveal text="Folio" className="grad-words" delay={0.35} />
-          </h1>
-          <TextEffect per="word" preset="fade" delay={0.6} className="tour-sub">{`Hi ${first}. Here's a quick look around.`}</TextEffect>
-          <div className={`tour-start ${ready ? "in" : ""}`} aria-hidden={!ready}>
-            <Btn className="btn tour-cta" onClick={startTour} disabled={!ready} tabIndex={ready ? 0 : -1}>Start Setup</Btn>
-            <Btn className="btn plain small tour-later" onClick={skip} disabled={!ready} tabIndex={ready ? 0 : -1}>Not now</Btn>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (phase === "done") {
-    // Personal: what they set up, and the next step that fits what they said they care about.
-    const cards = accounts.filter((a) => a.kind === "card" || a.kind === "bank");
-    const budget = user.monthlyBudgetMinor != null ? formatMoney(user.monthlyBudgetMinor, user.baseCurrency).replace(/\.00$/, "") : null;
-    const firstCard = cards[0] ? `${cards[0].bank ?? cards[0].name}${cards[0].last4 ? ` ••${cards[0].last4}` : ""}` : null;
-    const line =
-      cards.length === 0 ? "Bring in your bank messages and your cards and spending appear by themselves."
-      : goals.includes("budget") && budget ? `Your ${budget} budget is ready. Bring in your bank messages and every purchase from ${firstCard} counts toward it.`
-      : goals.includes("scholarship") ? "Add your scholarship in Plan → Income, then bring in your bank messages so every payment is matched."
-      : goals.includes("investing") ? `Add your shares in Invest, and bring in messages from ${firstCard} to see where your money goes.`
-      : `Bring in your bank messages from ${firstCard} and Folio sorts every purchase for you.`;
-    const personal = { line, chips: [budget && `${budget} a month`, `${cards.length} ${cards.length === 1 ? "card" : "cards"}`, user.baseCurrency].filter(Boolean) as string[] };
-    return (
-      <div className={`tour-veil${leaveCls}`} role="dialog" aria-modal="true" aria-label="Setup complete" onAnimationEnd={exit.onAnimationEnd}>
-        <div className="tour-welcome">
-          <svg className="tour-check" viewBox="0 0 64 64" aria-hidden="true">
-            <defs><linearGradient id="tour-g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" style={{ stopColor: "var(--g1)" }} /><stop offset="0.5" style={{ stopColor: "var(--g2)" }} /><stop offset="1" style={{ stopColor: "var(--g3)" }} /></linearGradient></defs>
-            <circle cx="32" cy="32" r="28" />
-            <path d="M20 33l8 8 16-17" />
-          </svg>
-          <h1 className="tour-hero small"><Reveal text="You're all set, " delay={0.15} /><Reveal text={`${first}!`} className="grad-words" delay={0.3} /></h1>
-          <TextEffect per="word" preset="fade" delay={0.45} className="tour-sub">{personal.line}</TextEffect>
-          {personal.chips.length > 0 && <div className="setup-summary tour-chips">{personal.chips.map((c) => <span key={c} className="badge">{c}</span>)}</div>}
-          <div className="tour-start in" style={{ animationDelay: "1.4s" }}>
-            <Btn className="btn tour-cta" onClick={() => finish(true)}>Import bank messages</Btn>
-            <Btn className="btn plain small tour-later" onClick={() => finish()}>Start using Folio</Btn>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const s = STEPS[step];
+  const s = STEPS[step], last = step === STEPS.length - 1;
+  if (aside) return null;
   return (
     <div className={`tour-layer${leaveCls}`} role="dialog" aria-modal="true" aria-label={`Tour: ${s.title}`} onAnimationEnd={exit.onAnimationEnd}>
       {/* Blocks the app underneath; the spotlight's shadow does the dimming. */}
-      <div className="tour-catch" />
+      <div className="tour-catch" onClick={(e) => { // the + under the light is the real one
+        if (s.id === "add" && short && rect && e.clientX > rect.left && e.clientX < rect.left + rect.width && e.clientY > rect.top && e.clientY < rect.top + rect.height) document.querySelector<HTMLElement>('[data-tour="add"]')?.click();
+      }} />
       <Dim x={sx} y={sy} w={sw} h={sh} radius={rect?.radius ?? 20} />
       <motion.div className={`tour-spot ${rect ? "" : "none"}`} style={{ x: sx, y: sy, width: sw, height: sh, borderRadius: sr }} aria-hidden="true" />
       <motion.div className="tour-panel" ref={panel} tabIndex={-1} style={{ x: px, y: py, opacity: panelPos ? 1 : 0 }}>
         <div className="between">
           <span className="eyebrow">Step {step + 1} of {STEPS.length}</span>
-          <Btn className="btn plain small" style={{ minHeight: 28 }} onClick={skip}>Skip tour</Btn>
+          <Btn className="btn plain small" style={{ minHeight: 28 }} onClick={skip}>{short ? "Skip" : "Skip tour"}</Btn>
         </div>
         <div className="tour-copy" key={s.id} aria-live="polite">
           <h1 className="tour-title"><Typed text={s.title} speed={20} delay={60} /></h1>
@@ -264,7 +208,7 @@ export function Tour({ tab, mode, start, onClose }: { tab: Tab; mode: "first" | 
           <div className="ob-dots" aria-hidden="true">{STEPS.map((x, i) => <i key={x.id} className={i === step ? "on" : i < step ? "done" : ""} />)}</div>
           <div className="row" style={{ gap: 8 }}>
             <Btn className="btn gray small" onClick={back} disabled={step === 0}>Back</Btn>
-            <Btn className="btn primary small" onClick={next} autoFocus>{step === STEPS.length - 1 ? "Finish" : "Next"}</Btn>
+            <Btn className="btn primary small" onClick={next} autoFocus>{last ? (short ? "Done" : "Finish") : "Next"}</Btn>
           </div>
         </div>
       </motion.div>

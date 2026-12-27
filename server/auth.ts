@@ -1,3 +1,4 @@
+import type { Focus, GoalKind, Pay } from "../shared/focus.js";
 import type { Request, Response, NextFunction } from "express";
 import { newsFor } from "../shared/releases.js";
 import { all, get, run, insert, now, tx } from "./db.js";
@@ -33,7 +34,7 @@ export function notifyPrefs(raw: string | null | undefined): NotifyPrefs {
 
 /** First-run setup answers, as stored. Unknown keys are dropped. */
 /** problems: what the person said gets in the way (asked before sign-up); spendMinor: their rough monthly spending. */
-export interface Profile { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; setupStep?: number; setupDone?: boolean; gesturesSeen?: boolean; /** The newest update shown (shared/releases.ts). */ newsSeen?: string }
+export interface Profile { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; /** What matters most to them, asked first of all. */ focus?: Focus; places?: string[]; goalKind?: GoalKind; pay?: Pay; setupStep?: number; setupDone?: boolean; gesturesSeen?: boolean; /** The newest update shown (shared/releases.ts). */ newsSeen?: string }
 export function parseProfile(raw: string | null | undefined): Profile {
   try { const p = raw ? JSON.parse(raw) : {}; return p && typeof p === "object" ? p : {}; } catch { return {}; }
 }

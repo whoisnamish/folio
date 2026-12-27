@@ -1,3 +1,4 @@
+import { GOAL_NAME } from "../../shared/focus.ts";
 import { Btn, IconBtn } from "../ui/controls.tsx";
 import { BigNumber, Choices, DatePill, FormDelete, FormTop, PillInput } from "../ui/Form.tsx";
 import { PillSelect } from "../ui/Pills.tsx";
@@ -370,7 +371,7 @@ function PaymentSheet({ source, payment, onClose }: { source: any; payment: any 
  * What's saved follows an account's balance, or is typed in.
  */
 function EmergencyGoal() {
-  const { version, accounts } = useApp();
+  const { version, accounts, user } = useApp(), name = user.profile?.goalKind ? GOAL_NAME[user.profile.goalKind] : "Emergency fund";
   const [editing, setEditing] = useState(false);
   const { data } = useLoad(() => api("/goal"), [version]);
   if (!data) return null;
@@ -378,11 +379,11 @@ function EmergencyGoal() {
   const done = g && g.savedMinor >= g.targetMinor;
   return (
     <>
-      <section className="card goal-card" aria-label="Emergency fund">
+      <section className="card goal-card" aria-label={name}>
         {g ? <>
           <Ring pct={Math.min(100, g.pct)} size={88}><b className="num">{usedPct(g.pct)}</b></Ring>
           <div className="grow" style={{ minWidth: 0 }}>
-            <div className="eyebrow">Emergency fund</div>
+            <div className="eyebrow">{name}</div>
             <div className="headline num">{m(g.savedMinor)} <span className="muted" style={{ fontWeight: 500 }}>of {m(g.targetMinor)}</span></div>
             <div className="footnote muted">
               {done ? "Goal reached. Well done." : `${m(g.targetMinor - g.savedMinor)} to go`}
@@ -394,14 +395,14 @@ function EmergencyGoal() {
         </> : <>
           <span className="goal-ic" aria-hidden="true"><Icon name="shield" /></span>
           <div className="grow" style={{ minWidth: 0 }}>
-            <div className="eyebrow">Emergency fund</div>
+            <div className="eyebrow">{name}</div>
             <div className="subhead">A buffer for the unexpected.</div>
             {data.suggestedMinor > 0 && <div className="footnote muted">Three months of your spending is about {m(data.suggestedMinor)}.</div>}
           </div>
           <Btn className="btn small" onClick={() => setEditing(true)}><Icon name="plus" />Set a goal</Btn>
         </>}
       </section>
-      {editing && <GoalSheet data={data} accounts={accounts} onClose={() => setEditing(false)} />}
+      {editing && <GoalSheet name={name} data={data} accounts={accounts} onClose={() => setEditing(false)} />}
     </>
   );
 }
@@ -410,7 +411,7 @@ function EmergencyGoal() {
 const coverage = (months: number) =>
   months >= 120 ? "over 10 years" : months >= 24 ? `${Math.floor(months / 12)} years` : `${months} month${months === 1 ? "" : "s"}`;
 
-function GoalSheet({ data, accounts, onClose }: { data: any; accounts: { id: number; name: string; currency: string; kind: string; last4: string | null }[]; onClose: () => void }) {
+function GoalSheet({ name, data, accounts, onClose }: { name: string; data: any; accounts: { id: number; name: string; currency: string; kind: string; last4: string | null }[]; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
   const { refresh } = useApp();
   const c = data.currency, g = data.goal;
@@ -428,8 +429,8 @@ function GoalSheet({ data, accounts, onClose }: { data: any; accounts: { id: num
     await api("/goal", { method: "DELETE" }); refresh(); sheet.dismiss();
   }
   return (
-    <Sheet closeRef={sheet.ref} title="Emergency fund" onClose={onClose} variant="plain">
-      <FormTop onClose={() => sheet.dismiss()} onSave={save} ok={Number(target) > 0} save="Save goal">Emergency fund</FormTop>
+    <Sheet closeRef={sheet.ref} title={name} onClose={onClose} variant="plain">
+      <FormTop onClose={() => sheet.dismiss()} onSave={save} ok={Number(target) > 0} save="Save goal">{name}</FormTop>
       <div className="xp-hero">
         <BigNumber before={symbolOf(c)} label={`Goal in ${c}`} value={target} onChange={setTarget} autoFocus={!g} />
         <p className="xp-under">to put aside</p>

@@ -302,6 +302,58 @@ test("sign-in: a wrong password says so; forgot password is offered", async () =
   await ctx.close();
 });
 
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
+/** A new visitor with nothing on the device, and the errors their page logs. */
+async function visitor(more: object = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: "dark", timezoneId: "Asia/Tokyo", ...more });
+  const page = await ctx.newPage(), errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
+  const tap = (name: string) => page.getByRole("button", { name, exact: true }).click(), pick = (name: string) => page.getByRole("radio", { name, exact: true }).click();
+  const join = async (email: string) => { await page.getByRole("button", { name: /(Continue with|Use) email/ }).click(); await page.getByLabel("Your name").fill("Mira"); await page.getByLabel("Email").fill(email); await page.getByLabel("Password").fill("correct horse battery"); await tap("Create account"); };
+  const me = () => page.request.get(`${API}/me`).then((r) => r.json()).then((r) => r.user);
+  await page.goto(BASE); await tap("Get started");
+  return { ctx, page, errors, tap, pick, join, me };
+}
+
+test("starting: places, sign-up, a real Apple Pay connection that survives a reload, and the folder on Home", async () => {
+  const v = await visitor({ userAgent: IPHONE, permissions: ["clipboard-read", "clipboard-write"] }), { page, tap } = v;
+  await v.pick("See where it goes"); await tap("Continue");
+  await page.locator('[data-place="Starbucks"]').click(); await tap("Continue");
+  await v.join("start-track@example.com");
+  await v.pick("Apple Pay"); await tap("Continue");
+  await tap("Add the shortcut"); await page.getByRole("button", { name: "Done, test it" }).waitFor();
+  const link = await page.evaluate(() => navigator.clipboard.readText()); assert.match(link, /\/api\/ingest\/wallet\/.+/);
+  await page.goto(BASE); await tap("Done, test it"); // back from the Shortcuts app, Folio opened anew
+  assert.equal((await fetch(link, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ merchant: "Starbucks", amount: "¥480", card: "Main card" }) })).status, 201);
+  await page.getByText("It works!").waitFor({ timeout: 9000 }); assert.match(await page.locator(".wl").innerText(), /¥480/);
+  await tap("Open my Folio"); await page.getByText("This is your Folio").waitFor({ timeout: 15000 });
+  assert.equal(await page.locator(".wl").count(), 0); assert.equal(await page.evaluate(() => document.documentElement.classList.contains("setup-open")), false);
+  assert.match(await page.locator(".app .folder3").innerText(), /Spent this month/); assert.equal(await page.locator(".app .folder3 .odo-wrap").first().getAttribute("aria-label"), "¥480");
+  await tap("Skip"); await sleep(700); await page.getByRole("button", { name: "Add a transaction" }).click();
+  await page.getByRole("group", { name: "Your places" }).getByRole("button", { name: "Starbucks" }).click(); assert.equal(await page.getByLabel("Merchant").inputValue(), "Starbucks");
+  const u = await v.me(); assert.equal(u.onboarded, true); assert.deepEqual(u.profile.places, ["Starbucks"]);
+  assert.deepEqual(v.errors, []); await v.ctx.close();
+});
+
+test("starting: a card made before signing up, and one bank text pasted without an iPhone", async () => {
+  const v = await visitor(), { page, tap } = v;
+  await v.pick("Keep my cards in order"); await tap("Continue");
+  await v.pick("Orbit"); await page.getByLabel("Bank").fill("Sample Bank"); await page.getByLabel("Last four digits").fill("1234"); await tap("Continue");
+  await v.join("start-cards@example.com"); await v.pick("Bank texts"); await tap("Continue");
+  await page.getByLabel("Bank text").fill("hello there"); await tap("Read it"); await page.getByRole("alert").waitFor();
+  await page.getByLabel("Bank text").fill(`Rs.480.00 spent on Sample Bank Card XX1234 at STARBUCKS on ${new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}`); await tap("Read it");
+  await page.getByText("It works!").waitFor(); await tap("Open my Folio"); await page.getByText("Your cards live here").waitFor({ timeout: 15000 });
+  const cards = (await (await page.request.get(`${API}/accounts`)).json()).accounts; assert.equal(cards.length, 1); assert.equal(cards[0].last4, "1234"); assert.match(cards[0].theme, /orbit/i);
+  assert.deepEqual(v.errors, []); await v.ctx.close();
+});
+
+test("starting: shares ask nothing about payments; a goal and a budget are set for you", async () => {
+  await Promise.all([
+    (async () => { const v = await visitor({ timezoneId: "Asia/Kolkata" }); await v.pick("Follow my shares"); await v.tap("Continue"); await v.tap("Apple"); await v.tap("Continue"); await v.join("start-invest@example.com"); await v.page.getByText("Your shares live here").waitFor({ timeout: 15000 }); const u = await v.me(); assert.deepEqual(u.marketSymbols, ["NSE:INFY", "NASDAQ:AAPL"]); assert.equal(u.baseCurrency, "INR"); assert.deepEqual(v.errors, []); await v.ctx.close(); })(),
+    (async () => { const v = await visitor(); await v.pick("Save for something"); await v.tap("Continue"); await v.tap("A laptop"); await v.tap("Continue"); await v.join("start-save@example.com"); await v.pick("Mostly cash"); await v.tap("Continue"); await v.page.getByText("This is your Folio").waitFor({ timeout: 15000 }); assert.match(await v.page.locator(".app .folder3").innerText(), /Saved for a laptop/); assert.ok((await (await v.page.request.get(`${API}/goal`)).json()).goal.targetMinor > 0); assert.deepEqual(v.errors, []); await v.ctx.close(); })(),
+    (async () => { const v = await visitor({ viewport: { width: 1280, height: 800 }, isMobile: false }); await v.pick("Spend less"); await v.tap("Continue"); await v.tap("Continue"); await v.join("start-budget@example.com"); await v.tap("Continue"); await v.tap("Do this on my iPhone"); await v.page.getByText("This is your Folio").waitFor({ timeout: 15000 }); assert.equal((await v.me()).monthlyBudgetMinor, 120000); assert.match(await v.page.locator(".app").innerText(), /Connect Apple Pay/); assert.deepEqual(v.errors, []); await v.ctx.close(); })(),
+  ]);
+});
+
 test("two people on one phone never see each other's cards, and an offline delete finishes later", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const a = await ctx.newPage(), H = { "X-Folio": "1" }, call = (m: "post" | "patch" | "get", u: string, data?: unknown) => a.request[m](`${BASE}/api${u}`, { headers: H, data }).then((r) => r.json());

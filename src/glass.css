@@ -121,6 +121,7 @@ div.add-pop.settled { background: rgb(var(--gw-solid) / 0.74); -webkit-backdrop-
 @media (prefers-reduced-motion: reduce) { div.add-pop { transform: none; transition: opacity 120ms linear, visibility 0s 120ms; } div.add-pop.open { transition: opacity 120ms linear; background: rgb(var(--gw-solid) / 0.74); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); } @starting-style { div.add-pop.open { transform: none; } } }
 @media (prefers-reduced-transparency: reduce) { div.add-pop, div.add-pop.settled { background: rgb(var(--gw-solid)); -webkit-backdrop-filter: none; backdrop-filter: none; } } :is(.add-pop, .sheet[data-layer="add"]) .ad { gap: 8px; } .sheet[data-layer="add"] .sheet-body { padding-bottom: 14px; }
 @media (max-height: 480px) { .add-pop { width: min(640px, calc(100vw - 24px)); } .sheet[data-layer="add"] { max-width: 640px; } :is(.add-pop, .sheet[data-layer="add"]) .ad-keys { grid-template-columns: repeat(6, 1fr); max-width: none; } :is(.add-pop, .sheet[data-layer="add"]) .ad-keys button { height: 36px; } }
+.ad .ad-places .mlogo { width: 26px; height: 26px; margin-left: -6px; border-radius: 50%; overflow: hidden; } .ad .ad-places .mlogo img { width: 100%; height: 100%; object-fit: cover; } .ad .ad-places [aria-pressed="true"] { background: var(--ink); color: var(--surface, #fff); }
 .ad .ad-line { display: flex; flex-wrap: nowrap; gap: 8px; margin: 0 -14px; padding: 1px 14px; overflow-x: auto; overscroll-behavior-x: contain; } .ad .ad-line > * { flex: none; max-width: 240px; white-space: nowrap; } .ad .ad-line.two > * { max-width: 164px; } .ad .xp-pill { background: rgb(127 127 127 / 0.14); box-shadow: none; color: inherit; }
 .ad .xp-pill > svg, .ad .xp-name, .ad .xp-amount, .ad .xp-amount span { color: inherit; } .ad .xp-name::placeholder { color: currentColor; opacity: 0.45; } :is(.add-pop, .sheet[data-layer="add"]) .ad-keys button { height: 50px; }
 :is(.add-pop, .sheet[data-layer="add"]) .xp-note { background: rgb(127 127 127 / 0.14); box-shadow: none; color: inherit; }
@@ -148,15 +149,9 @@ div.add-pop.settled { background: rgb(var(--gw-solid) / 0.74); -webkit-backdrop-
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .rm-row, .rm-dim, .gs-dim { transition: none; animation: none; } }
 
-/* ---- sign-up and setup: the same fields, on the night page */
-.ob { --ctl: var(--surf); --ink: var(--w); --ink-3: var(--g2); }
-.ob .gi, .ob .sel { height: 54px; } .ob .ob-ccy.sel, .ob .ob-more.sel { height: 44px; width: auto; min-width: 104px; } .ob-range .row { gap: 12px; } .ob-range .ob-ccy { flex: none; }
-.ob-line { display: flex; align-items: center; justify-content: space-between; padding-left: 18px; font-size: 16px; color: var(--g); }
 /* The eye next to Balance: small to look at, big enough to touch. */
 .m-folder .k button { position: relative; } .m-folder .k button::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 .lg-slider > * > :first-child:not(:only-child) > label, .lg-slider label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-/* A select that already has its words beside it (or says them itself) hides the library's label, for the eye only. */
-.sel:is(.ob-ccy, .ob-more) { min-height: 44px; } .sel:is(.ob-ccy, .ob-more) > :first-child:not(:only-child) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* A button beside a heading keeps its own ink: the heading's sky-coloured text is for plain links. */
 .sec-head > .gb { color: var(--ink); text-shadow: none; }
 /* ---- the main button at the foot of a sheet, and the round one beside it */

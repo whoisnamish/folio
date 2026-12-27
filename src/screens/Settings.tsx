@@ -22,7 +22,7 @@ export function Settings() {
   const { user, setUser, version, startTour, accounts, openDesign } = useApp();
   const theme = useTheme();
   const [cat, setCat] = useState<Category | "new" | null>(null);
-  const [sheet, setSheet] = useState<"display" | "security" | "help" | "categories" | "notify" | "privacy" | "automation" | null>(() => { return takeHandoff("settings") === "notify" ? "notify" : null; });
+  const [sheet, setSheet] = useState<"display" | "security" | "help" | "categories" | "notify" | "privacy" | "automation" | null>(() => { const to = takeHandoff("settings"); return to === "notify" || to === "automation" ? to : null; });
   const rules = useLoad(() => api("/categories"), [version]);
   const fx = useLoad(() => api("/fx"), [version]);
 

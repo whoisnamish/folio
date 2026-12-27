@@ -33,10 +33,9 @@ const withMotion = <P extends object>(load: () => Promise<ComponentType<P>>) => 
   const [C, { MotionScope }] = await Promise.all([load(), import("./ui/MotionScope.tsx")]);
   return (p: P) => <MotionScope><C {...p} /></MotionScope>;
 });
-/* Onboarding: only for people who aren't signed in. main.tsx starts downloading it at launch for them. */
-const Welcome = withMotion(() => import("./screens/Welcome.tsx").then((m) => m.Welcome));
+/* Onboarding, before and after there is an account. main.tsx starts downloading it at launch for whoever isn't signed in. */
+const Onboarding = later(() => import("./screens/Onboarding.tsx").then((m) => m.Onboarding));
 const Tour = withMotion(() => import("./screens/Tour.tsx").then((m) => m.Tour));
-const Setup = withMotion(() => import("./screens/Setup.tsx").then((m) => m.Setup));
 const Activity = withMotion(() => import("./screens/Activity.tsx").then((m) => m.Activity));
 const Plan = withMotion(() => import("./screens/Plan.tsx").then((m) => m.Plan));
 const Invest = withMotion(() => import("./screens/Invest.tsx").then((m) => m.Invest));
@@ -113,21 +112,25 @@ export function App() {
   const [txn, setTxn] = useState<{ t: Txn; edit: boolean } | null>(null);
   const [adding, setAdding] = useState<Adding | null>(null);
   const [lesson, setLesson] = useState(false);
+  // Setting up covers the app; it is uncovered by the setup's own last move (or here, should that never come).
+  const [setup, setSetup] = useState(false);
+  useLayoutEffect(() => { document.documentElement.classList.toggle("setup-open", setup); return () => document.documentElement.classList.remove("setup-open"); }, [setup]);
+  const newHere = useRef(false); if (setup) newHere.current = true; // enough to take in for one visit
+  const [tour, setTour] = useState<{ mode: "first" | "replay"; start: number } | null>(null);
   // Glass is drawn by the graphics chip and takes a moment to prepare: it waits until Home is up and quiet.
   const [settled, setSettled] = useState(false);
   useEffect(() => {
     if (!user) { setSettled(false); return; }
+    if (setup || tour) return; // nothing heavy while they are being shown around
     let idle = 0;
     const t = setTimeout(() => { const f = () => { bringGlass(); setSettled(true); }; const r = (window as any).requestIdleCallback; if (r) idle = r(f, { timeout: 3000 }); else f(); }, 1800);
     return () => { clearTimeout(t); if (idle) (window as any).cancelIdleCallback?.(idle); };
-  }, [user?.id]);
+  }, [user?.id, setup, !!tour]);
   const phone = useMedia("(max-width: 899px)");
   const [card, setCard] = useState<Account | null>(null);
   const [importing, setImporting] = useState<{ text?: string } | null>(null);
   const [account, setAccount] = useState<Account | "new" | null>(null);
   const [design, setDesign] = useState(false);
-  const [tour, setTour] = useState<{ mode: "first" | "replay"; start: number } | null>(null);
-  const [setup, setSetup] = useState<"first" | "replay" | null>(null);
   const [wallets, setWallets] = useState(false);
   const [collapsed, setCollapsed] = usePref<"0" | "1">("folio-side", "0");
   const [acctOpen, setAcctOpen] = usePref<"0" | "1">("folio-side-accts", "1");
@@ -165,19 +168,14 @@ export function App() {
   }, []);
 
   // A new account goes through setup first, then (if they want it) the tour.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!user || user.onboarded) return;
-    if (!user.profile?.setupDone) setSetup((s) => s ?? "first");
+    if (!user.profile?.setupDone) setSetup(true);
     else setTour((t) => t ?? { mode: "first", start: Math.max(1, user.tourStep) });
   }, [user?.id]);
-  const finishSetup = useCallback(({ tour: wantsTour, importNow }: { tour: boolean; importNow: boolean }) => {
-    const firstRun = setup === "first";
-    setSetup(null); setVersion((v) => v + 1); // Home was drawn before the answers were given
-    goRef.current("home");
-    if (wantsTour) setTimeout(() => setTour({ mode: firstRun ? "first" : "replay", start: 1 }), 350);
-    else if (firstRun) api("/me", { method: "PATCH", body: { onboarded: true, tourStep: 0 } }).then((r) => setUser(r.user)).catch(() => {});
-    if (importNow && !wantsTour) setTimeout(() => setImporting({}), 450);
-  }, [setup]);
+  // Home is drawn again with the answers while it is still covered; then the folder lands on it and the short tour starts.
+  const landing = useCallback(() => { if (tabRef.current !== "home") goRef.current("home"); setVersion((v) => v + 1); }, []);
+  const landed = useCallback(() => { setSetup(false); setTimeout(() => setTour({ mode: "first", start: 1 }), 650); }, []);
 
   useEffect(() => {
     api("/me").then((r) => applyIntro(r.user)).then((u) => setUser((old) => (old && JSON.stringify(old) === JSON.stringify(u) ? old : u)))
@@ -195,7 +193,7 @@ export function App() {
   // The three gestures, once, on a phone: after setup and the tour, when nothing else is open.
   const busy = !!(setup || tour || txn || adding || importing || account || design || card);
   useEffect(() => {
-    if (!user?.onboarded || user.profile?.gesturesSeen || busy || news || !matchMedia("(pointer: coarse) and (max-width: 899px)").matches) return;
+    if (!user?.onboarded || newHere.current || user.profile?.gesturesSeen || busy || news || !matchMedia("(pointer: coarse) and (max-width: 899px)").matches) return;
     const t = setTimeout(() => setLesson(true), 1400);
     return () => clearTimeout(t);
   }, [user?.id, user?.onboarded, user?.profile?.gesturesSeen, busy, news]);
@@ -294,7 +292,7 @@ export function App() {
   const page = useMemo(() => { const Screen = SCREENS[tab]; return <Catch key={tab}><Screen /></Catch>; }, [tab, hidden]);
 
   if (user === undefined) return <><Sky />{veil}</>;
-  if (!user) return <><Sky night />{veil}<Suspense fallback={null}><Welcome onDone={(u) => { applyIntro(u).then((v) => enter(() => { setUser(v); go("home"); })); }} /></Suspense><ToastHost /></>;
+  if (!user) return <><Sky night />{veil}<Suspense fallback={null}><Onboarding onSignedIn={(u) => { applyIntro(u).then((v) => { const put = () => { setUser(v); go("home"); }; if (v.onboarded) void enter(put); else put(); }); }} /></Suspense><ToastHost /></>;
 
   const first = user.name.split(" ")[0];
   const openMain = (m: (typeof MAIN)[number]) => { if (m.type !== undefined) handOff("type", m.type); go(m.tab); setMainItem(m.id); };
@@ -382,8 +380,8 @@ export function App() {
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
       {design && <CardDesign onClose={() => setDesign(false)} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
-      {tour && <Tour tab={tab} mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}
-      {setup && <Setup mode={setup} onFinish={finishSetup} />}
+      {tour && <Tour tab={tab} mode={tour.mode} start={tour.start} aside={!!(adding || txn || importing || account)} onClose={() => setTour(null)} />}
+      {setup && <Onboarding app={{ user, accounts, setUser, refresh, onLand: landing, onFinish: landed }} />}
       {news && <WhatsNew news={news} onClose={() => setNews(null)} />}
       {lesson && <Lesson onClose={() => setLesson(false)} />}
       </Suspense>
