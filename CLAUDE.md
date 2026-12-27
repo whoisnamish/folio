@@ -20,8 +20,10 @@ result against every one of them before saying something is done.
        a fitting icon first, then two or three words. Never bold, never coloured;
      - the one main action of a sheet or an empty page: `btn primary`; round ones: `IconBtn`; danger: `btn danger`.
      Never style a button on its own. If one looks different from "New plan", it's wrong.
-   - **A window that takes a few details** (New plan, New holding, Monthly budget, a goal, a category, income) is built from
+   - **A window that takes a few details** (New plan, New holding, a card, Market watch, Monthly budget, a goal, a category, income) is built from
      `src/ui/Form.tsx`: close and a tick at the top, one big number and a name in the middle, then pills and chips.
+     Digits roll as
+     they change, chips and buttons give under the finger, and what appears rises in softly; all of it comes with `Form.tsx`.
      Never a stack of labelled boxes with a Save button. "New plan" is the model. When the owner says a button "looks off",
      look at the window it opens too.
    - **A page of settings** is a `list rows2`: icon, words, and a value, switch or arrow at the end. No tiles.

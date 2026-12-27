@@ -15,6 +15,8 @@ import { reducedMotion } from "../ui/spring.ts";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
 import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 import { CategoryChips, Pill, PillSelect } from "../ui/Pills.tsx";
+import { BigNumber, Choices, DatePill, FormDelete, FormTop, PillInput } from "../ui/Form.tsx";
+import { currencyName } from "../ui/parts.tsx";
 import { Automation } from "./Automation.tsx";
 
 export const TYPES = [{ value: "expense", label: "Expense" }, { value: "refund", label: "Refund" }, { value: "income", label: "Money in" }, { value: "transfer", label: "Transfer" }, { value: "withdrawal", label: "Cash" }] as const;
@@ -346,16 +348,18 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
   const showCycle = f.cardLine === "cycle" || (f.cardLine === "auto" && (credit || !!f.statementDay));
   const showTopup = f.cardLine === "topup" || (f.cardLine === "auto" && prepaid);
   const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1));
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const originalBalance = a?.balanceMinor != null ? String(fromMinor(a.balanceMinor, a.currency)) : "";
   async function save() {
     const body: any = { ...f, name: f.name || [f.bank, f.cardType].filter(Boolean).join(" "), statementDay: f.statementDay || null, dueDay: f.dueDay || null, lastTopup: f.lastTopup || null };
     if (f.kind === "cash") Object.assign(body, { bank: "", cardType: "", last4: "", name: f.name || "Cash" });
     if (f.kind === "bank") body.cardType = "";
+    if (busy) return;
+    setBusy(true); setError("");
     if (f.balance === originalBalance) delete body.balance; else body.balance = f.balance === "" ? null : f.balance;
     try { await api(a ? `/accounts/${a.id}` : "/accounts", { method: a ? "PATCH" : "POST", body }); toast("Saved"); refresh(); sheet.dismiss(); }
-    catch (e: any) { setError(e.message); }
+    catch (e: any) { setError(e.message); } finally { setBusy(false); }
   }
   async function remove() {
     if (!a || !(await confirmAction({ title: `Remove ${a.name}?`, message: "Its transactions are kept but will no longer be linked to this account.", confirm: "Remove Account", destructive: true }))) return;
@@ -365,44 +369,36 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
     balanceMinor: f.balance === originalBalance ? a?.balanceMinor ?? null : null, balanceAsOf: a?.balanceAsOf ?? null, balanceSource: a?.balanceSource ?? null,
     cardLine: f.cardLine as any, statementDay: f.statementDay ? Number(f.statementDay) : null, dueDay: f.dueDay ? Number(f.dueDay) : null, lastTopup: f.lastTopup || null };
   return (
-    <Sheet closeRef={sheet.ref} title={a ? "Account" : "New account"} onClose={onClose} action={<Btn className="btn plain" style={{ fontWeight: 700 }} onClick={save}>Save</Btn>}>
-      <div style={{ maxWidth: 340, margin: "0 auto", width: "100%" }}><WalletCard account={preview} /></div>
-      <div className="row" style={{ justifyContent: "center", gap: 10 }} role="group" aria-label="Card colour">
-        {THEMES.map((t) => <button key={t} aria-label={t} aria-pressed={f.theme === t} onClick={() => setF({ ...f, theme: t })} className={`pay-card ${t}`} style={{ width: 34, height: 34, aspectRatio: "1", borderRadius: 17, padding: 0, outline: f.theme === t ? "3px solid var(--accent)" : "none", outlineOffset: 2 }} />)}
+    <Sheet closeRef={sheet.ref} title={a ? "Account" : "New account"} onClose={onClose} variant="plain">
+      <FormTop onClose={() => sheet.dismiss()} onSave={save} ok={f.kind === "cash" || !!(f.name.trim() || f.bank.trim())} busy={busy} save="Save account">
+        <PillSelect label="Type" value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={[{ value: "card", label: "Card" }, { value: "bank", label: "Bank account" }, { value: "wallet", label: "Prepaid wallet" }, { value: "cash", label: "Cash" }]} />
+      </FormTop>
+      <div className="xp-card"><WalletCard account={preview} /></div>
+      <div className="xp-swatches" role="group" aria-label="Card colour">{THEMES.map((t) => <button key={t} type="button" aria-label={t} aria-pressed={f.theme === t} onClick={() => setF({ ...f, theme: t })}><i className={`pay-card ${t}`} /></button>)}</div>
+      <div className="xp-hero">
+        <BigNumber signed before={symbolOf(f.currency)} label={credit ? "What you owe now" : "Balance"} value={f.balance} onChange={(balance) => setF({ ...f, balance })} />
+        <p className="xp-under">{credit ? "owed now" : "in it now"}{f.balance === "" ? ", if you know it" : ""}</p>
+        <input className="xp-name" value={f.name} onChange={set("name")} placeholder={f.kind === "cash" ? "Cash" : "Name, like Travel card"} maxLength={60} aria-label="Name" />
       </div>
-      <Select label="Type" value={f.kind} onChange={set("kind")}><option value="card">Card</option><option value="bank">Bank account</option><option value="wallet">Stored-value wallet</option><option value="cash">Cash</option></Select>
-      {f.kind !== "cash" && <div className={f.kind === "bank" ? "" : "form-row"}>
-        <Field label="Bank or issuer"><TextInput className="input" value={f.bank} onChange={set("bank")} placeholder="e.g. Axis Bank" /></Field>
-        {f.kind !== "bank" && <Field label="Card type"><TextInput className="input" value={f.cardType} onChange={set("cardType")} placeholder="e.g. Forex Prepaid Card" /></Field>}
-      </div>}
-      <Field label="Name"><TextInput className="input" value={f.name} onChange={set("name")} placeholder={f.kind === "cash" ? "Cash" : "Shown in your activity"} /></Field>
-      <div className={f.kind === "cash" ? "" : "form-row"}>
-        {f.kind !== "cash" && <Field label="Last four digits"><TextInput className="input num" inputMode="numeric" maxLength={4} value={f.last4} onChange={(e) => setF({ ...f, last4: e.target.value.replace(/\D/g, "").slice(0, 4) })} placeholder="0000" /></Field>}
-        <Select label="Currency" value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
+      <div className="xp-pills">
+        {f.kind !== "cash" && <PillInput icon="bank" label="Bank or issuer" placeholder="Bank" value={f.bank} onChange={(bank) => setF({ ...f, bank })} />}
+        {f.kind !== "cash" && <PillInput icon="card" before="••••" label="Last four digits" placeholder="0000" value={f.last4} onChange={(v) => setF({ ...f, last4: v.replace(/\D/g, "").slice(0, 4) })} number max={4} />}
+        {(f.kind === "card" || f.kind === "wallet") && <PillInput icon="tag" label="Card type" placeholder="Credit, debit, forex" value={f.cardType} onChange={(cardType) => setF({ ...f, cardType })} />}
+        <PillSelect label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency })} options={CURRENCIES.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}` }))} face={<><Icon name="globe" /><span className="xp-label">{f.currency}</span><Icon name="chevDown" className="pm-chev" /></>} />
       </div>
-      {(f.kind === "card" || f.kind === "wallet") && (
-        <div className="card stack" style={{ gap: 12 }}>
-          <Segmented label="Show on card" value={f.cardLine} onChange={(v) => setF({ ...f, cardLine: v })}
-            options={[{ value: "auto", label: "Auto" }, { value: "cycle", label: "Billing cycle" }, { value: "topup", label: "Last top-up" }, { value: "updated", label: "Balance" }]} />
-          {showCycle && (
-            <div className="form-row">
-              <Select label="Statement day" value={f.statementDay} onChange={set("statementDay")}><option value="">Not set</option>{DAYS.map((d) => <option key={d} value={d}>{d}</option>)}</Select>
-              <Select label="Payment due day" value={f.dueDay} onChange={set("dueDay")}><option value="">Not set</option>{DAYS.map((d) => <option key={d} value={d}>{d}</option>)}</Select>
-            </div>
-          )}
-          {showTopup && <DateField label="Last top-up" clear value={f.lastTopup} onChange={(lastTopup) => setF({ ...f, lastTopup })} />}
-          <p className="caption faint" style={{ margin: 0 }}>
-            {f.cardLine === "auto" ? "Automatic shows the billing cycle once a statement day is set, the last top-up for prepaid and forex cards, and otherwise when the balance was last updated."
-              : showCycle ? "The cycle closes on the statement day each month; the payment is due on the due day after it."
-              : showTopup ? "Money added to this card (a transfer in or money received) also updates the date automatically."
-              : "Shows when the balance was last updated, and whether it came from a bank message."}
-          </p>
-        </div>
-      )}
-      <Field label={credit ? "What you owe now (leave empty if you don't know it)" : "Balance (leave empty if you don't know it)"}><TextInput className="input num" inputMode="decimal" value={f.balance} onChange={set("balance")} placeholder="Unknown" /></Field>
-      <p className="caption faint" style={{ marginTop: -8, paddingLeft: 4 }}>{f.kind === "cash" ? "What you spend in cash comes off this, and cash you take out is added." : "Folio matches bank messages to this account by its last four digits and never asks for the full number or CVV."}</p>
+      {(f.kind === "card" || f.kind === "wallet") && <>
+        <p className="xp-hint">Under the balance, show</p>
+        <Choices label="Show on card" value={f.cardLine} onChange={(cardLine) => setF({ ...f, cardLine })} options={[{ value: "auto", label: "What fits" }, { value: "cycle", label: "Billing dates" }, { value: "topup", label: "Last top-up" }, { value: "updated", label: "Last update" }]} />
+        {(showCycle || showTopup) && <div className="xp-pills">
+          {showCycle && <PillSelect icon="calendar" label="Statement day" value={f.statementDay} onChange={(statementDay) => setF({ ...f, statementDay })} options={[{ value: "", label: "Statement day" }, ...DAYS.map((d) => ({ value: d, label: `Statement on ${d}` }))]} />}
+          {showCycle && <PillSelect icon="bell" label="Payment due day" value={f.dueDay} onChange={(dueDay) => setF({ ...f, dueDay })} options={[{ value: "", label: "Due day" }, ...DAYS.map((d) => ({ value: d, label: `Due on ${d}` }))]} />}
+          {showTopup && <DatePill label="Last top-up" before="Topped up" empty="Last top-up" value={f.lastTopup} onChange={(lastTopup) => setF({ ...f, lastTopup })} />}
+        </div>}
+      </>}
+      <p className="xp-hint">{f.kind === "cash" ? "Cash you spend comes off this, and cash you take out is added." : "The last four digits match bank messages to it. Folio never asks for the full number."}</p>
       {error && <p className="error" role="alert">{error}</p>}
-      {a && <Btn className="btn danger block" onClick={remove}><Icon name="trash" />Remove account</Btn>}
+      {a && <FormDelete onClick={remove}>Remove account</FormDelete>}
+      <div style={{ height: 24 }} />
     </Sheet>
   );
 }

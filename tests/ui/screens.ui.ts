@@ -473,3 +473,22 @@ test("New holding, the budget, a goal and income are all filled in the way a pla
   assert.ok(got.income.sources.some((s: any) => s.name === "Allowance")); const h = got.held.find((x: any) => x.symbol === "ZZZ"); assert.equal(h.quantity, 12); assert.equal(h.currency, "USD"); assert.equal(h.plan, "Watch");
   await ctx.close();
 });
+
+test("a card and Market watch are filled in the way a plan is, with a number that rolls, and save", async () => {
+  const { page, ctx } = await phone("cards"); const last = () => page.evaluate(() => fetch("/api/accounts").then((r) => r.json()).then((r) => (r.accounts ?? r).find((a: any) => a.last4 === "1234")));
+  await page.getByRole("button", { name: /^(Add|New) (a )?(card|account)/i }).filter({ visible: true }).last().click(); await page.locator(".sheet .xp-top").waitFor(); await sleep(700);
+  const tick = page.getByRole("button", { name: "Save account" }); assert.equal(await tick.isEnabled(), false);
+  await page.getByLabel("Bank or issuer").fill("Test Bank"); await page.getByLabel("Last four digits").fill("12345"); assert.equal(await page.getByLabel("Last four digits").inputValue(), "1234", "four digits, never more");
+  await page.getByLabel("Balance", { exact: true }).fill("2500"); await sleep(400);
+  assert.equal(await page.locator(".xp-roll .odo-wrap").getAttribute("aria-label"), "2500");
+  const off = await page.evaluate(() => { const a = document.querySelector(".xp-roll")!.getBoundingClientRect(), b = document.querySelector(".xp-grow.roll input")!.getBoundingClientRect(); return Math.max(Math.abs(a.left - b.left), Math.abs(a.right - b.right)); });
+  assert.ok(off < 4, `the rolling number sits under the caret (${off}px off)`);
+  await page.getByRole("button", { name: "Billing dates" }).click(); await page.getByRole("button", { name: /^Statement day/ }).click(); await page.getByRole("menuitemradio", { name: "Statement on 5", exact: true }).click(); await sleep(400);
+  await tick.click(); await page.locator(".sheet").waitFor({ state: "detached" });
+  const a = await last(); assert.equal(a.bank, "Test Bank"); assert.equal(a.last4, "1234"); assert.equal(a.balanceMinor, 2500); assert.equal(a.statementDay, 5);
+  await page.evaluate(() => { location.hash = "invest"; }); await sleep(1500);
+  await page.getByRole("button", { name: "Add a link" }).click(); await page.getByLabel("TradingView link or symbol").fill("NASDAQ:AAPL"); await page.getByRole("button", { name: "Add", exact: true }).click(); await page.getByRole("button", { name: "Remove NASDAQ:AAPL" }).waitFor();
+  await page.getByLabel("TradingView link or symbol").fill("BSE:TCS"); await page.getByRole("button", { name: "Save market watch" }).click(); await page.locator(".sheet").waitFor({ state: "detached" });
+  assert.deepEqual(await page.evaluate(() => fetch("/api/me").then((r) => r.json()).then((r) => r.user.marketSymbols)), ["NASDAQ:AAPL", "BSE:TCS"], "what was typed but not added yet counts too");
+  await ctx.close();
+});
