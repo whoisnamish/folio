@@ -144,8 +144,8 @@ p.error:not([role]) { background: var(--ctl); border-radius: 16px; padding: 14px
 
 /* ---------- the sky ---------- */
 .sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; background: #3b72a6; }
-.sky .clouds { position: absolute; top: 0; left: 0; opacity: 0; /* full strength at the top, fading from halfway down into the sky */ -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 38%, rgb(0 0 0 / 0.45) 62%, rgb(0 0 0 / 0.18) 100%); mask-image: linear-gradient(180deg, #000 0%, #000 38%, rgb(0 0 0 / 0.45) 62%, rgb(0 0 0 / 0.18) 100%); transition: opacity 300ms var(--ease-out); animation: sky-drift linear infinite; will-change: transform; }
-.sky .clouds.on { opacity: 1; }
+.sky .clouds { position: absolute; top: 0; left: 0; max-width: none; opacity: 0; /* full strength at the top, fading from halfway down into the sky */ -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 38%, rgb(0 0 0 / 0.45) 62%, rgb(0 0 0 / 0.18) 100%); mask-image: linear-gradient(180deg, #000 0%, #000 38%, rgb(0 0 0 / 0.45) 62%, rgb(0 0 0 / 0.18) 100%); transition: opacity 300ms var(--ease-out); animation: sky-drift linear infinite; will-change: transform; }
+.sky .clouds.on { opacity: 1; } @starting-style { .sky .clouds.on { opacity: 0 !important; } }
 @keyframes sky-drift { from { transform: translate3d(calc(-1 * var(--tw)), 0, 0); } to { transform: translate3d(0, 0, 0); } }
 .sky .moon { position: absolute; top: 4vh; left: 0; width: 260px; height: 260px; opacity: 0.55; animation: moon-drift 420s linear -150s infinite; will-change: transform; }
 @keyframes moon-drift { from { transform: translate3d(-280px, 0, 0); } to { transform: translate3d(calc(100vw + 20px), 0, 0); } }
@@ -300,7 +300,9 @@ button.cell:active, .cell[role="button"]:active { background: rgb(var(--k) / 0.0
 .main { padding: calc(env(safe-area-inset-top) + 10px) var(--gutter) calc(env(safe-area-inset-bottom) + 112px); max-width: 640px; margin: 0 auto; }
 .screen { display: flex; flex-direction: column; gap: 20px; min-width: 0; animation: screen-in 300ms var(--ease-out) backwards; }
 @keyframes screen-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
-/* Motion blur (ui/smear.ts): what arrives is out of focus for a moment and sharpens as it settles. Never while scrolling. */
+/* Motion blur (ui/smear.ts): what arrives is out of focus for a moment and sharpens as it settles. */
+/* And while scrolling fast (ui/scrollBlur.ts): one pane under the bars, only its opacity moves. */
+.sb { position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: 0; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); transition: opacity 70ms linear; will-change: opacity; } .sb[hidden] { display: none; }
 [data-smear] .screen { animation: smear-screen 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; } [data-smear] .sheet-body { animation: smear-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 @keyframes smear-screen { from { opacity: 0; filter: blur(7px); transform: translate3d(var(--go, 0), 0, 0); } } @keyframes smear-in { from { opacity: 0.2; filter: blur(6px); } }
 @media (prefers-reduced-motion: reduce) { .screen { animation: fade-in 200ms var(--ease-out) backwards; } @keyframes fade-in { from { opacity: 0; } } }
@@ -565,7 +567,7 @@ button.bcard:active { transform: scale(0.97); }
 .circle-btn:active { transform: scale(0.97); }
 .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 2px 10px; }
 .sec-head h2 { font: 600 18px var(--font-display); letter-spacing: -0.02em; }
-.sec-head > button { font-size: 14px; font-weight: 550; color: var(--ink-2); min-height: 32px; }
+.sec-head > button:not(.gb) { font-size: 14px; font-weight: 550; color: var(--ink-2); min-height: 32px; }
 
 /* glass tiles and grouped rows */
 .gl-card { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px; border-radius: 22px; text-align: left; background: var(--glass-strong); box-shadow: var(--shadow-s), inset 0 0 0 1px var(--glass-line); transition: transform 140ms var(--ease-out); }
@@ -953,7 +955,6 @@ html, body { overflow-x: clip; }
     linear-gradient(97deg, transparent 0 27%, rgb(0 0 0 / 0.025) 27.3%, transparent 31%),
     radial-gradient(80% 40% at 80% 70%, rgb(0 0 0 / 0.04), transparent 70%),
     var(--paper);
-  filter: drop-shadow(0 18px 24px rgb(12 32 40 / 0.28)) drop-shadow(0 2px 3px rgb(12 32 40 / 0.18));
   /* torn zig-zag at the bottom */
   -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 9px) no-repeat, conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) bottom / 14px 9px repeat-x;
   mask: linear-gradient(#000 0 0) top / 100% calc(100% - 9px) no-repeat, conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) bottom / 14px 9px repeat-x; }
@@ -971,8 +972,8 @@ html, body { overflow-x: clip; }
 .rc-thanks { text-align: center; margin: 16px 0 10px; }
 .rc-barcode { display: block; width: 78%; height: 52px; margin: 0 auto; fill: #1e1e1e; }
 .rc-foot { text-align: center; margin-top: 6px; font-size: 12px; color: #555; }
-:root[data-theme="dark"] .receipt { --paper: #e6e6e2; filter: drop-shadow(0 18px 30px rgb(0 0 0 / 0.6)) brightness(0.94); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .receipt { --paper: #e6e6e2; filter: drop-shadow(0 18px 30px rgb(0 0 0 / 0.6)) brightness(0.94); } }
+:root[data-theme="dark"] .receipt { --paper: #dadad6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .receipt { --paper: #dadad6; } }
 
 /* ---------- liquid glass ---------- */
 :root { --lq-edge: inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--rim))), inset 0 -1px 1px rgb(255 255 255 / calc(0.35 * var(--rim))), inset 0 0 0 1px rgb(255 255 255 / calc(0.55 * var(--rim))), inset 0 -10px 20px -14px rgb(90 130 170 / 0.25);
@@ -1082,7 +1083,7 @@ html[data-sheet] .sky .clouds, html[data-sheet] .sky .moon { animation-play-stat
 .icon-btn::before, .arrow-btn::before, .f-open::before, .cs-month button::before, .cs-tools > button::before, .chip::before, .segmented button::before, .ob-skip::before, .sec-head > button::before, .sec-title button::before, .btn.small::before, .btn.plain::before {
   content: ""; position: absolute; top: min(0px, calc((100% - 44px) / 2)); bottom: min(0px, calc((100% - 44px) / 2)); left: min(0px, calc((100% - 44px) / 2)); right: min(0px, calc((100% - 44px) / 2)); }
 /* Keep moving pieces on the GPU so they don't shimmer. */
-.cf, .f-paper, .lq-lens, .receipt, .tour-spot, .tour-panel, .toast { will-change: transform; }
+.cf, .f-paper, .lq-lens, .tour-spot, .tour-panel, .toast { will-change: transform; }
 /* Popovers grow from the button that opened them. */
 .menu { transform-origin: top left; animation: pop-in 180ms var(--ease-out) backwards; }
 .menu[style*="right: 0"] { transform-origin: top right; }
@@ -1301,31 +1302,16 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 @media (prefers-reduced-motion: reduce) { .xp-pill, .xp-chip, .pl-card, .xp-chev, .pl-bar i { transition: none; } }
 
 /* ---------- automation (bank SMS, Apple Wallet) ---------- */
-.au { display: grid; gap: 14px; }
-.au-review { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-radius: 24px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--hair); }
-.au-review b { display: block; font: 600 18px var(--font-display); letter-spacing: -0.01em; }
-.au-review small { display: block; font-size: 14px; color: var(--ink-2); margin-top: 2px; }
-.au-review .btn { background: var(--ink); color: var(--bg, #fff); border-radius: 999px; padding: 0 18px; min-height: 40px; font-weight: 600; }
-.au-review .btn:disabled { opacity: 0.4; }
-.au-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.au-tile { position: relative; display: grid; align-content: space-between; gap: 30px; min-height: 150px; padding: 16px; border-radius: 24px; text-align: left; background: var(--fill); box-shadow: inset 0 0 0 1px var(--hair); transition: transform 140ms var(--ease-out); }
-.au-tile:active { transform: scale(0.97); }
-.au-tile b { display: block; font: 600 17px var(--font-display); letter-spacing: -0.01em; }
-.au-tile small { display: block; font-size: 14px; color: var(--ink-2); margin-top: 2px; }
+.au { display: grid; gap: 14px; } .rv.on { color: var(--positive, #2f9e6a); font-weight: 550; } .ri.bad { color: var(--negative) !important; }
 .au-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: color-mix(in srgb, var(--tint) 18%, transparent); color: var(--tint); }
 .au-ic svg { width: 24px; height: 24px; }
-.au-ok, .au-go { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; }
-.au-ok { background: var(--positive, #2f9e6a); color: #fff; }
-.au-ok svg { width: 16px; height: 16px; }
-.au-go { color: var(--ink-2); }
-.au-go svg { width: 18px; height: 18px; }
 .au-foot { font-size: 13.5px; color: var(--ink-2); margin: 0 4px; text-wrap: pretty; }
 .au-head { display: flex; align-items: center; gap: 14px; }
 .au-head h2 { font: 650 24px var(--font-display); letter-spacing: -0.02em; }
 .au-lead { font-size: 15.5px; color: var(--ink-2); margin: -4px 2px 0; }
 .au-open { min-height: 52px; border-radius: 999px; font-size: 17px; text-decoration: none; display: grid; place-items: center; }
 .au-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 18px; border-radius: 22px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--hair); font-size: 16px; }
-.au-pick .xp-pill { background: transparent; box-shadow: none; color: var(--ink-2); }
+.au-pick .xp-pill { color: var(--ink); }
 .au-copy { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 12px 16px; border-radius: 18px; text-align: left; background: var(--fill); box-shadow: inset 0 0 0 1px var(--hair); transition: transform 140ms var(--ease-out); }
 .au-copy:active { transform: scale(0.985); }
 .au-copy span { min-width: 0; }
@@ -1349,7 +1335,3 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 .xp-label { min-width: 0; }
 .au-pick .xp-pill { flex: 0 1 auto; }
 .sheet-body { overflow-x: clip; }
-.au-last { padding: 12px 16px; border-radius: 18px; background: color-mix(in srgb, var(--positive, #2f9e6a) 14%, transparent); }
-.au-last.bad { background: color-mix(in srgb, var(--negative, #d9534f) 14%, transparent); }
-.au-last b { display: block; font-size: 14.5px; }
-.au-last small { display: block; font-size: 13.5px; color: var(--ink-2); margin-top: 2px; }

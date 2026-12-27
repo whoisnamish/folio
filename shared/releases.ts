@@ -1,16 +1,22 @@
 /**
- * What changed in Folio, newest first. Adding an entry here is all an update needs:
- *  - everyone who was here before it sees it once, the next time they open Folio (src/ui/WhatsNew.tsx);
+ * What changed in Folio, newest first. Every change people would notice gets an entry, in the same push. It is all an update needs:
+ *  - everyone who was here before it sees it once, the next time they open Folio (src/ui/WhatsNew.tsx). Whoever missed
+ *    earlier ones sees all of them together, films and lines, never only the latest;
  *  - with two new things or more, whoever hasn't opened Folio by the next morning is told by notification.
- * `film` is the short animation that shows it (FILMS in WhatsNew.tsx). `brief` is how a notification says it.
- * Fixes are said as what works now, in plain words. Small updates wait and are shown with the next new thing.
+ * A big new thing is a feature with a `film`, the short animation that shows it (FILMS in WhatsNew.tsx), and a `brief`, how a
+ * notification says it. Everything else new is a line of text in `lines`. Fixes are said as what works now, in plain words.
  */
 export type Film = "paste" | "card" | "safe";
 export interface Feature { film: Film; title: string; line: string; brief: string }
-export interface Release { id: string; at: string; features: Feature[]; fixes: string[] }
-export interface News { id: string; features: Feature[]; fixes: string[] }
+export interface Release { id: string; at: string; features?: Feature[]; lines?: string[]; fixes: string[] }
+export interface News { id: string; features: Feature[]; lines: string[]; fixes: string[] }
 
 export const RELEASES: Release[] = [
+  {
+    id: "2026-12-27b", at: "2026-12-27T07:00:00.000Z",
+    lines: ["Menus and windows open smoothly", "The page behind goes dark", "Fast scrolling has a soft blur", "Every button looks the same", "Automation and Display are tidier"],
+    fixes: ["Changing currency looks clean", "The sky returns after a statement"],
+  },
   {
     id: "2026-12-27", at: "2026-12-27T06:00:00.000Z",
     features: [
@@ -22,9 +28,9 @@ export const RELEASES: Release[] = [
   },
 ];
 
-/** What this person hasn't seen yet: nothing from before they joined, and nothing until there is something new to show. */
+/** Everything this person hasn't seen yet, all updates together, and nothing from before they joined. */
 export function newsFor(joined: string, seen: string | undefined, releases = RELEASES): News | null {
   const fresh = releases.filter((r) => r.at > joined && (!seen || r.id > seen));
-  const features = fresh.flatMap((r) => r.features).slice(0, 3);
-  return features.length ? { id: fresh[0].id, features, fixes: [...new Set(fresh.flatMap((r) => r.fixes))].slice(0, 5) } : null;
+  if (!fresh.length) return null;
+  return { id: fresh[0].id, features: fresh.flatMap((r) => r.features ?? []), lines: [...new Set(fresh.flatMap((r) => r.lines ?? []))], fixes: [...new Set(fresh.flatMap((r) => r.fixes))] };
 }

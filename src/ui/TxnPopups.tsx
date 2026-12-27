@@ -1,8 +1,7 @@
-/** The press-and-hold menu and the category picker, both from Liquid Glass UI. Loaded with the glass engine. */
+/** The press-and-hold menu, and the category picker (Liquid Glass UI). Loaded with the glass engine. */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
-import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuSeparator, GlassMenuTrigger } from "@/components/liquid-glass/glass-menu";
 import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { slotColor } from "../format.ts";
@@ -10,6 +9,7 @@ import { SwitchRow } from "./controls.tsx";
 import { haptic } from "./haptics.ts";
 import { Icon } from "./Icon.tsx";
 import { toast } from "./kit.tsx";
+import { PopMenu, PopMenuContent, PopMenuItem, PopMenuLine, PopMenuTrigger } from "./Pop.tsx";
 import { TxRow } from "./parts.tsx";
 import type { HoldAt } from "./SwipeRow.tsx";
 import { canFile, deleteTxn, openCategory } from "./txnActions.tsx";
@@ -43,16 +43,16 @@ export function RowMenu({ t, at, hide, onGone }: { t: Txn; at: HoldAt; hide: boo
       <div className="rm-dim" />
       <div className="rm-row" style={{ top: at.rect.top, left: at.rect.left, width: at.rect.width }}><TxRow t={t} hide={hide} still onClick={() => {}} /></div>
       <div className="rm-from" style={{ left: x - 22, top: up ? at.rect.top + 4 : at.rect.bottom - 48 }}>
-        <GlassMenu open={open} onOpenChange={change} tempo="quick">
-          <GlassMenuTrigger aria-label={`${t.merchant} actions`} className="w-11 h-11 px-0"><span /></GlassMenuTrigger>
-          <GlassMenuContent side={up ? "top" : "bottom"} align={x > innerWidth / 2 ? "end" : "start"} className="gm">
-            <GlassMenuItem onSelect={pick(() => openTxn(t, { edit: true }))}><Icon name="pencil" />Edit</GlassMenuItem>
-            {canFile(t) && <GlassMenuItem onSelect={pick(() => openCategory(t))}><Icon name="grid" />Change category</GlassMenuItem>}
-            <GlassMenuItem onSelect={pick(() => openTxn(t, { copy: true }))}><Icon name="copy" />Add it again</GlassMenuItem>
-            <GlassMenuSeparator />
-            <GlassMenuItem destructive onSelect={pick(() => deleteTxn(t, refresh))}><Icon name="trash" />Delete</GlassMenuItem>
-          </GlassMenuContent>
-        </GlassMenu>
+        <PopMenu open={open} onOpenChange={change} veil="none">
+          <PopMenuTrigger aria-label={`${t.merchant} actions`} />
+          <PopMenuContent side={up ? "top" : "bottom"} align={x > innerWidth / 2 ? "end" : "start"} className="gm">
+            <PopMenuItem onSelect={pick(() => openTxn(t, { edit: true }))}><Icon name="pencil" />Edit</PopMenuItem>
+            {canFile(t) && <PopMenuItem onSelect={pick(() => openCategory(t))}><Icon name="grid" />Change category</PopMenuItem>}
+            <PopMenuItem onSelect={pick(() => openTxn(t, { copy: true }))}><Icon name="copy" />Add it again</PopMenuItem>
+            <PopMenuLine />
+            <PopMenuItem destructive onSelect={pick(() => deleteTxn(t, refresh))}><Icon name="trash" />Delete</PopMenuItem>
+          </PopMenuContent>
+        </PopMenu>
       </div>
     </div>, document.body);
 }

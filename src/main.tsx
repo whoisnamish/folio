@@ -11,6 +11,7 @@ import "./glass.css";
 import { App } from "./App.tsx";
 import { registerWorker } from "./ui/push.ts";
 import { startSmear } from "./ui/smear.ts";
+import { startScrollBlur } from "./ui/scrollBlur.ts";
 
 // Ask for the first screen's data now, alongside the session check, not one round trip after it.
 const firstTab = location.hash.slice(1) || "home";
@@ -20,7 +21,7 @@ try { signedIn = localStorage.getItem("folio-signed-in") === "1"; } catch { /* s
 // Not signed in last time: the onboarding screens are needed first, so fetch them alongside /me.
 if (!signedIn) void import("./screens/Welcome.tsx");
 prefetch(signedIn ? ["/me", "/accounts", "/categories", ...(firstTab === "home" ? ["/home", "/overview?months=7"] : [])] : ["/me"]);
-startSmear();
+startSmear(); startScrollBlur();
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 // Receives push notifications while Folio is closed.
 registerWorker();

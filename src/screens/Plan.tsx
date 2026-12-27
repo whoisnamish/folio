@@ -50,7 +50,7 @@ function Budget() {
 
   return (
     <>
-      <div className="between bud-top"><MonthNav month={month} onChange={setMonth} max={now} /><Btn className="btn small tinted" onClick={() => setEditBudget(true)}>{s.budget == null ? "Set budget" : "Edit budget"}</Btn></div>
+      <div className="between bud-top"><MonthNav month={month} onChange={setMonth} max={now} /><Btn className="btn small tinted" onClick={() => setEditBudget(true)}><Icon name={s.budget == null ? "plus" : "pencil"} />{s.budget == null ? "Set budget" : "Edit budget"}</Btn></div>
 
       {/* The monthly budget's state is the hero card's own story; only category alerts are added here. */}
       {s.alerts.filter((a: any) => a.scope !== "Monthly budget").map((a: any, i: number) => <Notice key={i} kind={a.level}>{a.text}.</Notice>)}
@@ -278,13 +278,13 @@ function Income() {
       {data.sources.length === 0 && loose.length === 0 && (
         <div className="card"><Empty icon="in" title="No income recorded">
           <p className="subhead">Add your pay, a client, a scholarship or money from family, with the dates you expect to be paid.</p>
-          <Btn className="btn primary small" onClick={() => setAddSource(true)}>Add income</Btn>
+          <Btn className="btn small" onClick={() => setAddSource(true)}><Icon name="plus" />Add income</Btn>
         </Empty></div>
       )}
       </div>
       {loose.length > 0 && (
         <section>
-          <div className="sec-head"><h2>Money in</h2>{data.sources.length === 0 && <button onClick={() => setAddSource(true)}>Add a source</button>}</div>
+          <div className="sec-head"><h2>Money in</h2>{data.sources.length === 0 && <Btn className="btn small" onClick={() => setAddSource(true)}><Icon name="plus" />Add a source</Btn>}</div>
           <div className="panel" style={{ padding: "6px 10px" }}><div className="tx-list" style={{ margin: 0 }}>{loose.slice(0, 12).map((t) => <TxRow key={t.id} t={t} onClick={() => openTxn(t)} />)}</div></div>
           <p className="footnote sky-note" style={{ padding: "8px 4px 0" }}>{data.sources.length ? "Tap one to say which source it came from." : "Paid regularly? Add it as a source to see what's still to come."}</p>
         </section>
@@ -418,15 +418,15 @@ function EmergencyGoal() {
             </div>
             <div className="caption faint" style={{ marginTop: 4 }}>{g.account ? `Following ${g.account.name}${g.estimated ? " (converted)" : ""}` : "Amount you entered"}</div>
           </div>
-          <Btn className="btn small gray" onClick={() => setEditing(true)}>Edit</Btn>
+          <Btn className="btn small" onClick={() => setEditing(true)}><Icon name="pencil" />Edit goal</Btn>
         </> : <>
           <span className="goal-ic" aria-hidden="true"><Icon name="shield" /></span>
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="eyebrow">Emergency fund</div>
-            <div className="subhead">A buffer for the unexpected, like a sudden flight home.</div>
+            <div className="subhead">A buffer for the unexpected.</div>
             {data.suggestedMinor > 0 && <div className="footnote muted">Three months of your spending is about {m(data.suggestedMinor)}.</div>}
           </div>
-          <Btn className="btn small tinted" onClick={() => setEditing(true)}>Set a goal</Btn>
+          <Btn className="btn small" onClick={() => setEditing(true)}><Icon name="plus" />Set a goal</Btn>
         </>}
       </section>
       {editing && <GoalSheet data={data} accounts={accounts} onClose={() => setEditing(false)} />}

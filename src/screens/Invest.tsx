@@ -1,4 +1,4 @@
-import { Btn, HeadBtn, IconBtn, Select, TextInput } from "../ui/controls.tsx";
+import { Btn, Select, TextInput } from "../ui/controls.tsx";
 import { useMemo, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
@@ -36,8 +36,8 @@ export function Invest() {
     <header className="top-bar" data-tour="invest">
       <h1 className="page-title">Invest</h1>
       <div className="row" style={{ gap: 8 }}>
-        <IconBtn icon="plus" label="Add a share you own" onClick={() => setEdit("new")} />
-        <HeadBtn icon="trend" data-tap="market" onClick={() => go("market")}>Market</HeadBtn>
+        {data?.holdings.length > 0 && <Btn className="btn small" onClick={() => setEdit("new")}><Icon name="plus" />New holding</Btn>}
+        <Btn className="btn small" data-tap="market" onClick={() => go("market")}><Icon name="trend" />Market</Btn>
       </div>
     </header>
   );
@@ -70,8 +70,7 @@ export function Invest() {
         <div className="card"><Empty icon="trend" title="Nothing invested yet">
           <p className="subhead"><Spare /></p>
           <div className="row" style={{ gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-            <Btn className="btn primary small" onClick={() => go("market")}>See the market</Btn>
-            <Btn className="btn tinted small" onClick={() => setEdit("new")}>Add a share I own</Btn>
+            <Btn className="btn small" onClick={() => setEdit("new")}><Icon name="plus" />New holding</Btn>
           </div>
         </Empty></div>
       ) : (<>
@@ -106,7 +105,7 @@ export function Invest() {
         </section>}
 
         <section aria-label="Holdings" className="rise">
-          <div className="sec-head"><h2>Holdings</h2><button onClick={() => setEdit("new")}>Add</button></div>
+          <div className="sec-head"><h2>Holdings</h2></div>
           <div className="list rows2">
             {data.holdings.map((h: any) => (
               <button className="r" key={h.id} onClick={() => (h.currency === "INR" && h.price != null ? setStock(h.symbol) : setEdit(h))}>
@@ -123,10 +122,10 @@ export function Invest() {
         </section>
       </>)}
       <section aria-label="Market watch" className="rise">
-        <div className="sec-head"><h2>Market watch</h2><button onClick={() => setMarket(true)}>{watch.length ? "Edit" : "Add"}</button></div>
+        <div className="sec-head"><h2>Market watch</h2>{watch.length > 0 && <Btn className="btn small" onClick={() => setMarket(true)}><Icon name="pencil" />Edit</Btn>}</div>
         {watch.length > 0
           ? <div className="panel" style={{ padding: 10, overflow: "hidden" }}><TradingViewWidget symbols={watch} /></div>
-          : <div className="card"><Empty icon="trend" title="Watch your markets"><p className="footnote muted">Paste a TradingView link to a stock, index or crypto and its live chart shows here.</p><Btn className="btn tinted small" onClick={() => setMarket(true)}>Add a TradingView link</Btn></Empty></div>}
+          : <div className="card"><Empty icon="trend" title="Watch your markets"><p className="footnote muted">Paste a TradingView link to a stock, index or crypto and its live chart shows here.</p><Btn className="btn small" onClick={() => setMarket(true)}><Icon name="plus" />Add a link</Btn></Empty></div>}
       </section>
       {market && <MarketSheet onClose={() => setMarket(false)} />}
       {stock && <MarketStock symbol={bare(stock)} holding={data.holdings.find((h: any) => h.symbol === stock)} onClose={() => setStock(null)} onEdit={() => { const h = data.holdings.find((x: any) => x.symbol === stock); setStock(null); setEdit(h); }} />}

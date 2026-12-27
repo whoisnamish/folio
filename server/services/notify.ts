@@ -411,11 +411,11 @@ export async function weeklyRecap(user: User, day = today()) {
 /** Folio itself has something new: told once, in the morning, to whoever hasn't opened it since. Only for two new things or more, and never old news. */
 export async function updateNotice(user: User, releases = RELEASES, at = Date.now()) {
   const news = newsFor(user.created_at, parseProfile(user.profile).newsSeen, releases);
-  const good = news && releases.find((r) => r.features.length >= 2 && r.at > user.created_at && r.id > (parseProfile(user.profile).newsSeen ?? "") && at - Date.parse(r.at) < 14 * DAY);
+  const good = news && releases.find((r) => (r.features?.length ?? 0) + (r.lines?.length ?? 0) >= 2 && r.at > user.created_at && r.id > (parseProfile(user.profile).newsSeen ?? "") && at - Date.parse(r.at) < 14 * DAY);
   if (!news || !good) return 0;
-  const can = andList(news.features.map((f) => f.brief));
+  const can = news.features.length ? `Now you can ${andList(news.features.map((f) => f.brief))}. ` : "", lines = news.lines.length ? `${news.lines.join(". ")}.` : "";
   const fixed = news.fixes.length ? ` Also fixed: ${news.fixes.map((x) => x[0].toLowerCase() + x.slice(1)).join("; ")}.` : "";
-  return notify(user, "updates", `update:${good.id}`, { title: `Folio has ${news.features.length} new things for you 🎉`, body: `Now you can ${can}.${fixed}`, url: "/#home" });
+  return notify(user, "updates", `update:${good.id}`, { title: `Folio has ${news.features.length + news.lines.length} new things for you 🎉`, body: `${can}${lines}${fixed}`.replace(/ {2,}/g, " ").trim(), url: "/#home" });
 }
 
 export async function scheduledRun(kind: "daily" | "weekly" = "daily") {

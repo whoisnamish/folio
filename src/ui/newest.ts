@@ -7,16 +7,19 @@ const mine = [...document.querySelectorAll<HTMLElement>('script[type="module"][s
   .map((e) => new URL(e.getAttribute("src") ?? e.getAttribute("href")!, location.href).pathname).filter((p) => p.startsWith("/assets/"));
 const LAST = "folio-moved";
 const here = "serviceWorker" in navigator && mine.length > 0;
-let old = false, heard = () => {};
+let old = false, touched = false, heard = () => {};
 // Listened to from the first moment: the answer can come before the first screen is up.
 if (here) navigator.serviceWorker.addEventListener("message", (e: MessageEvent) => {
   if (e.data?.type !== "folio-build" || !Array.isArray(e.data.files)) return;
   old = mine.some((f) => !e.data.files.includes(f)); heard();
 });
 
+// So does the first finger.
+if (here) for (const k of ["pointerdown", "keydown"]) addEventListener(k, () => { touched = true; }, true);
+
 export function keepNewest(free: () => boolean) {
   if (!here) return () => {};
-  let touched = false, asked = Date.now(), wait = 0;
+  let asked = Date.now(), wait = 0;
   const ask = () => { asked = Date.now(); navigator.serviceWorker.controller?.postMessage({ type: "folio-check" }); };
   const move = () => {
     clearTimeout(wait);
@@ -31,10 +34,8 @@ export function keepNewest(free: () => boolean) {
     touched = false; move();
     if (Date.now() - asked > 60_000) { ask(); }
   };
-  const touch = () => { touched = true; };
   heard = move; move();
   const first = setTimeout(ask, 1200); // the one sent as this page was opening can go out before there is a page to hear it
   document.addEventListener("visibilitychange", back);
-  addEventListener("pointerdown", touch, true); addEventListener("keydown", touch, true);
-  return () => { heard = () => {}; clearTimeout(wait); clearTimeout(first); document.removeEventListener("visibilitychange", back); removeEventListener("pointerdown", touch, true); removeEventListener("keydown", touch, true); };
+  return () => { heard = () => {}; clearTimeout(wait); clearTimeout(first); document.removeEventListener("visibilitychange", back); };
 }

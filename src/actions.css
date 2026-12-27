@@ -70,7 +70,7 @@
 .mk-raw { font: 400 12px/1.5 var(--font-mono); background: var(--fill); border-radius: 18px; padding: 14px; overflow: auto; max-height: 420px; margin: 0; }
 .cs-month .truncate { max-width: 210px; }
 /* ---- filters popover */
-.fl-btn { min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 15px; font-weight: 600; flex: none; }
+.fl-btn { height: 48px; padding: 0 18px; border-radius: 999px; font: 550 15px var(--font); flex: none; }
 .fl-pop { width: min(340px, calc(100vw - 36px)); } .fl-form .form-row { gap: 10px; } .fl-form .input { width: 100%; min-width: 0; }
 .mk .tx .a small.pos { color: var(--positive); } .mk .tx .a small.neg { color: var(--negative); }
 /* ---- controls a thumb could miss */

@@ -3,11 +3,11 @@
  * and transactions that were added meanwhile. Closing it marks them seen, and the bell goes grey.
  */
 import { useEffect, useRef, useState } from "react";
-import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
 import { api, type Txn } from "../api.ts";
 import { useApp, type Tab } from "../ctx.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { useBackCloses } from "../ui/kit.tsx";
+import { Pop, PopClose, PopContent, PopTitle, PopTrigger } from "../ui/Pop.tsx";
 import { TxnMark } from "../ui/parts.tsx";
 import { txnAmount } from "../ui/TxnRow.tsx";
 import { handOff, useHideAmounts } from "../ui/prefs.ts";
@@ -48,16 +48,16 @@ export default function Bell({ version }: { version: number }) {
   const room = Math.max(2, 5 - view.alerts.length); // stays small: the rest is in Activity
   const empty = !view.alerts.length && !view.fresh.length;
   return (
-    <GlassPopover open={open} onOpenChange={change} tempo="quick" from="top">
-      <GlassPopoverTrigger className={`bell bg-[var(--ctl)] ${n ? "has" : "none"}`} aria-label={n ? `Notifications: ${n} new` : "Notifications: nothing new"}><Icon name="bell" />{n > 0 && <i className="ping" />}</GlassPopoverTrigger>
-      <GlassPopoverContent over="edge" side="bottom" align="end" className="pop bell-pop">
-        <GlassPopoverTitle className="pop-title">{empty ? "Nothing new" : "New"}<small>{empty ? `since you looked ${ago(view.since)}` : `since ${ago(view.since)}`}</small></GlassPopoverTitle>
+    <Pop open={open} onOpenChange={change}>
+      <PopTrigger className={`bell bg-[var(--ctl)] ${n ? "has" : "none"}`} aria-label={n ? `Notifications: ${n} new` : "Notifications: nothing new"}><Icon name="bell" />{n > 0 && <i className="ping" />}</PopTrigger>
+      <PopContent align="end" className="pop bell-pop">
+        <PopTitle className="pop-title">{empty ? "Nothing new" : "New"}<small>{empty ? `since you looked ${ago(view.since)}` : `since ${ago(view.since)}`}</small></PopTitle>
         {!empty && <div className="pop-list">
           {view.alerts.map((a) => <button key={a.id} className={`pr ${a.tone}`} onClick={lead(a)}><span className="ic mark"><Icon name={a.icon} /></span><span className="t"><b>{veilText(a.title)}</b><small>{veilText(a.body)}</small></span></button>)}
           {view.fresh.slice(0, room).map((t) => <button key={t.id} className="pr" onClick={then(() => openTxn(t))}><TxnMark t={t} /><span className="t"><b>{t.merchant}</b><small>{(t.categoryName ?? (t.type === "income" ? "Money in" : "Transfer")).split(" / ")[0]}</small></span><b className="num">{hide ? "••••" : txnAmount(t)}</b></button>)}
         </div>}
-        {view.fresh.length > room && <GlassPopoverClose onClick={() => setTimeout(() => go("activity"), 200)}>{view.fresh.length - room} more in Activity</GlassPopoverClose>}
-      </GlassPopoverContent>
-    </GlassPopover>
+        {view.fresh.length > room && <PopClose onClick={() => setTimeout(() => go("activity"), 200)}>{view.fresh.length - room} more in Activity</PopClose>}
+      </PopContent>
+    </Pop>
   );
 }

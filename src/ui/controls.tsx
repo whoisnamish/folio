@@ -1,15 +1,14 @@
 /**
- * Folio's controls, all from Liquid Glass UI (rule 3 in CLAUDE.md). In the page they are tinted glass,
- * which takes its own colour; what floats over the page (bar, menus, pop-ups) is the library's own glass.
+ * Folio's controls. Buttons have one look, on phones and computers (rule 3 in CLAUDE.md says how to use them); fields,
+ * switches, sliders and the date reels are Liquid Glass UI's; menus, selects and small windows are in Pop.tsx.
  */
 import { Children, isValidElement, Suspense, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { lazyGlass, useStill } from "./calm.ts";
 import { Icon } from "./Icon.tsx";
 import { useDark } from "./prefs.ts";
 
-const GlassButton = lazyGlass<any>(() => import("@/components/liquid-glass/glass-button").then((m) => m.GlassButton));
 const GlassInput = lazyGlass<any>(() => import("@/components/liquid-glass/glass-input").then((m) => m.GlassInput));
-const GlassSelect = lazyGlass<any>(() => import("@/components/liquid-glass/glass-select").then((m) => m.GlassSelect));
+const PopSelect = lazyGlass<any>(() => import("./Pop.tsx").then((m) => m.PopSelect));
 const GlassSwitch = lazyGlass<any>(() => import("@/components/liquid-glass/controls/Switch").then((m) => m.Switch));
 
 const KIND = {
@@ -20,32 +19,24 @@ const KIND = {
 const GlassSlider = lazyGlass<any>(() => import("@/components/liquid-glass/controls/RangeSlider").then((m) => m.RangeSlider));
 type Kind = keyof typeof KIND;
 type ButtonProps = Omit<ComponentProps<"button">, "ref">;
-function Glass({ kind, size, cls, children, type, ...rest }: ButtonProps & { kind: Kind; size: "md" | "lg"; cls: string }) {
-  const t = type ?? (rest.onClick ? "button" : "submit");
-  const { still, wait } = useStill();
-  const plain = <button type={t} data-wait={wait} className={`gb plain-glass ${KIND[kind]} ${cls}`} {...rest}>{children}</button>;
-  if (!still) return plain;
-  return (
-    <Suspense fallback={plain}>
-      <GlassButton material="tinted" pull={false} size={size} type={t} className={`gb ${KIND[kind]} ${cls}`} {...rest}>{children}</GlassButton>
-    </Suspense>
-  );
+function Pill({ kind, cls, children, type, ...rest }: ButtonProps & { kind: Kind; cls: string }) {
+  return <button type={type ?? (rest.onClick ? "button" : "submit")} className={`gb plain-glass ${KIND[kind]} ${cls}`} {...rest}>{children}</button>;
 }
-/** Takes the app's `btn primary block small` words, so every button is the same glass. */
+/** Takes the app's `btn primary block small` words, so every button looks the same. `small` with an icon first is the one that stands in a page. */
 export function Btn({ className = "", children, ...rest }: ButtonProps) {
   const c = new Set(className.split(/\s+/).filter(Boolean));
   if (c.has("plain") || c.has("tour-cta")) return <button type="button" className={className} {...rest}>{children}</button>;
   const kind: Kind = c.has("primary") ? "primary" : c.has("danger") || c.has("destructive") ? "danger" : "soft";
   const extra = [...c].filter((x) => !/^(btn|primary|gray|tinted|danger|destructive|small|block)$/.test(x)).join(" ");
-  return <Glass kind={kind} size={c.has("small") ? "md" : "lg"} cls={`${c.has("small") ? "gb-sm" : ""} ${c.has("block") ? "w-full" : ""} ${extra}`} {...rest}><span className="gb-in">{children}</span></Glass>;
+  return <Pill kind={kind} cls={`${c.has("small") ? "gb-sm" : ""} ${c.has("block") ? "w-full" : ""} ${extra}`} {...rest}><span className="gb-in">{children}</span></Pill>;
 }
 /** Round icon button for page headers and sheets. */
 export function IconBtn({ icon, label, className = "", kind = "soft", ...rest }: { icon: string; label: string; kind?: Kind } & Omit<ButtonProps, "children">) {
-  return <Glass kind={kind} size="lg" cls={`gb-icon ${className}`} aria-label={label} {...rest}><Icon name={icon} /></Glass>;
+  return <Pill kind={kind} cls={`gb-icon ${className}`} aria-label={label} {...rest}><Icon name={icon} /></Pill>;
 }
 /** A labelled button for page headers. */
 export function HeadBtn({ icon, children, kind = "soft", ...rest }: { icon: string; kind?: Kind } & ButtonProps) {
-  return <Glass kind={kind} size="lg" cls="gb-head" {...rest}><span className="gb-in"><Icon name={icon} />{children}</span></Glass>;
+  return <Pill kind={kind} cls="gb-head" {...rest}><span className="gb-in"><Icon name={icon} />{children}</span></Pill>;
 }
 
 /** A text field. `search` puts the magnifier in and a clear button at its end. */
@@ -62,7 +53,7 @@ export function TextInput({ className = "", type, ...rest }: Omit<ComponentProps
 }
 
 const NONE = "__none"; // the library reads "" as nothing chosen
-/** A select. Written like the native one (`<option>` children, `onChange` with `target.value`); opens as a glass list. */
+/** A select. Written like the native one (`<option>` children, `onChange` with `target.value`); opens as a small list. */
 export function Select({ label, value, onChange, children, className = "", search }: { label: ReactNode; value: string | number; onChange: (e: any) => void; children: ReactNode; className?: string; search?: string }) {
   const options = Children.toArray(children).flatMap(function read(o): { value: string; label: string }[] {
     if (!isValidElement(o)) return [];
@@ -73,7 +64,7 @@ export function Select({ label, value, onChange, children, className = "", searc
   const v = String(value) || NONE;
   return (
     <Suspense fallback={<span className={`sel sel-load ${className}`}><label>{label}</label><span className="sel-wait">{options.find((o) => o.value === v)?.label}</span></span>}>
-      <GlassSelect label={label} value={v} options={options} search={search ?? (options.length > 12 ? "Search" : undefined)} tempo="quick" className={`sel ${className}`} onValueChange={(x: string | null) => onChange({ target: { value: !x || x === NONE ? "" : x } })} />
+      <PopSelect label={label} value={v} options={options} search={search ?? (options.length > 12 ? "Search" : undefined)} className={`sel ${className}`} onValueChange={(x: string | null) => onChange({ target: { value: !x || x === NONE ? "" : x } })} />
     </Suspense>
   );
 }

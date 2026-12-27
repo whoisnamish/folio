@@ -50,13 +50,16 @@ test("the bell: over budget, things to check, late income, a card due soon; new 
 
 test("an update is shown once to those who were here before it, and told about when it brings two new things", async () => {
   const { newsFor, RELEASES } = await import("../shared/releases.ts"), { updateNotice, setPushSender, setPushClock } = await import("../server/services/notify.ts"), { get, run } = await import("../server/db.ts");
-  for (const r of RELEASES) assert.ok(r.id && Date.parse(r.at) && r.features.length + r.fixes.length, "every update says something");
+  for (const r of RELEASES) assert.ok(r.id && Date.parse(r.at) && (r.features?.length ?? 0) + (r.lines?.length ?? 0) + r.fixes.length, "every update says something");
   assert.deepEqual(RELEASES.map((r) => r.id), [...RELEASES.map((r) => r.id)].sort().reverse(), "newest first");
   const f = (n: string) => ({ film: "paste" as const, title: n, line: n, brief: `do ${n}` });
   const list = [{ id: "2030-03-03", at: "2030-03-03T00:00:00Z", features: [], fixes: ["C works"] }, { id: "2030-03-02", at: "2030-03-02T00:00:00Z", features: [f("two"), f("three")], fixes: ["B works"] }, { id: "2030-03-01", at: "2030-03-01T00:00:00Z", features: [f("one")], fixes: ["A works"] }];
   assert.equal(newsFor("2030-04-01", undefined, list), null, "someone new has nothing to catch up on");
-  assert.equal(newsFor("2029-01-01", "2030-03-02", list), null, "fixes alone wait for something new");
+  assert.deepEqual(newsFor("2029-01-01", "2030-03-02", list), { id: "2030-03-03", features: [], lines: [], fixes: ["C works"] }, "fixes alone are told too");
   assert.deepEqual(newsFor("2029-01-01", "2030-03-01", list)?.fixes, ["C works", "B works"]);
+  assert.equal(newsFor("2029-01-01", "2030-03-03", list), null);
+  const words = [{ id: "2030-03-04", at: "2030-03-04T00:00:00Z", lines: ["D is here", "E is here"], fixes: [] }, ...list], all = newsFor("2029-01-01", undefined, words)!;
+  assert.deepEqual([all.id, all.features.map((x) => x.title), all.lines, all.fixes], ["2030-03-04", ["two", "three", "one"], ["D is here", "E is here"], ["C works", "B works", "A works"]], "whoever missed several sees them all together");
 
   const N = await person("news@example.com"), row = async () => (await get<any>("SELECT * FROM users WHERE email = 'news@example.com'"))!;
   assert.equal((await N("GET", "/me")).body.user.news, null);
@@ -69,6 +72,8 @@ test("an update is shown once to those who were here before it, and told about w
     assert.equal(await updateNotice(await row(), list, noon + 30 * 864e5), 0, "nor is old news");
     assert.equal(await updateNotice(await row(), list, noon), 1);
     assert.equal(await updateNotice(await row(), list, noon), 0, "once");
+    assert.equal(await updateNotice(await row(), words, noon), 1, "lines count as new things");
+    assert.match(sent.pop().body, /^Now you can do two, do three and do one\. D is here\. E is here\. Also fixed/);
     assert.equal(sent.length, 1); assert.match(sent[0].title, /3 new things/); assert.match(sent[0].body, /do two, do three and do one.*Also fixed: c works; b works; a works/i); assert.equal(sent[0].kind, "updates");
   } finally { setPushSender(null); setPushClock(null); }
   assert.equal((await N("PATCH", "/me", { profile: { newsSeen: "9999" } })).body.user.news?.id, RELEASES[0].id, "only a real update can be seen");

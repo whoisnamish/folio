@@ -11,6 +11,8 @@ import { Icon } from "../ui/Icon.tsx";
 import { Field, Sheet, toast, useLoad, useSheetClose, confirmAction, Segmented } from "../ui/kit.tsx";
 import { CategorySheet } from "./Plan.tsx";
 import { AutomationSheet } from "./Automation.tsx";
+import { currencyName } from "../ui/parts.tsx";
+import { PillSelect } from "../ui/Pills.tsx";
 import { takeHandoff, useTheme, type ThemePref } from "../ui/prefs.ts";
 const THEME_LABEL: Record<ThemePref, string> = { system: "Automatic", light: "Light", dark: "Dark" };
 import { disablePush, enablePush, forgetPush, isIOS, pushState, sendTest, showLocal, type PushState, type TestResult } from "../ui/push.ts";
@@ -120,9 +122,12 @@ function DisplaySheet({ fx, onClose }: { fx: any; onClose: () => void }) {
   return (
     <SimpleSheet title="Display" onClose={onClose}>
       <Segmented label="Theme" value={theme.pref} onChange={theme.setPref} options={[{ value: "system", label: "Automatic" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
-      <Select label="Main currency" value={user.baseCurrency} onChange={(e) => base(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
-      <SwitchRow checked={feel} onChange={(v) => { setHapticsOn(v); setFeel(v); if (v) haptic("success"); }}>Vibration</SwitchRow>
-      <Rates data={fx} />
+      <div className="list rows2 set-rows">
+        <div className="r"><span className="ri"><Icon name="coins" /></span><span className="rt">Main currency<small className="wrap">For budgets and totals</small></span>
+          <PillSelect className="set-pick" align="end" label="Main currency" value={user.baseCurrency} onChange={base} options={CURRENCIES.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}` }))} face={<>{user.baseCurrency}<Icon name="chevDown" className="pm-chev" /></>} /></div>
+        <div className="r"><span className="ri"><Icon name="wave" /></span><SwitchRow sub="A tap when it's done" checked={feel} onChange={(v) => { setHapticsOn(v); setFeel(v); if (v) haptic("success"); }}>Vibration</SwitchRow></div>
+        <Rates data={fx} />
+      </div>
     </SimpleSheet>
   );
 }
@@ -132,14 +137,14 @@ function SecuritySheet({ onClose }: { onClose: () => void }) {
   async function save(e: React.FormEvent) { e.preventDefault(); setError(""); try { const sub = await navigator.serviceWorker?.getRegistration().then((r) => r?.pushManager?.getSubscription()).catch(() => null); await api("/me/password", { body: { current, next, endpoint: sub?.endpoint } }); setCurrent(""); setNext(""); toast(user.hasIngestToken ? "Password changed. Other devices are signed out, and your shortcuts need a new link." : "Password changed. Other devices were signed out."); setUser({ ...user, hasIngestToken: false }); } catch (x: any) { setError(x.message); } }
   return (
     <SimpleSheet title="Security" onClose={onClose}>
-      <form className="stack" style={{ gap: 12 }} onSubmit={save}>
+      <Devices />
+      <form className="card stack sec-form" style={{ gap: 12 }} onSubmit={save}>
+        <div className="headline">Change password</div>
         <Field label="Current password"><TextInput type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
-        <Field label="New password (10 characters or more)"><TextInput type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
+        <Field label="New password, 10 characters or more"><TextInput type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
         {error && <p className="error" role="alert">{error}</p>}
         <Btn className="btn primary block" type="submit" disabled={!current || next.length < 10}>Change password</Btn>
       </form>
-      <div className="section-label" style={{ paddingTop: 8 }}>Signed-in devices</div>
-      <Devices />
     </SimpleSheet>
   );
 }
@@ -149,8 +154,8 @@ function Rates({ data }: { data: any }) {
   const [ccy, setCcy] = useState(CURRENCIES.find((c) => c !== user.baseCurrency)!), [rate, setRate] = useState(""), [error, setError] = useState("");
   async function add() { try { await api(`/fx/${ccy}`, { method: "PUT", body: { rate } }); setRate(""); setError(""); refresh(); toast("Rate saved"); } catch (e: any) { setError(e.message); } }
   return (
-    <details className="fold"><summary>My own exchange rates<span>{data?.rates.length ? `${data.rates.length} set` : "Live rates"}</span><Icon name="chevDown" /></summary>
-      <div className="stack" style={{ gap: 12 }}>
+    <details className="fold"><summary className="r"><span className="ri"><Icon name="swap" /></span><span className="rt">Exchange rates<small className="wrap">{data?.rates.length ? `${data.rates.length} of your own` : "Live. Set your own if you like"}</small></span><Icon name="chevDown" /></summary>
+      <div className="stack fold-in" style={{ gap: 12 }}>
         {(data?.rates ?? []).map((r: any) => (
           <div className="between" key={r.currency}><span className="num">1 {r.currency} = {r.rate} {user.baseCurrency}<span className="footnote muted" style={{ display: "block" }}>Set {fmtDate(r.updatedAt)}</span></span>
             <IconBtn icon="trash" label={`Remove ${r.currency} rate`} onClick={async () => { try { await api(`/fx/${r.currency}`, { method: "DELETE" }); refresh(); } catch (e: any) { toast(e.message); } }} /></div>
@@ -329,14 +334,14 @@ function Devices() {
       <div className="list rows2">
         {rows.map((d) => (
           <div key={d.id} className="r" style={{ cursor: "default" }}>
-            <span className="ri"><Icon name={/iPhone|Android|iPad/.test(d.device) ? "user" : "globe"} /></span>
-            <span className="rt">{d.device}<small>{d.current ? "This device" : ago(d.lastSeen)} · signed in {fmtDate(d.signedInAt.slice(0, 10), { day: "numeric", month: "short" })}</small></span>
+            <span className="ri"><Icon name={/iPhone|Android|iPad/.test(d.device) ? "phone" : "globe"} /></span>
+            <span className="rt">{d.device}<small className="wrap">{d.current ? "" : `${ago(d.lastSeen)}, `}{d.current ? "Signed" : "signed"} in {fmtDate(d.signedInAt.slice(0, 10), { day: "numeric", month: "short" })}</small></span>{d.current && <span className="rv on">This device</span>}
             {!d.current && <Btn className="btn gray small" onClick={() => end(d.id)} aria-label={`Sign out ${d.device}`}>Sign out</Btn>}
           </div>
         ))}
       </div>
-      {rows.some((d) => !d.current) && <Btn className="btn gray block" onClick={() => end("others")}>Sign out everywhere else</Btn>}
-      <p className="caption faint">Sessions end on their own after 30 days. Changing or resetting your password signs out every other device.</p>
+      {rows.length > 2 && <Btn className="btn block" onClick={() => end("others")}><Icon name="out" />Sign out everywhere else</Btn>}
+      <p className="caption faint" style={{ margin: "0 4px" }}>You stay signed in for 30 days. A new password signs out every other device.</p>
     </>
   );
 }

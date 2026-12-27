@@ -30,10 +30,10 @@ function LastAttempt({ a }: { a: Attempt }) {
   const when = new Date(a.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const empty = a.got ? Object.entries(a.got).filter(([, v]) => v !== "filled").map(([k]) => k) : [];
   return (
-    <div className={`au-last ${a.ok ? "" : "bad"}`} role="status">
-      <b>Last {a.kind === "sms" ? "bank text" : "Wallet tap"} · {when}</b>
-      <small>{a.ok ? (a.result === "added" ? "Added to Folio." : a.result === "duplicate" ? "Already in Folio, skipped." : "Arrived, but it wasn't a purchase.")
-        : `Not added: ${a.error}${empty.length ? ` The shortcut sent no ${empty.join(", ")}.` : ""}`}</small>
+    <div className="r" role="status">
+      <span className={`ri ${a.ok ? "" : "bad"}`}><Icon name={a.ok ? "check" : "warn"} /></span>
+      <span className="rt">Last {a.kind === "sms" ? "bank text" : "Wallet tap"}, {when}<small className="wrap">{a.ok ? (a.result === "added" ? "Added to Folio." : a.result === "duplicate" ? "Already in Folio, skipped." : "Arrived, but it wasn't a purchase.")
+        : `Not added: ${a.error}${empty.length ? ` The shortcut sent no ${empty.join(", ")}.` : ""}`}</small></span>
     </div>
   );
 }
@@ -43,33 +43,33 @@ export function AutomationSheet({ onClose }: { onClose: () => void }) {
   return <Sheet closeRef={sheet.ref} title="Automation" onClose={onClose} cancelLabel="Done">{(close) => <Automation onDone={close} />}</Sheet>;
 }
 
-/** The two automations as tiles; tapping one opens its setup in place. */
+/** The two automations as rows, like the rest of Profile; tapping one opens its setup in place. */
 export function Automation({ onDone }: { onDone?: () => void }) {
   const { version, go, user, setUser, refresh } = useApp();
   const { data } = useLoad(() => api<Status>("/automation"), [version]);
   const [open, setOpen] = useState<"sms" | "wallet" | null>(null);
   const [tokens, setTokens] = useState({ sms: "", wallet: "" });
   if (open) return <Setup kind={open} token={tokens[open]} setToken={(t) => setTokens({ ...tokens, [open]: t })} hasToken={!!(tokens[open] || data?.keys?.[open])} onBack={() => setOpen(null)} />;
-  const state = (k: "sms" | "wallet", s?: { count: number; last: string | null }) => !s ? "" : s.count ? `Active · last ${fmtDate(s.last!.slice(0, 10), { day: "numeric", month: "short" })}` : data?.keys?.[k] ? "Not used yet" : "Not set up";
+  const row = (k: "sms" | "wallet", icon: string, name: string) => {
+    const got = data?.[k], on = !!got?.count;
+    return (
+      <button className="r" onClick={() => setOpen(k)}>
+        <span className="ri"><Icon name={icon} /></span>
+        <span className="rt">{name}<small>{on ? `Last one ${fmtDate(got!.last!.slice(0, 10), { day: "numeric", month: "short" })}` : k === "sms" ? "Reads your bank's texts" : "Reads what you tap to pay"}</small></span>
+        <span className={`rv ${on ? "on" : ""}`}>{!data ? "" : on ? "On" : data.keys?.[k] ? "Not used yet" : "Set up"}</span><Icon name="chevron" className="chev" />
+      </button>
+    );
+  };
+  const wait = data?.needsReview ?? 0;
   return (
     <div className="au">
-      <div className="au-review">
-        <span><b>{data?.needsReview ? `${data.needsReview} waiting` : "Nothing waiting"}</b><small>Transactions that need a check</small></span>
-        <Btn className="btn small" disabled={!data?.needsReview} onClick={() => { handOff("type", "review"); onDone?.(); go("activity"); }}>Review</Btn>
-      </div>
-      {data?.last && <LastAttempt a={data.last} />}
-      <div className="au-tiles">
-        <button className="au-tile" onClick={() => setOpen("sms")}>
-          <span className="au-ic" style={{ ["--tint" as any]: "var(--s1)" }}><Icon name="chat" /></span>
-          {data?.sms.count ? <span className="au-ok" aria-label="Active"><Icon name="check" /></span> : <span className="au-go" aria-hidden="true"><Icon name="chevron" /></span>}
-          <b>Bank SMS</b><small>{state("sms", data?.sms)}</small>
-        </button>
-        <button className="au-tile" onClick={() => setOpen("wallet")}>
-          <span className="au-ic" style={{ ["--tint" as any]: "var(--s2)" }}><Icon name="wallet" /></span>
-          {data?.wallet.count ? <span className="au-ok" aria-label="Active"><Icon name="check" /></span> : <span className="au-go" aria-hidden="true"><Icon name="chevron" /></span>}
-          <b>Apple Wallet</b><small>{state("wallet", data?.wallet)}</small>
-        </button>
-      </div>
+      <div className="list rows2">{row("sms", "chat", "Bank SMS")}{row("wallet", "wallet", "Apple Wallet")}</div>
+      {(wait > 0 || data?.last) && <div className="list rows2">
+        {wait > 0 && <button className="r" onClick={() => { handOff("type", "review"); onDone?.(); go("activity"); }}>
+          <span className="ri"><Icon name="tray" /></span><span className="rt">{wait} to check<small>Folio wasn't sure about {wait === 1 ? "this one" : "these"}</small></span><Icon name="chevron" className="chev" />
+        </button>}
+        {data?.last && <LastAttempt a={data.last} />}
+      </div>}
       <p className="au-foot">Both run on your iPhone through the Shortcuts app. Messages and taps go straight to Folio; nothing else on your phone is read.</p>
       {data?.hasToken && <div className="xp-center"><Btn className="btn plain small" style={{ color: "var(--negative)" }} onClick={async () => {
         if (!(await confirmAction({ title: "Turn off automations?", message: "Your links are deleted, so both automations stop adding transactions. You can make new ones any time.", confirm: "Turn Off", destructive: true }))) return;

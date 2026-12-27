@@ -9,14 +9,24 @@ result against every one of them before saying something is done.
 2. **One icon pack: Hugeicons**, always through `src/ui/Icon.tsx`. Never draw an icon by hand, never mix packs,
    never use an emoji as an icon. Need a new one? Add a name to the map in `Icon.tsx`.
 3. **Liquid Glass UI is the component library** (https://liquidglass.onemorethink.dev, `src/components/liquid-glass/`).
-   Use the `liquid-glass` skill. Every control that has a component there uses it: tab bar, tabs, buttons, button
-   groups, selects, menus, pop-ups, dialogs, search, inputs, switches, sliders, toasts, date picker. Install, never
-   re-implement; never edit the files in that folder; customise only by props and classes. Panels stay plain.
+   Use the `liquid-glass` skill. Every control that has a component there uses it: tab bar, tabs, dialogs, search, inputs,
+   switches, sliders, toasts, date picker. Install, never re-implement; never edit the files in that folder; customise
+   only by props and classes. Panels stay plain.
+   **Two exceptions, on phones and computers alike**, because the library's own stuttered and left a piece of the background behind:
+   - **Menus, selects and small windows** come from `src/ui/Pop.tsx` (the library's own headless parts under a plain pane). They
+     grow out of what was tapped, the page goes dark and can't scroll, and nothing is left behind.
+   - **Buttons** come from `src/ui/controls.tsx` and have one look:
+     - standing in a page or beside a heading ("New plan", "Edit budget", "Set a goal", "New holding"): `<Btn className="btn small">`,
+       a fitting icon first, then two or three words. Never bold, never coloured;
+     - the one main action of a sheet or an empty page: `btn primary`; round ones: `IconBtn`; danger: `btn danger`.
+     Never style a button on its own. If one looks different from "New plan", it's wrong.
+   - **A page of settings** is a `list rows2`: icon, words, and a value, switch or arrow at the end. No tiles.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.
    Press and hold darkens the page behind; it never blurs it.
    (Asked for: a screen or sheet arrives with a fifth of a second of motion blur, `src/ui/smear.ts`, which turns itself off on
-   a device that can't keep up. Nothing else animates `filter`, and never while scrolling or in the + window.) Heavy work (changing screen, loading) must never
+   a device that can't keep up. Fast scrolling shows a soft blur too, `src/ui/scrollBlur.ts`: one ready-blurred pane whose
+   opacity follows the speed, gone at rest and on a device that can't keep up. Nothing else animates `filter`.) Heavy work (changing screen, loading) must never
    run in the same frames as an animation. Measure it, don't assume it.
 5. **Gestures behave as they do in Apple's Messages and WhatsApp**: swipe actions, press and hold, pull to close.
 6. **Pop-ups are small.** They grow out of what was tapped and cover only what they need. Never most of the screen
@@ -29,8 +39,10 @@ result against every one of them before saying something is done.
 9. **Delete is red**, with Undo in white.
 10. **The bell shows only what's new since it was last opened**; once seen, it goes grey.
 
-11. **Every update worth telling goes in `shared/releases.ts`**: what's new (with its film) and what was fixed, in plain words. It feeds
-    "What's new" and the notification (two new things or more), both automatic. The 🎉 there is the owner's choice, not an icon.
+11. **Every change people would notice ships with a What's new, in the same push, without being asked.** Small work behind the scenes
+    doesn't. Add it to `shared/releases.ts`: a big new thing gets a film, everything else is a short line (`lines`, `fixes`), in plain
+    words. It goes to everyone, and whoever missed earlier ones sees all of them together, never only the latest. It also feeds the
+    notification (two new things or more). The 🎉 there is the owner's choice, not an icon.
 
 ## Working
 - Plain words in the app and in replies. Look at every changed screen, dark and light, on a phone size, before finishing.

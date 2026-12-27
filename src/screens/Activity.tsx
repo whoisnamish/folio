@@ -7,7 +7,7 @@ import { dayLabel, formatMoney, todayIso } from "../format.ts";
 import { Empty, Skeleton, toast, useBackCloses, useHiddenRows, useLoad } from "../ui/kit.tsx";
 import { TxRow } from "../ui/parts.tsx";
 import { LiquidPill } from "../ui/Liquid.tsx";
-import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
+import { Pop, PopClose, PopContent, PopTitle, PopTrigger } from "../ui/Pop.tsx";
 import { motion } from "motion/react";
 import { decimals, fromMinor } from "../../shared/money.ts";
 
@@ -89,11 +89,11 @@ export function Activity() {
       </header>
       <div className="row">
         <div className="search grow"><TextInput className="input" type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
-        {/* Unfolds out of its button and folds back into it. */}
-        <GlassPopover tempo="quick" surface="frosted" open={filtering} onOpenChange={setFiltering}>
-          <GlassPopoverTrigger className="fl-btn" data-tap="filters">Filters{active ? ` · ${active}` : ""}</GlassPopoverTrigger>
-          <GlassPopoverContent over="edge" align="end" className="fl-pop">
-            <GlassPopoverTitle className="sr">Filters</GlassPopoverTitle>
+        {/* Grows out of its button and back into it. */}
+        <Pop open={filtering} onOpenChange={setFiltering}>
+          <PopTrigger className="gb fl-btn" data-tap="filters">Filters{active ? ` · ${active}` : ""}</PopTrigger>
+          <PopContent align="end" className="fl-pop">
+            <PopTitle className="sr">Filters</PopTitle>
             <div className="stack fl-form" style={{ gap: 12 }}>
           <div className="form-row">
             <Select label="Category" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">Any</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
@@ -104,12 +104,12 @@ export function Activity() {
             <DateField label="To" clear value={f.to} onChange={(to) => setF({ ...f, to })} />
           </div>
               <div className="row" style={{ gap: 8 }}>
-                {active > 0 && <GlassPopoverClose onClick={() => setF({ category: "", account: "", from: "", to: "" })}>Clear</GlassPopoverClose>}
-                <GlassPopoverClose variant="solid" className="grow">{data ? `Show ${data.transactions.length}${data.transactions.length >= 500 ? "+" : ""}` : "Done"}</GlassPopoverClose>
+                {active > 0 && <PopClose onClick={() => setF({ category: "", account: "", from: "", to: "" })}>Clear</PopClose>}
+                <PopClose solid className="grow">{data ? `Show ${data.transactions.length}${data.transactions.length >= 500 ? "+" : ""}` : "Done"}</PopClose>
               </div>
             </div>
-          </GlassPopoverContent>
-        </GlassPopover>
+          </PopContent>
+        </Pop>
       </div>
       <div className="chips lq-chips" role="group" aria-label="Type">
         <LiquidPill item=".chip" active='[aria-pressed="true"]' />

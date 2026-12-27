@@ -361,11 +361,11 @@ test("the + window moves by transform and opacity only, and once closed it hears
 
 test("What's new plays once, says what was fixed, ends on its own, and Folio is there behind it", async () => {
   const { page, ctx } = await phone("home");
-  const { RELEASES } = await import("../../shared/releases.ts"), r = RELEASES[0]; let seen = "";
+  const { RELEASES } = await import("../../shared/releases.ts"), old = RELEASES.find((x) => x.features?.length)!, r = { id: RELEASES[0].id, features: old.features!, lines: [] as string[], fixes: old.fixes }; let seen = "";
   await page.route("**/api/me", async (route) => {
     if (route.request().method() === "PATCH") seen = route.request().postDataJSON()?.profile?.newsSeen ?? seen;
     const res = await route.fetch(), body = await res.json();
-    if (!seen) body.user.news = { id: r.id, features: r.features, fixes: r.fixes };
+    if (!seen) body.user.news = r;
     await route.fulfill({ response: res, json: body });
   });
   await page.reload();
@@ -381,6 +381,51 @@ test("What's new plays once, says what was fixed, ends on its own, and Folio is 
   assert.equal(await page.evaluate(() => location.hash), "#home");
   await page.getByRole("button", { name: "Add a transaction" }).click(); await page.locator(".ad-keys").waitFor();
   await ctx.close();
+});
+
+test("What's new made of lines goes straight to them, and says everything on one page", async () => {
+  const { page, ctx } = await phone("home"); let seen = "";
+  await page.route("**/api/me", async (route) => {
+    if (route.request().method() === "PATCH") seen = route.request().postDataJSON()?.profile?.newsSeen ?? seen;
+    const res = await route.fetch(), body = await res.json();
+    if (!seen) body.user.news = { id: "2026-12-27b", features: [], lines: ["Something new"], fixes: ["Something works"] };
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.reload();
+  const box = page.getByRole("dialog", { name: "What's new" }); await box.waitFor({ timeout: 12000 });
+  await box.getByRole("heading", { name: "What's new" }).waitFor();
+  for (const x of ["Something new", "Something works"]) await box.getByText(x).waitFor();
+  assert.equal(await box.getByRole("button", { name: /Show me|Back/ }).count(), 0);
+  await box.getByRole("button", { name: "Done" }).click(); await box.waitFor({ state: "detached", timeout: 6000 });
+  assert.equal(seen, "2026-12-27b"); await ctx.close();
+});
+
+test("a pop-up darkens the page, holds it still, moves by scale and opacity, and leaves nothing behind", async () => {
+  const { page, ctx } = await phone("home"); await sleep(1500);
+  const cdp = await ctx.newCDPSession(page), veil = () => page.evaluate(() => Number(getComputedStyle(document.querySelector(".pp-veil") ?? document.createElement("i")).opacity) || 0);
+  const drag = async () => { const at = await page.evaluate(() => scrollY); await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 200, y: 700 }] }); for (let y = 680; y > 380; y -= 30) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 200, y }] }); await sleep(16); } await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(400); return (await page.evaluate(() => scrollY)) - at; };
+  for (const [open, role, min] of [[page.getByRole("button", { name: "See how", exact: true }), "dialog", 0.5], [page.getByRole("button", { name: /^Show balance in/ }), "menu", 0.2]] as const) {
+    await page.evaluate(() => scrollTo(0, 0)); await open.click(); const pane = page.locator(`.pp[role="${role}"]`); await pane.waitFor(); await sleep(500);
+    assert.ok((await veil()) >= min, `${role}: the page goes dark`);
+    assert.deepEqual((await pane.evaluate((e) => getComputedStyle(e).transitionProperty)).split(", ").filter((p) => !["scale", "opacity"].includes(p)), []);
+    assert.equal(await drag(), 0, `${role}: the page holds still`);
+    if (await pane.count()) { await page.keyboard.press("Escape"); await pane.waitFor({ state: "detached" }).catch(() => {}); }
+    await sleep(500); assert.equal(await veil(), 0, `${role}: light again`); assert.equal(await page.locator(".pp:visible").count(), 0);
+  }
+  assert.notEqual(await drag(), 0, "and it scrolls again");
+  // Scrolling fast blurs a little, by one pane's opacity; at rest it isn't there.
+  await page.evaluate(() => { const w = window as any; w.most = 0; setInterval(() => { const e = document.querySelector<HTMLElement>(".sb"); if (e && !e.hidden) w.most = Math.max(w.most, Number(e.style.opacity)); }, 8); });
+  await page.evaluate(async () => { scrollTo(0, 0); for (let i = 0; i < 12; i++) { scrollBy(0, 55); await new Promise(requestAnimationFrame); } });
+  assert.ok(await page.evaluate(() => (window as any).most) > 0.3, "fast: blurred"); await sleep(500);
+  assert.equal(await page.evaluate(() => document.querySelector<HTMLElement>(".sb")!.hidden), true, "at rest: gone"); await ctx.close();
+});
+
+test("the sky is a picture a phone can open again, and it is there after a statement", async () => {
+  const { page, ctx } = await phone("statements"); await page.locator(".receipt").first().waitFor();
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".receipt")!).filter), "none", "a long statement isn't kept in memory twice");
+  await page.evaluate(() => { location.hash = "home"; }); await sleep(1500);
+  const s = await page.locator(".sky .clouds").evaluate((e) => ({ tag: e.tagName, wide: (e as HTMLImageElement).naturalWidth, drawn: (e as HTMLElement).offsetWidth, screen: innerWidth, o: Number(getComputedStyle(e).opacity) }));
+  assert.equal(s.tag, "IMG"); assert.ok(s.wide > 300 && s.drawn > s.screen * 2 && s.o > 0.3, JSON.stringify(s)); await ctx.close();
 });
 
 test("an older Folio kept on the phone moves to the newest by itself, but never under someone's finger", async () => {

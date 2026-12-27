@@ -411,12 +411,12 @@ export function Skeleton({ h = 120 }: { h?: number }) { return <div className="s
 
 export function MonthNav({ month, onChange, max }: { month: string; onChange: (m: string) => void; max: string }) {
   const shift = (by: number) => { const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + by, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
-  const small = useMedia("(max-width: 360px)");
+  const small = useMedia("(max-width: 430px)"); // leaves room for a button beside it
   const label = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1).toLocaleDateString("en-GB", { month: small ? "short" : "long", year: "numeric" });
   return (
     <div className="row" style={{ gap: 6 }}>
       <button className="icon-btn" aria-label="Previous month" onClick={() => onChange(shift(-1))}><Icon name="back" /></button>
-      <span className="headline num" style={{ minWidth: small ? 72 : 132, textAlign: "center", whiteSpace: "nowrap" }} aria-live="polite">{label}</span>
+      <span className="headline num" style={{ minWidth: small ? 84 : 132, textAlign: "center", whiteSpace: "nowrap" }} aria-live="polite">{label}</span>
       <button className="icon-btn" aria-label="Next month" disabled={month >= max} style={{ opacity: month >= max ? 0.35 : 1 }} onClick={() => onChange(shift(1))}><Icon name="chevron" /></button>
     </div>
   );

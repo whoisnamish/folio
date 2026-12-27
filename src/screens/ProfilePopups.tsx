@@ -1,20 +1,20 @@
-/** What the profile photo opens: a small glass menu out of the photo, and a small dialog for the name. */
+/** What the profile photo opens: a small menu out of the photo, and a small dialog for the name. */
 import { useEffect, useState, type ReactNode } from "react";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
-import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from "@/components/liquid-glass/glass-menu";
 import { TextInput } from "../ui/controls.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { PopMenu, PopMenuContent, PopMenuItem, PopMenuTrigger } from "../ui/Pop.tsx";
 
 export function PhotoMenu({ has, onPick, onRemove, onName, children }: { has: boolean; onPick: () => void; onRemove: () => void; onName: () => void; children: ReactNode }) {
   return (
-    <GlassMenu tempo="quick">
-      <GlassMenuTrigger className="pf-photo bg-[var(--ctl)]" aria-label="Edit photo and name">{children}</GlassMenuTrigger>
-      <GlassMenuContent align="center" className="gm">
-        <GlassMenuItem onSelect={onPick}><Icon name="image" />{has ? "Change photo" : "Add a photo"}</GlassMenuItem>
-        <GlassMenuItem onSelect={onName}><Icon name="pencil" />Edit name</GlassMenuItem>
-        {has && <GlassMenuItem destructive onSelect={onRemove}><Icon name="trash" />Remove photo</GlassMenuItem>}
-      </GlassMenuContent>
-    </GlassMenu>
+    <PopMenu>
+      <PopMenuTrigger className="pf-photo bg-[var(--ctl)]" aria-label="Edit photo and name">{children}</PopMenuTrigger>
+      <PopMenuContent align="center" className="gm">
+        <PopMenuItem onSelect={onPick}><Icon name="image" />{has ? "Change photo" : "Add a photo"}</PopMenuItem>
+        <PopMenuItem onSelect={onName}><Icon name="pencil" />Edit name</PopMenuItem>
+        {has && <PopMenuItem destructive onSelect={onRemove}><Icon name="trash" />Remove photo</PopMenuItem>}
+      </PopMenuContent>
+    </PopMenu>
   );
 }
 export function NameDialog({ name, onSave, onGone }: { name: string; onSave: (name: string) => void; onGone: () => void }) {

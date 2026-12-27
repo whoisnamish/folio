@@ -136,7 +136,7 @@ function OverviewScreen() {
               <button className="f-open" onClick={() => openCard(front)} aria-label={`Open ${front.name}`}><Icon name="chevron" /></button>
             </div>
           </Folder>
-        ) : <Empty icon="card" title="No cards yet"><Btn className="btn tinted small" onClick={() => openAccount("new")}>Add a card</Btn></Empty>}
+        ) : <Empty icon="card" title="No cards yet"><Btn className="btn small" onClick={() => openAccount("new")}><Icon name="plus" />Add a card</Btn></Empty>}
       </section>
 
       <section className="g8 tiles rise d2" aria-label="Summary" data-tour="summary">

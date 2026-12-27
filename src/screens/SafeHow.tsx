@@ -3,7 +3,7 @@ import { useApp } from "../ctx.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { useBackCloses } from "../ui/kit.tsx";
 import { about, onDay, type Safe } from "./Safe.tsx";
-import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
+import { Pop, PopContent, PopTitle, PopTrigger } from "../ui/Pop.tsx";
 
 /** The sum behind Safe to spend, line by line, and what would make it truer. */
 export default function SafeHow({ safe: s, hide }: { safe: Safe; hide: boolean }) {
@@ -21,10 +21,10 @@ export default function SafeHow({ safe: s, hide }: { safe: Safe; hide: boolean }
   ];
   const gap = s.unknown.find((a) => a.credit) ?? s.unknown[0];
   return (
-    <GlassPopover open={open} onOpenChange={setOpen} tempo="quick" from="top" surface="frosted">
-      <GlassPopoverTrigger className="safe-how">See how</GlassPopoverTrigger>
-      <GlassPopoverContent over="edge" side="bottom" align="end" className="pop safe-pop">
-        <GlassPopoverTitle className="pop-title">How it adds up</GlassPopoverTitle>
+    <Pop open={open} onOpenChange={setOpen}>
+      <PopTrigger className="gb plain-glass gb-sm safe-how">See how</PopTrigger>
+      <PopContent align="end" className="pop safe-pop">
+        <PopTitle className="pop-title">How it adds up</PopTitle>
         <dl className="safe-sum">
           {rows.map(([k, sub, v]) => <div key={k}><dt>{k}{sub && <small>{sub}</small>}</dt><dd className="num">{v < 0 && !hide ? "−" : ""}{m(Math.abs(v))}</dd></div>)}
           <div className="all"><dt>Left<small>{`${s.days} day${s.days === 1 ? "" : "s"}${s.payday ? ` until ${s.payday.name}, ${onDay(s.until)}` : ""}`}</small></dt><dd className="num">{s.leftMinor < 0 && !hide ? "−" : ""}{m(Math.abs(s.leftMinor))}</dd></div>
@@ -36,7 +36,7 @@ export default function SafeHow({ safe: s, hide }: { safe: Safe; hide: boolean }
           {!s.payday && <button className="pr" onClick={then(() => { try { sessionStorage.setItem("folio-plan", "income"); } catch { /* storage off */ } go("plan"); })}><span className="ic mark"><Icon name="calendar" /></span><span className="t"><b>When are you paid next?</b><small>Add it under Income</small></span><Icon name="chevron" /></button>}
         </div>
         {!s.billsMinor && <p className="safe-note">No bills seen yet. Add one with +, dated the day it's due.</p>}
-      </GlassPopoverContent>
-    </GlassPopover>
+      </PopContent>
+    </Pop>
   );
 }

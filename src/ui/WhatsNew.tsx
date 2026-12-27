@@ -1,6 +1,6 @@
 /**
  * What's new: shown once, the first time someone opens Folio after an update. A cover, a short film for each
- * new thing, what was fixed, and "You're all set", after which Folio comes into focus behind it.
+ * new thing, the rest as lines, and "You're all set", after which Folio comes into focus behind it.
  * What it says comes from shared/releases.ts. Everything moves by transform and opacity.
  */
 import "../news.css";
@@ -47,16 +47,26 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
   </div>,
 };
 /** A version of Folio kept on the phone may be older than the news: it shows only what it can. */
-export const canShow = (n: News) => n.features.some((f) => f.film in FILMS);
+export const canShow = (n: News) => n.features.some((f) => f.film in FILMS) || (n.lines?.length ?? 0) + n.fixes.length > 0;
 
-type Page = { kind: "cover" } | { kind: "film"; f: Feature } | { kind: "fixes" } | { kind: "set" };
+interface Line { text: string; icon: string }
+type Page = { kind: "cover" } | { kind: "film"; f: Feature } | { kind: "lines"; title: string; items: Line[] } | { kind: "set" };
+const FIT = 7; // lines on one page
+/** Everything without a film: one page when it fits, else what's new first and then what was fixed. */
+function linePages(lines: string[], fixes: string[]): Page[] {
+  const a = lines.map((text) => ({ text, icon: "spark" })), b = fixes.map((text) => ({ text, icon: "check" }));
+  const cut = (title: string, items: Line[]): Page[] => { const each = Math.ceil(items.length / Math.ceil(items.length / FIT)) || 1; return Array.from({ length: Math.ceil(items.length / each) }, (_, i) => ({ kind: "lines", title, items: items.slice(i * each, (i + 1) * each) })); };
+  if (a.length && a.length + b.length <= FIT) return [{ kind: "lines", title: "What's new", items: [...a, ...b] }];
+  return [...cut("Also new", a), ...cut("Fixed for you", b)];
+}
 
 export default function WhatsNew({ news, onClose }: { news: News; onClose: () => void }) {
   const { user, setUser, accounts } = useContext(Ctx)!;
   const features = news.features.filter((f) => f.film in FILMS), n = features.length;
-  const pages: Page[] = [{ kind: "cover" }, ...features.map((f) => ({ kind: "film" as const, f })), ...(news.fixes.length ? [{ kind: "fixes" as const }] : []), { kind: "set" }];
+  const lines = news.lines ?? [], cover = n > 0 ? 1 : 0; // without a film there is no cover either: straight to the lines
+  const pages: Page[] = [...(cover ? [{ kind: "cover" as const }] : []), ...features.map((f) => ({ kind: "film" as const, f })), ...linePages(lines, news.fixes), { kind: "set" }];
   const [at, setAt] = useState(0), [held, setHeld] = useState(false);
-  const page = pages[at], steps = pages.length - 2; // the cover and the end aren't steps
+  const page = pages[at], steps = pages.length - 1 - cover, step = at + 1 - cover; // the cover and the end aren't steps
   const box = useRef<HTMLDivElement>(null), dim = useRef<HTMLDivElement>(null), leaving = useRef(false);
 
   const ccy = user.baseCurrency, p = PRETEND[ccy] ?? [480, 1990, 184200, 3000], m = (v: number) => formatMoney(v, ccy).replace(/[.,]00(?=\D*$)/, "");
@@ -95,9 +105,9 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   useEffect(() => { if (page.kind !== "set") return; haptic("success"); const t = setTimeout(() => close(true), 1700); return () => clearTimeout(t); }, [page.kind]);
 
   const next = () => setAt((i) => Math.min(pages.length - 1, i + 1));
-  const lastStep = at === steps;
+  const lastStep = step === steps;
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
-  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3 } as const)[page.f.film] : page.kind === "fixes" ? 4 : 0;
+  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
     <div ref={dim} className="nw-dim" onClick={() => close()} />
     <div ref={box} className={`nw-card ${held ? "held" : ""}`} role="dialog" aria-modal="true" aria-label="What's new" tabIndex={-1}>
@@ -105,16 +115,16 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
       {page.kind === "cover" && <div className="nw-face" key="cover">
         <div className="nw-stage" aria-hidden="true"><div className="nw-h-card"><Real card={look.card} /></div>{features.some((f) => f.film === "paste") && <div className="nw-h-msg"><Icon name="chat" />{look.coffee} at Starbucks</div>}{features.some((f) => f.film === "safe") && <div className="nw-h-safe"><small>Safe to spend</small><b>{look.safe}</b></div>}</div>
         <div className="nw-shut"><IconBtn icon="x" label="Close" onClick={() => close()} /></div>
-        <div className="nw-cap"><span className="nw-tag">New in Folio</span><h2>{n === 1 ? "Something new for you" : `${n} new things for you`}</h2>{news.fixes.length > 0 && <small>And {news.fixes.length === 1 ? "one thing" : `${news.fixes.length} things`} fixed.</small>}</div>
+        <div className="nw-cap"><span className="nw-tag">New in Folio</span><h2>{n + lines.length === 1 ? "Something new for you" : `${n + lines.length} new things for you`}</h2>{news.fixes.length > 0 && <small>And {news.fixes.length === 1 ? "one thing" : `${news.fixes.length} things`} fixed.</small>}</div>
         <footer><Btn className="btn primary block" onClick={next}>Show me</Btn></footer>
       </div>}
-      {(page.kind === "film" || page.kind === "fixes") && <div className="nw-face" key="steps">
-        <div className="nw-segs" aria-hidden="true">{Array.from({ length: steps }, (_, i) => <span key={i} className={i + 1 < at ? "done" : ""}>{i + 1 === at && <i key={at} onAnimationEnd={() => !lastStep && next()} />}</span>)}</div>
+      {(page.kind === "film" || page.kind === "lines") && <div className="nw-face" key="steps">
+        <div className="nw-segs" aria-hidden="true">{steps > 1 && Array.from({ length: steps }, (_, i) => <span key={i} className={i + 1 < step ? "done" : ""}>{i + 1 === step && <i key={at} onAnimationEnd={() => !lastStep && next()} />}</span>)}</div>
         {page.kind === "film" ? <>
           <div className="nw-stage" key={at} aria-hidden="true" {...hold}>{FILMS[page.f.film](look)}</div>
           <div className="nw-cap" key={`c${at}`} aria-live="polite"><h2>{page.f.title}</h2><small>{page.f.line}</small></div>
-        </> : <div className="nw-fixes" key={at} {...hold}><h2>Fixed for you</h2><ul>{news.fixes.map((x, i) => <li key={x} style={{ ["--n" as any]: i }}><i><Icon name="check" /></i>{x}</li>)}</ul></div>}
-        <footer><IconBtn icon="back" label="Back" onClick={() => setAt(at - 1)} /><Btn className="btn primary block" onClick={next}>{lastStep ? "Done" : "Next"}</Btn></footer>
+        </> : <div className="nw-fixes" key={at} {...hold}><h2>{page.title}</h2><ul>{page.items.map((x, i) => <li key={x.text} style={{ ["--n" as any]: i }}><span><i><Icon name={x.icon} /></i>{x.text}</span></li>)}</ul></div>}
+        <footer>{at > 0 && <IconBtn icon="back" label="Back" onClick={() => setAt(at - 1)} />}<Btn className="btn primary block" onClick={next}>{lastStep ? "Done" : "Next"}</Btn></footer>
       </div>}
       {page.kind === "set" && <div className="nw-face nw-set" key="set" role="status" onClick={() => close(true)}><b aria-hidden="true">🎉</b><h2>You're all set</h2></div>}
     </div>
