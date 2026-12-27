@@ -19,6 +19,8 @@ import { useLiquidGlass } from "./ui/glare.ts";
 import { later } from "./ui/later.ts";
 import { Catch } from "./ui/Catch.tsx";
 import type { Adding } from "./screens/AddSheet.tsx";
+import { keepNewest } from "./ui/newest.ts";
+import { newsWasSeen } from "./ui/newsSeen.ts";
 import type { News } from "../shared/releases.ts";
 import { bringGlass, lazyGlass } from "./ui/calm.ts";
 import { Avatar } from "./ui/controls.tsx";
@@ -196,10 +198,13 @@ export function App() {
   }, [user?.id, user?.onboarded, user?.profile?.gesturesSeen, busy, news]);
   // What changed since they were last here, once, when Folio is up and nothing else is open.
   useEffect(() => {
-    if (!user?.onboarded || !user.news || news || busy || lesson || !settled) return;
+    if (!user?.onboarded || !user.news || newsWasSeen(user.id, user.news.id) || news || busy || lesson || !settled) return;
     const n = user.news, t = setTimeout(() => setNews(n), 500);
     return () => clearTimeout(t);
   }, [user?.id, user?.onboarded, user?.news?.id, busy, lesson, settled]);
+  // A newer Folio takes over by itself, but never while something is open or being typed.
+  const free = useRef(true); free.current = !!user?.onboarded && !busy && !lesson && !news;
+  useEffect(() => keepNewest(() => free.current && !document.activeElement?.matches("input, textarea") && !document.querySelector(".sheet, .rm, [data-glass-popup]")), []);
   useEffect(() => { const l = () => setLesson(true); addEventListener("folio:lesson", l); return () => removeEventListener("folio:lesson", l); }, []);
   // Text shared into the installed app from the phone's share sheet opens the importer.
   useEffect(() => {

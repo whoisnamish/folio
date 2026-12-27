@@ -14,6 +14,7 @@ import { Btn, IconBtn } from "./controls.tsx";
 import { haptic } from "./haptics.ts";
 import { Icon } from "./Icon.tsx";
 import { useBackCloses } from "./kit.tsx";
+import { newsSeen } from "./newsSeen.ts";
 import { smears } from "./smear.ts";
 import { reducedMotion } from "./spring.ts";
 import { WalletCard } from "./WalletCard.tsx";
@@ -65,11 +66,18 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
     coffee: m(p[0]), shop: m(p[1]), all: m(p[2]), safe: m(p[3]),
   };
 
-  // Seen as soon as it is up, so closing the app half way doesn't bring it back.
-  useEffect(() => { api("/me", { method: "PATCH", body: { profile: { newsSeen: news.id } } }).then((r) => setUser(r.user)).catch(() => {}); box.current?.focus({ preventScroll: true }); }, []);
+  // Seen once they've started it or closed it. Folio being shut while it was still arriving doesn't count: it comes back.
+  const told = useRef(false);
+  const seen = useCallback(() => {
+    if (told.current) return; told.current = true;
+    newsSeen(user.id, news.id);
+    api("/me", { method: "PATCH", body: { profile: { newsSeen: news.id } } }).then((r) => setUser(r.user)).catch(() => {});
+  }, []);
+  useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (at > 0) seen(); }, [at]);
 
   const close = useCallback((finished = false) => {
-    if (leaving.current) return; leaving.current = true;
+    if (leaving.current) return; leaving.current = true; seen();
     const el = box.current, still = reducedMotion() || !el?.animate, ms = still ? 160 : finished ? 460 : 240;
     dim.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: "ease-out", fill: "forwards" });
     if (still || !finished) el?.animate?.([{ opacity: 1 }, { opacity: 0, transform: still ? "none" : "translateY(40px) scale(0.96)" }], { duration: ms, easing: "ease-in", fill: "forwards" });

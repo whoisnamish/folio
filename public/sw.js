@@ -8,15 +8,22 @@ const SHELL = "folio-shell", ASSETS = "folio-assets", MOST = 180;
 const page = () => fetch("/", { cache: "no-cache" });
 const parts = (html) => [...new Set(html.match(/\/assets\/[\w.-]+\.(?:js|css)/g) || [])];
 
+/** Tells every open Folio which build is newest, so one that is older can move to it (src/ui/newest.ts). */
+async function tell(html) {
+  for (const w of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) w.postMessage({ type: "folio-build", files: parts(html) });
+}
+self.addEventListener("message", (e) => { if (e.data && e.data.type === "folio-check") e.waitUntil(update().catch(() => {})); });
+
 /** Fetches the newest page and its code together, and only then swaps it in: never a page whose code is missing. */
 async function update() {
   const res = await page();
   if (!res.ok) return;
   const shell = await caches.open(SHELL), old = await shell.match("/"), html = await res.clone().text();
-  if (old && (await old.text()) === html) return;
+  if (old && (await old.text()) === html) return tell(html);
   const assets = await caches.open(ASSETS);
   await Promise.all(parts(html).map(async (u) => { if (!(await assets.match(u))) await assets.add(u); }));
   await shell.put("/", res);
+  await tell(html);
   const keys = await assets.keys(); // oldest first
   await Promise.all(keys.slice(0, Math.max(0, keys.length - MOST)).map((k) => assets.delete(k)));
 }

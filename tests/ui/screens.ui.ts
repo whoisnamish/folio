@@ -370,8 +370,9 @@ test("What's new plays once, says what was fixed, ends on its own, and Folio is 
   });
   await page.reload();
   const box = page.getByRole("dialog", { name: "What's new" }); await box.waitFor({ timeout: 12000 });
-  await sleep(800); assert.equal(seen, r.id, "it won't come back");
+  await sleep(800); assert.equal(seen, "", "not started yet: closing Folio now brings it back");
   await box.getByRole("button", { name: "Show me" }).click();
+  await sleep(500); assert.equal(seen, r.id, "it won't come back");
   for (const f of r.features) { await box.getByRole("heading", { name: f.title }).waitFor(); await box.getByRole("button", { name: "Next" }).click(); }
   for (const x of r.fixes) await box.getByText(x).waitFor();
   await box.getByRole("button", { name: "Done" }).click();
@@ -379,5 +380,30 @@ test("What's new plays once, says what was fixed, ends on its own, and Folio is 
   await box.waitFor({ state: "detached", timeout: 5000 });
   assert.equal(await page.evaluate(() => location.hash), "#home");
   await page.getByRole("button", { name: "Add a transaction" }).click(); await page.locator(".ad-keys").waitFor();
+  await ctx.close();
+});
+
+test("an older Folio kept on the phone moves to the newest by itself, but never under someone's finger", async () => {
+  const { page, ctx } = await phone("home");
+  await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await sleep(1500);
+  // Yesterday's page: the same Folio, with its styles under another name.
+  const age = () => page.evaluate(async () => {
+    sessionStorage.removeItem("folio-moved");
+    const shell = await caches.open("folio-shell"), html = await (await fetch("/?x", { cache: "no-store" })).text(), css = html.match(/\/assets\/[\w.-]+\.css/)![0];
+    await (await caches.open("folio-assets")).put("/assets/index-older.css", new Response(await (await fetch(css)).text(), { headers: { "Content-Type": "text/css" } }));
+    await shell.put("/", new Response(html.replaceAll(css, "/assets/index-older.css"), { headers: { "Content-Type": "text/html" } }));
+  });
+  const isOld = () => page.evaluate(() => !!document.querySelector('link[href="/assets/index-older.css"]')).catch(() => true);
+  const until = async (want: boolean) => { for (let i = 0; i < 40; i++) { if ((await isOld()) === want) return true; await sleep(200); } return false; };
+  let loads = 0; page.on("load", () => loads++);
+  await age(); await page.reload();
+  assert.ok(await until(false), "moved to the newest"); await sleep(1500); assert.equal(loads, 2, "once");
+
+  await age(); await page.addInitScript(() => addEventListener("DOMContentLoaded", () => dispatchEvent(new PointerEvent("pointerdown")), { once: true }));
+  await page.addInitScript(() => { const t = setInterval(() => dispatchEvent(new PointerEvent("pointerdown")), 50); setTimeout(() => clearInterval(t), 3000); });
+  await page.reload(); await sleep(3500);
+  assert.equal(await isOld(), true, "left alone while in use");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // they went away and came back
+  assert.ok(await until(false), "moved on the next return");
   await ctx.close();
 });

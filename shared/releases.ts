@@ -18,7 +18,7 @@ export const RELEASES: Release[] = [
       { film: "card", title: "Tap to pay, see it here", line: "Apple Pay payments now land on your card.", brief: "see Apple Pay on your card" },
       { film: "safe", title: "What you can spend", line: "One number for today, with bills and savings already taken off.", brief: "know what's safe to spend" },
     ],
-    fixes: ["Card payments no longer say Cash", "Payment times match where you paid", "Returned cheques aren't counted"],
+    fixes: ["Card payments no longer say Cash", "Payment times match where you paid", "Returned cheques aren't counted", "Folio updates by itself"],
   },
 ];
 
