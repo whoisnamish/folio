@@ -56,9 +56,12 @@ result against every one of them before saying something is done.
 11. **Every change people would notice ships with a What's new, in the same push, without being asked.** Small work behind the scenes
     doesn't. Add it to `shared/releases.ts`: a big new thing gets a film, everything else is a short line (`lines`, `fixes`), in plain
     words. It goes to everyone, and whoever missed earlier ones sees all of them together, never only the latest. It also feeds the
-    notification (two new things or more). The 🎉 there is the owner's choice, not an icon.
+    notification (two new things or more). **A change in how a screen looks always gets a film too**: people must see the new look there,
+    not only read about it. The 🎉 there is the owner's choice, not an icon.
 
 ## Working
+- **A new look is shown to the owner first**, as drawings in dark and light with a choice of ideas, and only the chosen one is built.
+  A picture must explain itself: no clock dials, no bare lines, no page that is only text. The payment page with its card is the model.
 - Plain words in the app and in replies. Look at every changed screen, dark and light, on a phone size, before finishing.
 - `npm test`, `npm run test:ui`, `npm run build`. Never put real card numbers, names, places or bank messages in the repo.
 - Pushing to `main` puts it live. Ask first.
