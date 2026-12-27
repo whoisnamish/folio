@@ -18,7 +18,7 @@ export interface AppCtx {
   /** The add screen: amount first, everything on one page. */
   addExpense: () => void;
   openAccount: (a: Account | "new") => void;
-  openDesign: (a: Account) => void;
+  openDesign: () => void;
 }
 export const Ctx = createContext<AppCtx>(null as any);
 export const useApp = () => useContext(Ctx);

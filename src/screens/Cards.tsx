@@ -20,7 +20,7 @@ const monthNow = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
  * its controls and its details.
  */
 export function Cards() {
-  const { accounts, go, openAccount, openDesign, openTxn, openCard, version } = useApp();
+  const { accounts, go, openAccount, openTxn, openCard, version } = useApp();
   const [hide, setHide] = useHideAmounts();
   const list = accounts;
   const [i, setI] = useState(() => { const want = Number(takeHandoff("card")); const at = list.findIndex((a) => a.id === want); return at >= 0 ? at : 0; });
@@ -103,11 +103,6 @@ export function Cards() {
           <button className="r" onClick={() => openAccount(a)}>
             <span className="ri"><Icon name="card" /></span>
             <span className="rt">Card details<small>{[a.statementDay ? `Closes on the ${ord(a.statementDay)}${a.dueDay ? ` · due on the ${ord(a.dueDay)}` : ""}` : "Statement day not set", a.last4 ? `ending ${a.last4}` : null].filter(Boolean).join(" · ")}</small></span>
-            <Icon name="chevron" className="chev" />
-          </button>
-          <button className="r" onClick={() => openDesign(a)}>
-            <span className="ri"><Icon name="spark" /></span>
-            <span className="rt">Card design</span>
             <Icon name="chevron" className="chev" />
           </button>
           {a.lastTopup && !isCredit(a) && <div className="r"><span className="ri"><Icon name="in" /></span><span className="rt">Last top-up<small>{fmtDate(a.lastTopup, { day: "numeric", month: "long" })}</small></span></div>}

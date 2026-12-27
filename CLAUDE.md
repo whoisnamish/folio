@@ -28,8 +28,8 @@ result against every one of them before saying something is done.
      look at the window it opens too.
    - **A page of settings** is a `list rows2`: icon, words, and a value, switch or arrow at the end. No tiles.
    - **Cards** are drawn by `src/ui/WalletCard.tsx`: engraved foil lines on a matte card, black with a gold rosette for everyone.
-     Looks live in `shared/cardThemes.ts`. People change theirs in "Card design" (`src/screens/CardDesign.tsx`): ready-made ones first, then
-     only colour, foil and a new pattern. Keep it that small.
+     Looks live in `shared/cardThemes.ts`. People change theirs in the Card studio, in Settings and nowhere else (`src/screens/CardDesign.tsx`):
+     the card on top, then one row at a time: Presets, Pattern, Texture, Colour (with its foils). A new idea is a new item in a row, never a new control.
      Only the card in front moves (`live`).
    - **Pages about money**: the month or name as the title (its menu, `MonthTitle.tsx`, holds what is needed less often), one big number that
      answers the question, then the rest. Budget, Income and Activity have a card's picture, moving a little and soft behind the words, behind the number (`PageArt` in `CardArt.tsx`), one plain bar

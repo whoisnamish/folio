@@ -78,6 +78,23 @@ const DRAW: Record<NonNullable<CardLook["lines"]>, (r: () => number) => Line[]> 
     }
     return out;
   },
+  /** Flowers of thin petals, one inside the other. */
+  petals(r) {
+    const k = 5 + Math.floor(r() * 5), X = W * (0.6 + r() * 0.24), Y = H * (0.3 + r() * 0.4), turn = 0.012 + r() * 0.03;
+    return Array.from({ length: 40 }, (_, i) => ({ depth: i < 13 ? 2 : i < 26 ? 1 : 0, alpha: 1 - i * 0.012, width: 1.6, path: loop(k * 90, (v) => {
+      const u = v * TAU, q = (30 + i * 15) * (0.42 + 0.58 * Math.abs(Math.cos((k * u) / 2 + i * turn)));
+      return [X + q * Math.cos(u), Y + q * Math.sin(u)];
+    }) }));
+  },
+  /** A field of dots that swell and shrink. */
+  dots(r) {
+    const X = W * (0.55 + r() * 0.4), Y = H * r(), f = 0.006 + r() * 0.006, p = r() * TAU, sizes = Array.from({ length: 7 }, () => new Path2D());
+    for (let y = 8, j = 0; y < H; y += 17, j++) for (let x = 8 + (j % 2) * 10; x < W; x += 20) {
+      const v = 0.5 + 0.5 * Math.sin(Math.hypot(x - X, y - Y) * f * 2 - p + 0.8 * Math.sin(y * f + p)), n = Math.round(v * 7) - 1;
+      if (n >= 0) { const q = 0.8 + n * 0.62; sizes[n].moveTo(x + q, y); sizes[n].arc(x, y, q, 0, TAU); }
+    }
+    return sizes.map((path, n) => ({ path, depth: n < 3 ? 0 : n < 5 ? 1 : 2, alpha: 0.9, width: 1.5 * (0.8 + n * 0.62) }));
+  },
 };
 
 /** What is pressed into the card, in light and shade of its own colour. `d` is how deep. */
@@ -114,6 +131,12 @@ const PRESS: Record<NonNullable<CardLook["press"]>, (x: Ctx, c: [number, number,
       g.addColorStop(0, hsl(h, s, l + d * (0.75 + r() * 0.5))); g.addColorStop(0.75, hsl(h, s, l - d * 0.1)); g.addColorStop(1, hsl(h, s, l - d * 0.75));
       x.fillStyle = g; x.beginPath(); x.moveTo(a + lean, -2); x.lineTo(a + lean + w + 1, -2); x.lineTo(a + w + 1, H + 2); x.lineTo(a, H + 2); x.fill(); a += w;
     }
+  },
+  /** Cut like a stone: small flat faces, each catching the light its own way. */
+  facets(x, [h, s, l], d, r) {
+    const nx = 7, ny = 5, at = Array.from({ length: (nx + 1) * (ny + 1) }, (_, n) => { const i = n % (nx + 1), j = Math.floor(n / (nx + 1)); return [((i + (r() - 0.5) * 0.7) / nx) * W * 1.16 - W * 0.08, ((j + (r() - 0.5) * 0.7) / ny) * H * 1.2 - H * 0.1]; });
+    const face = (...q: number[]) => { x.fillStyle = x.strokeStyle = hsl(h, s, l + d * (r() * 1.7 - 0.75)); x.lineWidth = 1.2; x.beginPath(); for (const n of q) x.lineTo(at[n][0], at[n][1]); x.closePath(); x.fill(); x.stroke(); };
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const n = j * (nx + 1) + i, m = n + nx + 1; if (r() > 0.5) { face(n, n + 1, m); face(n + 1, m + 1, m); } else { face(n, n + 1, m + 1); face(n, m + 1, m); } }
   },
   ripple(x, [h, s, l], d, r) {
     const X = W * (0.58 + r() * 0.34), Y = H * (0.2 + r() * 0.6), n = 13 + Math.floor(r() * 7), g = x.createRadialGradient(X, Y, 0, X, Y, 980);

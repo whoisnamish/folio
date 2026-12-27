@@ -6,12 +6,18 @@
  * A big new thing is a feature with a `film`, the short animation that shows it (FILMS in WhatsNew.tsx), and a `brief`, how a
  * notification says it. Everything else new is a line of text in `lines`. Fixes are said as what works now, in plain words.
  */
-export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity";
+export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio";
 export interface Feature { film: Film; title: string; line: string; brief: string }
 export interface Release { id: string; at: string; features?: Feature[]; lines?: string[]; fixes: string[] }
 export interface News { id: string; features: Feature[]; lines: string[]; fixes: string[] }
 
 export const RELEASES: Release[] = [
+  {
+    id: "2026-12-27j", at: "2026-12-27T09:16:00.000Z",
+    features: [{ film: "studio", title: "Card studio", line: "Make each card your own. It's in Settings.", brief: "design your cards in the Card studio" }],
+    lines: ["18 ready-made card designs", "New patterns, textures, colours and foils", "Surprise me makes a card for you"],
+    fixes: [],
+  },
   {
     id: "2026-12-27i", at: "2026-12-27T09:07:00.000Z",
     features: [{ film: "activity", title: "Your month in logos", line: "Each day shows where you spent most. Tap a day to see it.", brief: "see your month as shop logos" }],
@@ -34,7 +40,7 @@ export const RELEASES: Release[] = [
   },
   {
     id: "2026-12-27f", at: "2026-12-27T08:19:00.000Z",
-    lines: ["Design your own card, in Cards", "Twelve ready-made designs to pick from", "Change the colour, foil and pattern"],
+    lines: ["Change a card's colour, foil and pattern"],
     fixes: [],
   },
   {

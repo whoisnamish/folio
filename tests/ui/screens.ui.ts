@@ -509,15 +509,17 @@ test("a card moves by itself, follows a finger, and still opens with a tap", asy
   await ctx.close();
 });
 
-test("card design: a ready-made card, a colour and a new pattern are kept, and closing changes nothing", async () => {
-  const { page, ctx } = await phone("cards"); await page.getByRole("button", { name: "Card design" }).waitFor();
-  const themes = () => page.evaluate(() => fetch("/api/accounts").then((r) => r.json()).then((r) => (r.accounts ?? r).map((a: any) => a.theme).join()));
-  const before = await themes(), start = async () => { await page.getByRole("button", { name: "Card design" }).click(); await page.locator(".cd-row").waitFor(); await sleep(600); };
-  await start(); await page.getByRole("button", { name: "Orbit" }).click(); await page.getByRole("button", { name: "Close", exact: true }).last().click(); await page.locator(".sheet").waitFor({ state: "detached" }); assert.equal(await themes(), before);
-  await start(); await page.getByRole("button", { name: "Folds" }).click(); assert.equal(await page.getByRole("group", { name: "Foil" }).count(), 0, "a card without lines has no foil");
-  await page.getByRole("button", { name: "Sunset" }).click(); await page.getByRole("button", { name: "plum" }).click(); await page.getByRole("button", { name: "New pattern" }).click();
-  await page.getByRole("button", { name: "Save design" }).click(); await page.locator(".sheet").waitFor({ state: "detached" });
-  assert.match(await themes(), /waves\+glow\/plum\/rose\/\d+/);
+test("card studio: in Settings; presets, pattern, texture and colour are kept, for more than one card at once, and closing changes nothing", async () => {
+  const { page, ctx } = await phone("settings"); const open = page.getByRole("button", { name: "Card studio" }); await open.waitFor();
+  const themes = () => page.evaluate(() => fetch("/api/accounts").then((r) => r.json()).then((r) => (r.accounts ?? r).map((a: any) => a.theme) as string[]));
+  const before = await themes(), start = async () => { await open.click(); await page.locator(".cd-row").waitFor(); await sleep(600); };
+  const press = (name: string) => page.locator(".sheet").getByRole("button", { name, exact: true }).click(), part = async (name: string) => { await page.locator(".sheet").getByRole("tab", { name }).or(page.locator(".sheet .segmented").getByRole("button", { name })).first().click(); await sleep(400); };
+  await start(); await press("Orbit"); await press("Close"); await page.locator(".sheet").waitFor({ state: "detached" }); assert.deepEqual(await themes(), before);
+  await start(); await press("Folds"); await part("Colour"); assert.equal(await page.getByRole("group", { name: "Foil" }).count(), 0, "a card without lines has no foil");
+  await part("Pattern"); await press("Bloom"); await part("Texture"); await press("Gem"); await part("Colour"); await press("teal"); await press("copper"); await press("New pattern");
+  await page.locator(".sheet").getByRole("button", { name: /^Card: / }).click(); await page.getByRole("menu").getByRole("menuitemradio").or(page.getByRole("menuitem")).nth(1).click(); await sleep(500);
+  await part("Presets"); await press("Lagoon"); await press("Save design"); await page.locator(".sheet").waitFor({ state: "detached" });
+  const after = await themes(); assert.match(after[0], /^petals\+facets\/teal\/copper\/\d+$/); assert.match(after[1], /^waves\+dunes\/teal\/ice\/\d+$/); assert.deepEqual(after.slice(2), before.slice(2));
   await ctx.close();
 });
 

@@ -36,7 +36,7 @@ export function cardPicture(look: CardLook, seed: number, width: number, mark?: 
   const wait = ask({ look, seed, width, mark, layers: false }).then(([l]) => { if (kept.has(key)) kept.set(key, l.picture); return l.picture; });
   kept.set(key, wait);
   // Typing the last four digits makes new ones; only the latest are worth keeping.
-  if (kept.size > 40) kept.delete(kept.keys().next().value!);
+  if (kept.size > 60) kept.delete(kept.keys().next().value!);
   return wait;
 }
 /** The same card in separate pieces, for the one that moves. Not kept: they're big. */

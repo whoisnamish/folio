@@ -19,7 +19,7 @@ import { disablePush, enablePush, forgetPush, isIOS, pushState, sendTest, showLo
 import { haptic, hapticsOn, setHapticsOn } from "../ui/haptics.ts";
 
 export function Settings() {
-  const { user, setUser, version, startTour } = useApp();
+  const { user, setUser, version, startTour, accounts, openDesign } = useApp();
   const theme = useTheme();
   const [cat, setCat] = useState<Category | "new" | null>(null);
   const [sheet, setSheet] = useState<"display" | "security" | "help" | "categories" | "notify" | "privacy" | "automation" | null>(() => { return takeHandoff("settings") === "notify" ? "notify" : null; });
@@ -57,6 +57,7 @@ export function Settings() {
         <div className="list rows2 rise">
           <Row icon="bell" title="Notifications" onClick={() => setSheet("notify")} />
           <Row icon="bolt" title="Automation" value={user.hasIngestToken ? "On" : "Off"} onClick={() => setSheet("automation")} />
+          {accounts.length > 0 && <Row icon="card" title="Card studio" onClick={openDesign} />}
           <Row icon="grid" title="Categories" onClick={() => setSheet("categories")} />
           <Row icon="sun" title="Display" value={`${THEME_LABEL[theme.pref]} · ${user.baseCurrency}`} onClick={() => setSheet("display")} />
         </div>

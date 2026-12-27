@@ -125,7 +125,7 @@ export function App() {
   const [card, setCard] = useState<Account | null>(null);
   const [importing, setImporting] = useState<{ text?: string } | null>(null);
   const [account, setAccount] = useState<Account | "new" | null>(null);
-  const [design, setDesign] = useState<Account | null>(null);
+  const [design, setDesign] = useState(false);
   const [tour, setTour] = useState<{ mode: "first" | "replay"; start: number } | null>(null);
   const [setup, setSetup] = useState<"first" | "replay" | null>(null);
   const [wallets, setWallets] = useState(false);
@@ -286,7 +286,7 @@ export function App() {
       else if (how?.copy) setAdding({ start: "expense", copy: t });
       else setTxn({ t, edit: !!how?.edit });
     },
-    openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openDesign: setDesign, openCard: setCard,
+    openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openDesign: () => setDesign(true), openCard: setCard,
   }), [user, version, refresh, accounts, categories, go]);
 
   // Opening something over the page (the +, a sheet) doesn't draw the page again: it only listens to what it uses.
@@ -380,7 +380,7 @@ export function App() {
       {txn && <TxnSheet key={txn.t.id} txn={txn.t} edit={txn.edit} onClose={() => setTxn(null)} />}
       {adding && !phone && <AddSheet start={adding.start} copy={adding.copy} onClose={() => setAdding(null)} />}
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
-      {design && <CardDesign account={accounts.find((a) => a.id === design.id) ?? design} onClose={() => setDesign(null)} />}
+      {design && <CardDesign onClose={() => setDesign(false)} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
       {tour && <Tour tab={tab} mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}
       {setup && <Setup mode={setup} onFinish={finishSetup} />}

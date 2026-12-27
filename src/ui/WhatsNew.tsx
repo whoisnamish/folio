@@ -17,7 +17,7 @@ import { useBackCloses } from "./kit.tsx";
 import { newsSeen } from "./newsSeen.ts";
 import { smears } from "./smear.ts";
 import { reducedMotion } from "./spring.ts";
-import { cardLook, patternSeed } from "../../shared/cardThemes.ts";
+import { cardLook, patternSeed, COLOURS, PRESETS } from "../../shared/cardThemes.ts";
 import { Art, PAGE_LOOKS } from "./CardArt.tsx";
 import { WalletCard } from "./WalletCard.tsx";
 
@@ -32,6 +32,7 @@ const Logo = ({ name }: { name: string }) => <img className="nw-logo" src={`/log
 const Mini = ({ art, children }: { art: React.ReactNode; children: React.ReactNode }) => <div className="nw-sc"><div className="nw-mini">{art}<div className="nw-mini-in">{children}</div></div></div>;
 const Dots = () => <div className="nw-dots3">{([["home", "#9aa7a6"], ["bag", "#ea78a6"], ["bus", "#5b8fe0"]] as const).map(([icon, c], i) => <span key={icon} style={{ ["--c" as string]: c, ["--n" as string]: i }}><Icon name={icon} /></span>)}</div>;
 
+const STUDIO = ["Rosette", "Bloom", "Lagoon", "Night"];
 const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
   /** The message arrives, one tap pastes it, and it turns into a saved payment. */
   paste: (l) => <div className="nw-sc nw-s1">
@@ -60,6 +61,11 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
   budget: (l) => <Mini art={<Art look={PAGE_LOOKS.gold} seed={PAGE_LOOKS.gold.seed} className="nw-art" />}>
     <b className="nw-num up">{l.safe}</b><small className="nw-say">left this month</small><div className="nw-bar"><i /></div><Dots />
   </Mini>,
+  /** One card turns into another, and another, as its dots are tapped. */
+  studio: () => <div className="nw-sc nw-st">
+    <div className="nw-st-card">{STUDIO.map((n, i) => { const p = PRESETS.find((x) => x.name === n)!; return <Art key={n} look={p.look} seed={8063 + i * 977} className={`nw-st-art n${i}`} />; })}<i /></div>
+    <div className="nw-st-dots">{STUDIO.map((n, i) => { const [h, s, l] = COLOURS[PRESETS.find((x) => x.name === n)!.look.colour].hsl; return <span key={n} style={{ ["--n" as string]: i, background: `hsl(${h} ${s}% ${l + 8}%)` }} />; })}</div>
+  </div>,
   /** The month fills up with the shops, day by day. */
   activity: (l) => <Mini art={<Art look={PAGE_LOOKS.spent} seed={PAGE_LOOKS.spent.seed} className="nw-art" />}>
     <b className="nw-num month">{l.all}</b><small className="nw-say">spent this month</small>
@@ -130,7 +136,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   const next = () => setAt((i) => Math.min(pages.length - 1, i + 1));
   const lastStep = step === steps;
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
-  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
+  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
     <div ref={dim} className="nw-dim" onClick={() => close()} />
     <div ref={box} className={`nw-card ${held ? "held" : ""}`} role="dialog" aria-modal="true" aria-label="What's new" tabIndex={-1}>

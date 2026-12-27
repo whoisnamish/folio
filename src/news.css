@@ -61,6 +61,11 @@
 
 .nw-num.month { margin-top: -10px; } .nw-month { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 7px; margin-top: 18px; } .nw-month span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; font: 500 12px var(--font); color: rgb(255 255 255 / 0.55); background: rgb(255 255 255 / 0.1); animation: nw-pop 460ms calc(2100ms + var(--n) * 110ms) cubic-bezier(0.22, 1.5, 0.36, 1) both; } .nw-month img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
 
+/* Card studio: each look fades in over the last, on its dot's beat */
+.nw-st-card { position: relative; left: 50%; top: 44px; width: 260px; height: 164px; margin-left: -130px; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 50px -12px rgb(0 0 0 / 0.8); animation: nw-rise 760ms 120ms cubic-bezier(0.22, 1.1, 0.36, 1) both; } .nw-st-card > i { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); }
+.nw-st-art { position: absolute; inset: 0; width: 100%; height: 100%; } .nw-st-art.n1 { animation: nw-fade 420ms 1300ms ease-out both; } .nw-st-art.n2 { animation: nw-fade 420ms 2300ms ease-out both; } .nw-st-art.n3 { animation: nw-fade 420ms 3300ms ease-out both; }
+.nw-st-dots { position: absolute; left: 0; right: 0; top: 246px; display: flex; justify-content: center; gap: 16px; } .nw-st-dots span { width: 32px; height: 32px; border-radius: 50%; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.7); animation: nw-pop 460ms calc(300ms + var(--n) * 1000ms) cubic-bezier(0.22, 1.5, 0.36, 1) both; }
+
 /* what was fixed, and the end */
 .nw-bg4 { background: linear-gradient(#0f5c42, #0a3328 62%, #051c16); } .nw-bg4 i:first-child { background: radial-gradient(closest-side, #5fd6a0, transparent); } .nw-bg4 i:last-child { background: radial-gradient(closest-side, #2a9a6c, transparent); }
 .nw-fixes { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 2px 16px; } .nw-fixes h2 { font: 700 28px/1.12 var(--font-display); letter-spacing: -0.03em; padding: 0 4px; animation: nw-up 480ms 80ms cubic-bezier(0.22, 1, 0.36, 1) both; } .nw-fixes ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 7px; }
