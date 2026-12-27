@@ -73,8 +73,8 @@ button.fab:not([data-glass-host]) { background: var(--ctl); box-shadow: var(--li
 /* ---- press and hold: the row lifts, the page dims, the menu grows out of the finger */
 .rm { position: fixed; inset: 0; z-index: 75; pointer-events: none; }
 .rm, .rm * { touch-action: none; } .rm * { outline: none !important; -webkit-tap-highlight-color: transparent; }
-/* The page behind goes out of focus. The blur itself never changes; only its opacity does, over a page that is standing still. */
-.rm-dim { position: absolute; inset: 0; background: rgb(5 10 16 / 0.34); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); opacity: 0; transition: opacity 220ms var(--ease-out); } .rm.open .rm-dim { opacity: 1; }
+/* The page behind stays sharp and goes dark, so only the row and its menu are lit. */
+.rm-dim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.68); opacity: 0; transition: opacity 220ms var(--ease-out); } .rm.open .rm-dim { opacity: 1; }
 .rm-row { position: absolute; border-radius: 20px; background: var(--ctl); opacity: 0; transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 160ms var(--ease-out); } .rm.open .rm-row { transform: scale(1.025); opacity: 1; } .rm-row .tx { animation: none !important; }
 .rm.going { opacity: 0; transition: opacity 130ms var(--ease-out); } .hold-gone [data-glass-popup] { opacity: 0 !important; transition: opacity 90ms linear; }
 .gm { outline: none !important; }
