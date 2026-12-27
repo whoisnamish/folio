@@ -17,6 +17,8 @@ import { useBackCloses } from "./kit.tsx";
 import { newsSeen } from "./newsSeen.ts";
 import { smears } from "./smear.ts";
 import { reducedMotion } from "./spring.ts";
+import { cardLook, patternSeed } from "../../shared/cardThemes.ts";
+import { Art, PAGE_LOOKS } from "./CardArt.tsx";
 import { WalletCard } from "./WalletCard.tsx";
 
 /** Pretend amounts in the person's own money, of a size that makes sense in it. */
@@ -25,6 +27,10 @@ interface Look { card: Account; coffee: string; shop: string; all: string; safe:
 
 const Real = ({ card }: { card: Account }) => <div className="nw-real"><WalletCard account={card} peek masked /><i className="nw-sheen" /></div>;
 const Logo = ({ name }: { name: string }) => <img className="nw-logo" src={`/logos/${name}`} alt="" />;
+
+/** A small copy of a page, so the new look is seen and not only read about. */
+const Mini = ({ art, children }: { art: React.ReactNode; children: React.ReactNode }) => <div className="nw-sc"><div className="nw-mini">{art}<div className="nw-mini-in">{children}</div></div></div>;
+const Dots = () => <div className="nw-dots3">{([["home", "#9aa7a6"], ["bag", "#ea78a6"], ["bus", "#5b8fe0"]] as const).map(([icon, c], i) => <span key={icon} style={{ ["--c" as string]: c, ["--n" as string]: i }}><Icon name={icon} /></span>)}</div>;
 
 const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
   /** The message arrives, one tap pastes it, and it turns into a saved payment. */
@@ -45,6 +51,18 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
     <div className="nw-roll"><p className="a"><small>In your accounts</small><b>{l.all}</b></p><p className="z"><small>Safe to spend</small><b>{l.safe}</b><small>every day</small></p></div>
     <div className="nw-off"><span><Icon name="home" />Rent</span><span><Icon name="bolt" />Bills</span><span><Icon name="heart" />Savings</span></div>
   </div>,
+  /** The card's picture fades in, the shop lands on it, then what was paid. */
+  payment: (l) => { const look = cardLook(l.card.theme); return <Mini art={<Art look={look} seed={patternSeed(look, l.card.last4)} className="nw-art" />}>
+    <img className="nw-drop" src="/logos/starbucks.svg" alt="" /><b className="nw-num">{l.coffee}</b><small className="nw-say">Starbucks</small>
+    <p className="nw-kv"><span>Paid with</span><span>{l.card.name}</span></p>
+  </Mini>; },
+  /** The number, the gold bar filling up, and the kinds of spending popping in. */
+  budget: (l) => <Mini art={<Art look={PAGE_LOOKS.gold} seed={PAGE_LOOKS.gold.seed} className="nw-art" />}>
+    <b className="nw-num up">{l.safe}</b><small className="nw-say">left this month</small><div className="nw-bar"><i /></div><Dots />
+  </Mini>,
+  income: (l) => <Mini art={<Art look={PAGE_LOOKS.pay} seed={PAGE_LOOKS.pay.seed} className="nw-art" />}>
+    <span className="nw-drop work"><Icon name="briefcase" /></span><b className="nw-num">{l.all}</b><small className="nw-say">came in from work</small><div className="nw-bar kept"><i /></div><small className="nw-say late">You kept a third of it</small>
+  </Mini>,
 };
 /** A version of Folio kept on the phone may be older than the news: it shows only what it can. */
 export const canShow = (n: News) => n.features.some((f) => f.film in FILMS) || (n.lines?.length ?? 0) + n.fixes.length > 0;
@@ -107,7 +125,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   const next = () => setAt((i) => Math.min(pages.length - 1, i + 1));
   const lastStep = step === steps;
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
-  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
+  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
     <div ref={dim} className="nw-dim" onClick={() => close()} />
     <div ref={box} className={`nw-card ${held ? "held" : ""}`} role="dialog" aria-modal="true" aria-label="What's new" tabIndex={-1}>

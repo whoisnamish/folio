@@ -6,15 +6,24 @@
  * A big new thing is a feature with a `film`, the short animation that shows it (FILMS in WhatsNew.tsx), and a `brief`, how a
  * notification says it. Everything else new is a line of text in `lines`. Fixes are said as what works now, in plain words.
  */
-export type Film = "paste" | "card" | "safe";
+export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income";
 export interface Feature { film: Film; title: string; line: string; brief: string }
 export interface Release { id: string; at: string; features?: Feature[]; lines?: string[]; fixes: string[] }
 export interface News { id: string; features: Feature[]; lines: string[]; fixes: string[] }
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-27h", at: "2026-12-27T09:01:00.000Z",
+    features: [
+      { film: "payment", title: "Your card, on every payment", line: "Open a payment and see the card you paid with behind it.", brief: "see your card on every payment" },
+      { film: "budget", title: "See what's left", line: "One number, one gold bar, and a picture for each kind of spending.", brief: "see your budget at a glance" },
+      { film: "income", title: "Payday looks like payday", line: "What came in, where from, and how much of it you kept.", brief: "see how much you kept" },
+    ],
+    fixes: ["No more black circle on the light budget"],
+  },
+  {
     id: "2026-12-27g", at: "2026-12-27T08:39:00.000Z",
-    lines: ["Budget is a gold dial: what's left, and how much a day", "Activity starts with your month, a line for each day", "A payment shows the card you paid with", "Income says how much you kept", "Invest has a full-width chart, and a line for each share"],
+    lines: ["Activity starts with what you spent this month", "Invest has a full-width chart, and a line for each share"],
     fixes: ["Bus payments show a bus, not a car"],
   },
   {

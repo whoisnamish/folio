@@ -8,7 +8,6 @@ import { dayLabel, fit, formatMoney, todayIso } from "../format.ts";
 import { Empty, Skeleton, toast, useBackCloses, useHiddenRows, useLoad } from "../ui/kit.tsx";
 import { TxRow } from "../ui/parts.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { DayStrip } from "../ui/DayStrip.tsx";
 import { Choices } from "../ui/Form.tsx";
 import { MonthTitle } from "../ui/MonthTitle.tsx";
 import { CountUp } from "../ui/motion.tsx";
@@ -87,13 +86,6 @@ export function Activity() {
     Object.assign(document.createElement("a"), { href: url, download: `folio-statement-${todayIso()}.csv` }).click();
     URL.revokeObjectURL(url);
   }
-  /** Letting go of a day goes to it, or to the nearest one before it with something in it. */
-  const toDay = (date: string) => {
-    const hit = shownDays.find(([d]) => d <= date) ?? shownDays.at(-1); if (!hit) return;
-    let n = 0; for (const [d, ts] of shownDays) { n += ts.length; if (d === hit[0]) break; }
-    flushSync(() => setLimit((l) => Math.max(l, n + MORE)));
-    const el = document.getElementById(`day-${hit[0]}`); if (el) scrollTo({ top: el.getBoundingClientRect().top + scrollY - 90, behavior: reducedMotion() ? "auto" : "smooth" });
-  };
   const title = type === "transfer" ? "Transfers" : type === "income" ? "Money in" : "Activity";
 
   return (
@@ -133,7 +125,6 @@ export function Activity() {
         <section className="act-top" aria-label="This month">
           <div className="big-num num" style={{ ["--fit" as string]: fit(formatMoney(sum.summary.spent, sum.summary.currency)) }}><CountUp id={`act-${month}`} value={sum.summary.spent} format={(v) => formatMoney(Math.round(v), sum.summary.currency)} /></div>
           <p>spent{sum.cameIn > 0 && <>, and <b className="num">{formatMoney(sum.cameIn, sum.summary.currency)}</b> came in</>}</p>
-          <DayStrip days={sum.summary.daily} format={(n) => formatMoney(n, sum.summary.currency)} onPick={toDay} />
         </section>
       )}
       {!narrowed && !sum && !error && <Skeleton h={190} />}

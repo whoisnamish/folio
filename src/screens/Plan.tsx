@@ -13,7 +13,7 @@ import { Empty, Notice, Provenance, Ring, Segmented, Sheet, Skeleton, toast, use
 import { MerchantMark } from "../ui/MerchantMark.tsx";
 import { CountUp } from "../ui/motion.tsx";
 import { MerchantLogo } from "../ui/MerchantLogo.tsx";
-import { Dial } from "../ui/Dial.tsx";
+import { PageArt } from "../ui/CardArt.tsx";
 import { MonthTitle } from "../ui/MonthTitle.tsx";
 import { PlansSection } from "./PlanSheet.tsx";
 
@@ -22,7 +22,8 @@ export function Plan() {
   const [month, setMonth] = useState(todayIso().slice(0, 7)), [more, setMore] = useState(false);
   return (
     <div className="screen">
-      <header className="top-bar">
+      <PageArt of={view} />
+      <header className={`top-bar ${view === "budget" ? "on-pale" : ""}`}>
         <MonthTitle month={month} onChange={setMonth} extra={view === "budget" ? [{ icon: "trend", label: "Charts and shops", run: () => setMore(true) }] : undefined} />
         <div className="seg-bud"><Segmented label="View" value={view} onChange={(v) => { setView(v); sessionStorage.setItem("folio-plan", v); }} options={[{ value: "budget", label: "Budget" }, { value: "income", label: "Income" }]} /></div>
       </header>
@@ -43,43 +44,44 @@ function Budget({ month }: { month: string }) {
   if (!data) return <><Skeleton h={340} /><Skeleton h={260} /></>;
   const s = data.summary, c = s.currency, m = (n: number) => formatMoney(n, c);
   const none = s.budget == null, over = !none && s.remaining < 0, left = s.daysInMonth - s.daysElapsed + 1, current = month === now;
-  const spentCats = s.categories.filter((x: any) => x.spent > 0);
-  const big = none ? s.spent : Math.abs(s.remaining), word = none ? "Spent" : over ? "Over by" : current ? "Left" : "Left over";
-  const line = none ? ["No budget yet", "Set one to see what you can spend a day"] : !current ? [over ? `${m(-s.remaining)} over` : `${m(s.remaining)} under`, `${m(s.spent)} spent in all`]
-    : over ? ["The budget is used up", `${left} ${left === 1 ? "day" : "days"} to go`] : [`${m(Math.floor(s.remaining / left))} ${left === 1 ? "today" : "a day"}`, left === 1 ? "The last day of the month" : `${left} days to go`];
+  const big = none ? s.spent : Math.abs(s.remaining), word = none ? "spent" : over ? "over your budget" : current ? "left this month" : "left over";
+  const line = none ? "Set a budget to see what you can spend a day" : !current ? "" : over ? `${left} ${left === 1 ? "day" : "days"} to go`
+    : left === 1 ? "for today, the last day" : `${m(Math.floor(s.remaining / left))} a day for ${left} days`;
+  const used = none ? 0 : Math.min(1, Math.max(0, s.spent / Math.max(1, s.budget)));
 
   return (
     <>
-      {/* The monthly budget's state is the dial's own story; only category alerts are added here. */}
+      {/* The monthly budget's state is the page's own story; only category alerts are added here. */}
       {s.alerts.filter((a: any) => a.scope !== "Monthly budget").map((a: any, i: number) => <Notice key={i} kind={a.level}>{a.text}.</Notice>)}
 
-      <section className="bud-hero" aria-label="Monthly budget">
-        <Dial days={s.daysInMonth} today={s.daysElapsed} used={none ? null : s.spent / Math.max(1, s.budget)} over={over} label={`${word} ${m(big)}${none ? "" : ` of ${m(s.budget)}, ${usedPct(s.pctUsed)} used`}`}>
-          <span>{word}</span>
-          <b className="num" style={{ ["--fit" as string]: fit(m(big), 9) }}><CountUp id={`plan-left-${month}`} value={big} format={(v) => m(Math.round(v))} /></b>
-          <span className="num">{none ? fmtMonth(month) : `of ${m(s.budget)}`}</span>
-        </Dial>
-        <div className="between bud-line">
-          <div style={{ minWidth: 0 }}><b className="num">{line[0]}</b><small className="num">{line[1]}</small></div>
-          <Btn className="btn small" onClick={() => setEditBudget(true)}><Icon name={none ? "plus" : "pencil"} />{none ? "Set budget" : "Edit budget"}</Btn>
-        </div>
+      <section className="art-top pale" aria-label="Monthly budget">
+        <div className="big-num num" style={{ ["--fit" as string]: fit(m(big), 9) }}><CountUp id={`plan-left-${month}`} value={big} format={(v) => m(Math.round(v))} /></div>
+        <b className="art-say">{word}</b>
+        {line && <small className="num">{line}</small>}
+        {!none && <>
+          <div className="mbar" role="img" aria-label={`${usedPct(s.pctUsed)} of the budget used`}><i className={over ? "past" : ""} style={{ ["--u" as string]: used }} /></div>
+          <div className="between mbar-k"><span className="num">{m(s.spent)} spent</span><span className="num">of {m(s.budget)}</span></div>
+        </>}
       </section>
 
-      {s.categories.length > 0 ? (
-        <section className="plane" aria-label="Where it went">
-          {spentCats.length > 1 && <div className="bud-split" aria-hidden="true">{spentCats.map((x: any) => <i key={x.id} style={{ flexGrow: Math.max(x.spent, s.spent * 0.018), background: slotColor(x.slot) }} />)}</div>}
-          {s.categories.map((x: any) => {
-            const cat = categories.find((k) => k.id === x.id), past = x.budget != null && x.spent > x.budget;
-            return (
-              <button className="ct" key={x.id} onClick={() => cat && setEditCat(cat)} disabled={!cat}>
-                <i style={{ background: slotColor(x.slot) }} />
-                <span className="truncate">{x.name}</span>
-                <span className="ct-v"><b className="num">{m(x.spent)}</b>{x.budget != null && <small className={`num ${past ? "neg" : ""}`}>{past ? `${m(x.spent - x.budget)} over` : `${m(x.budget - x.spent)} left`}</small>}</span>
-              </button>
-            );
-          })}
-        </section>
-      ) : <div className="card"><Empty icon="pie" title="No spending this month" /></div>}
+      <section>
+        <div className="sec-head"><h2>Where it went</h2><Btn className="btn small" onClick={() => setEditBudget(true)}><Icon name={none ? "plus" : "pencil"} />{none ? "Set budget" : "Edit budget"}</Btn></div>
+        {s.categories.length > 0 ? (
+          <div className="plane cg">
+            {s.categories.map((x: any) => {
+              const cat = categories.find((k) => k.id === x.id), past = x.budget != null && x.spent > x.budget, share = x.budget != null ? x.spent / Math.max(1, x.budget) : x.spent / Math.max(1, s.spent);
+              return (
+                <button className="cg-b" key={x.id} onClick={() => cat && setEditCat(cat)} disabled={!cat} style={{ ["--tint" as string]: slotColor(x.slot) }}>
+                  <span className="cg-i"><svg viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="30" /><circle cx="33" cy="33" r="30" pathLength="100" strokeDasharray={`${x.spent > 0 ? Math.min(100, Math.max(3, share * 100)) : 0} 200`} /></svg><i><Icon name={cat?.icon ?? "tag"} /></i></span>
+                  <b className="num" style={{ ["--fit" as string]: fit(m(x.spent), 9) }}>{m(x.spent)}</b>
+                  <span className="cg-n">{x.name}</span>
+                  {x.budget != null && <small className={`num ${past ? "neg" : ""}`}>{past ? `${m(x.spent - x.budget)} over` : `${m(x.budget - x.spent)} left`}</small>}
+                </button>
+              );
+            })}
+          </div>
+        ) : <div className="plane"><p className="plane-note">Nothing spent this month.</p></div>}
+      </section>
       {s.estimatedPortion !== 0 && <p className="footnote sky-note">{m(s.estimatedPortion)} of this was in other currencies, converted at your own rate or today's.</p>}
 
       <PlansSection />
@@ -224,6 +226,7 @@ function Income({ month }: { month: string }) {
   if (!data || !sum) return <><Skeleton h={220} /><Skeleton h={160} /></>;
   const c = sum.summary.currency, m = (n: number) => formatMoney(n, c), came = sum.cameIn as number, out = Math.max(0, sum.summary.spent as number), kept = came - out;
   const here = loose.filter((t) => t.date.startsWith(month)), any = data.sources.length > 0 || loose.length > 0;
+  const from = [...new Set<string>([...here.map((t) => t.merchant), ...data.sources.filter((s: any) => s.payments.some((p: any) => p.receivedMinor > 0 && p.receivedDate?.startsWith(month))).map((s: any) => s.name)])];
   const due = data.sources.flatMap((s: any) => s.payments.filter((p: any) => p.status === "expected" && p.expectedDate).map((p: any) => ({ s, p }))).sort((a: any, b: any) => a.p.expectedDate.localeCompare(b.p.expectedDate))[0];
   async function removeSource(s: any) {
     if (!(await confirmAction({ title: `Delete “${s.name}”?`, message: "Its payment schedule and received amounts are deleted too.", confirm: "Delete Income", destructive: true }))) return;
@@ -231,14 +234,15 @@ function Income({ month }: { month: string }) {
   }
   return (
     <>
-      <section className="inc-top" data-tour="income" aria-label="This month">
-        <span className="inc-k">{kept >= 0 ? "You kept" : "More went out than came in"}</span>
-        <div className="big-num num" style={{ ["--fit" as string]: fit(m(Math.abs(kept))) }}><CountUp id={`kept-${month}`} value={Math.abs(kept)} format={(v) => m(Math.round(v))} /></div>
-        <div className="inc-bar" aria-hidden="true">
-          <i className="out" style={{ flexGrow: Math.max(kept >= 0 ? out : came, 1) }} />
-          {kept !== 0 && <i className={kept > 0 ? "kept" : "past"} style={{ flexGrow: Math.max(Math.abs(kept), Math.max(came, out) * 0.02) }} />}
-        </div>
-        <div className="between"><span className="inc-v"><small>Went out</small><b className="num">{m(out)}</b></span><span className="inc-v" style={{ textAlign: "right" }}><small>Came in</small><b className="num">{m(came)}</b></span></div>
+      <section className="art-top inc" data-tour="income" aria-label="This month">
+        <span className="art-mark"><Icon name="briefcase" /></span>
+        <div className="big-num num" style={{ ["--fit" as string]: fit(m(came), 9) }}><CountUp id={`came-${month}`} value={came} format={(v) => m(Math.round(v))} /></div>
+        <b className="art-say">{came <= 0 ? "Nothing came in yet" : from.length === 1 ? `came in from ${from[0]}` : from.length === 2 ? `came in from ${from[0]} and ${from[1]}` : from.length ? `came in from ${from.length} places` : "came in"}</b>
+        {came > 0 && <>
+          <div className="mbar" role="img" aria-label={kept >= 0 ? `You kept ${m(kept)}` : `${m(-kept)} more went out than came in`}><i className={kept < 0 ? "past" : "kept"} style={{ ["--u" as string]: kept < 0 ? 1 : kept / came }} /></div>
+          <div className="between mbar-k"><span className="num">{kept >= 0 ? `You kept ${m(kept)}` : `${m(-kept)} more went out`}</span><span className="num">{m(out)} spent</span></div>
+        </>}
+        {came <= 0 && out > 0 && <small className="num">{m(out)} spent this month</small>}
       </section>
       <section>
         <div className="sec-head"><h2>Where it comes from</h2><Btn className="btn small" onClick={() => setAddSource(true)}><Icon name="plus" />Add a source</Btn></div>

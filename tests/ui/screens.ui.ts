@@ -519,18 +519,15 @@ test("card design: a ready-made card, a colour and a new pattern are kept, and c
   await ctx.close();
 });
 
-test("Activity starts with the month: a day on the line leads to it, another month starts there, and search looks through everything", async () => {
+test("Activity starts with the month, another month starts there, and search looks through everything", async () => {
   const { page, ctx } = await phone("activity");
-  const strip = page.getByRole("slider", { name: "Spending by day" }); await strip.waitFor();
-  const b = (await strip.boundingBox())!; await page.touchscreen.tap(b.x + 3, b.y + 50); await sleep(1300);
-  assert.ok(await page.evaluate(() => scrollY) > 100, "it goes down to the first of the month");
-  await page.evaluate(() => scrollTo(0, 0)); await sleep(300);
+  const top = page.locator(".act-top"); await top.waitFor(); assert.match(await top.innerText(), /spent/);
   await page.getByRole("button", { name: /^Month:/ }).click(); await page.getByRole("menuitemradio").nth(1).click(); await sleep(1500);
   const month = await page.evaluate(() => new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString("en-GB", { month: "long" }).replace("September", "Sept"));
   assert.match(await page.locator("h1").filter({ visible: true }).innerText(), new RegExp(month));
   await page.getByRole("button", { name: "Search transactions" }).click(); await page.getByRole("searchbox", { name: "Search transactions" }).fill("laws"); await sleep(1300);
-  assert.match(await page.locator(".tx .t b").first().innerText(), /Lawson/); assert.equal(await strip.count(), 0);
-  await page.getByRole("button", { name: "Close search" }).click(); await strip.waitFor();
+  assert.match(await page.locator(".tx .t b").first().innerText(), /Lawson/); assert.equal(await top.count(), 0);
+  await page.getByRole("button", { name: "Close search" }).click(); await top.waitFor();
   await ctx.close();
 });
 
@@ -544,12 +541,14 @@ test("a payment shows its card, what was paid and how often, and can be added ag
   await ctx.close();
 });
 
-test("the budget's dial says what's left, its charts open from the month, and Income says what was kept", async () => {
+test("the budget says what's left over a card's picture, its charts open from the month, and Income says what was kept", async () => {
   const { page, ctx } = await phone("plan");
-  await page.getByRole("img", { name: /^(Left|Over by|Spent) ¥/ }).waitFor();
+  assert.match(await page.getByRole("region", { name: "Monthly budget" }).innerText(), /[¥₹$][\s\S]*(left this month|over your budget)[\s\S]*spent[\s\S]*of /);
+  await page.getByRole("img", { name: /of the budget used/ }).waitFor(); assert.ok(await page.evaluate(() => document.querySelector<HTMLCanvasElement>(".page-art")!.width > 400), "the picture is drawn");
+  await page.locator(".cg-b").first().click(); await page.locator(".sheet").waitFor(); await sleep(500); await page.locator(".sheet").getByRole("button", { name: "Close", exact: true }).click(); await page.locator(".sheet").waitFor({ state: "detached" });
   await page.getByRole("button", { name: /^Month:/ }).click(); await page.getByRole("menuitem", { name: "Charts and shops" }).click();
   await page.locator(".sheet").getByText("Month by month").waitFor(); await sleep(500); await page.locator(".sheet").getByRole("button", { name: "Close", exact: true }).click(); await page.locator(".sheet").waitFor({ state: "detached" });
   await page.locator(".segmented button", { hasText: "Income" }).or(page.getByRole("tab", { name: "Income" })).first().click();
-  assert.match(await page.getByRole("region", { name: "This month" }).filter({ visible: true }).last().innerText(), /(You kept|More went out)[\s\S]*Went out[\s\S]*Came in/);
+  assert.match(await page.getByRole("region", { name: "This month" }).filter({ visible: true }).last().innerText(), /(came in|Nothing came in yet)[\s\S]*spent/);
   await ctx.close();
 });
