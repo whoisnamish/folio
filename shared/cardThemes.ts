@@ -1,17 +1,47 @@
 /**
- * How a card looks. Every new card is black with a gold rosette; the pattern comes from its last four digits, so no two
- * are the same. The others are hand-picked looks, each with its own fixed pattern (`seed`).
+ * How a card looks. A new card is black with a gold rosette, its pattern drawn from its last four digits, so no two are the
+ * same. In "Card design" people pick another one: that's kept in the account's `theme` as "waves+glow/plum/rose/8063":
+ * the engraved lines, what is pressed into the card, the colour, the foil, and the number the pattern is drawn from.
  */
-export interface CardLook { lines: "rosette" | "rays" | "scales" | "orbit"; press?: "logo" | "glow"; colour: [h: number, s: number, l: number]; foil: string[]; seed?: number; /** The colour it's known by in charts. */ dot?: string }
-const GOLD = ["#a67c33", "#ffe7ab"], DARK_SILVER = ["#5d646b", "#a9b0b6"], PEARL = ["#8fb7ff", "#ffc2ea", "#fff3b8", "#a8ffe0", "#b6b0ff"];
-const INK: CardLook["colour"] = [220, 14, 8];
+export const LINES = ["rosette", "rays", "scales", "orbit", "waves", "contours", "weave"] as const;
+export const PRESSES = ["logo", "glow", "dunes", "folds", "ripple"] as const;
+/** Hue, saturation, lightness; and how the colour shows in a chart, where a near-black or cream one wouldn't. */
+export const COLOURS: Record<string, { hsl: [number, number, number]; dot?: string }> = {
+  ink: { hsl: [220, 14, 8] }, navy: { hsl: [222, 52, 17], dot: "#4a6fb5" }, forest: { hsl: [158, 46, 14], dot: "#2f8a68" }, plum: { hsl: [300, 34, 18], dot: "#8d5a96" },
+  wine: { hsl: [342, 60, 20], dot: "#a63a5a" }, clay: { hsl: [16, 62, 29], dot: "#b8622f" }, sand: { hsl: [38, 40, 80], dot: "#d8c295" }, bone: { hsl: [45, 18, 91], dot: "#c9c4b4" },
+};
+/** Each foil twice: on a dark card and, deeper, on a pale one. */
+export const FOILS: Record<string, [string[], string[]]> = {
+  gold: [["#a67c33", "#ffe7ab"], ["#7d5a1c", "#c79a45"]], silver: [["#7f8890", "#eef2f5"], ["#5d646b", "#a9b0b6"]], rose: [["#a9685c", "#ffd6c9"], ["#8a4a3e", "#cf8d7e"]],
+  pearl: [["#8fb7ff", "#ffc2ea", "#fff3b8", "#a8ffe0", "#b6b0ff"], ["#4d74c4", "#b9569a", "#a98524", "#2f9474", "#6a5fc0"]],
+};
+export interface CardLook { lines: (typeof LINES)[number] | null; press: (typeof PRESSES)[number] | null; colour: string; foil: string; /** The number its pattern is drawn from; without one, the last four digits. */ seed?: number }
 
 export const DEFAULT_THEME = "graphite";
-export const CARD_LOOKS: Record<string, CardLook> = {
-  graphite: { lines: "rosette", colour: INK, foil: GOLD },
-  "icici-student": { lines: "rosette", colour: INK, foil: GOLD, seed: 8063, dot: "#c9a45c" },
-  "axis-privilege": { lines: "rays", press: "logo", colour: [38, 40, 80], foil: DARK_SILVER, seed: 4210 + 9 * 977, dot: "#d8c295" },
-  "cash-scales": { lines: "scales", colour: INK, foil: PEARL, seed: 1967 + 11 * 977, dot: "#9db7f0" },
-  "suica-orbit": { lines: "orbit", press: "glow", colour: [158, 46, 14], foil: PEARL, seed: 1967 + 12 * 977, dot: "#2f8a68" },
+const NAMED: Record<string, CardLook> = {
+  graphite: { lines: "rosette", press: null, colour: "ink", foil: "gold" },
+  "icici-student": { lines: "rosette", press: null, colour: "ink", foil: "gold", seed: 8063 },
+  "axis-privilege": { lines: "rays", press: "logo", colour: "sand", foil: "silver", seed: 4210 + 9 * 977 },
+  "cash-scales": { lines: "scales", press: null, colour: "ink", foil: "pearl", seed: 1967 + 11 * 977 },
+  "suica-orbit": { lines: "orbit", press: "glow", colour: "forest", foil: "pearl", seed: 1967 + 12 * 977 },
 };
-export const cardLook = (theme: string | null | undefined): CardLook => CARD_LOOKS[theme ?? ""] ?? CARD_LOOKS[DEFAULT_THEME];
+const read = (theme: string): CardLook | null => {
+  if (Object.hasOwn(NAMED, theme)) return NAMED[theme];
+  const m = /^([a-z]*)\+([a-z]*)\/([a-z]+)\/([a-z]+)\/(\d{1,7})$/.exec(theme);
+  if (!m || !(m[1] || m[2]) || !Object.hasOwn(COLOURS, m[3]) || !Object.hasOwn(FOILS, m[4])) return null;
+  if ((m[1] && !LINES.includes(m[1] as any)) || (m[2] && !PRESSES.includes(m[2] as any))) return null;
+  return { lines: (m[1] || null) as CardLook["lines"], press: (m[2] || null) as CardLook["press"], colour: m[3], foil: m[4], seed: Number(m[5]) };
+};
+export const isTheme = (theme: unknown): theme is string => typeof theme === "string" && read(theme) != null;
+/** An older theme that no longer exists is drawn as the standard card. */
+export const cardLook = (theme: string | null | undefined): CardLook => read(theme ?? "") ?? NAMED[DEFAULT_THEME];
+export const themeOf = (l: CardLook, seed: number) => `${l.lines ?? ""}+${l.press ?? ""}/${l.colour}/${l.foil}/${seed}`;
+export const patternSeed = (l: CardLook, last4: string | null | undefined) => l.seed ?? (Number(last4) || 5527);
+export const isPale = (l: CardLook) => COLOURS[l.colour].hsl[2] > 60;
+
+/** Ready-made cards, the first being the one everybody starts with. */
+export const PRESETS: { name: string; look: CardLook }[] = ([
+  ["Rosette", "rosette", null, "ink", "gold"], ["Dunes", "contours", "dunes", "wine", "gold"], ["Orbit", "orbit", "glow", "forest", "pearl"], ["Sunset", "waves", "glow", "clay", "rose"],
+  ["Rays", "rays", null, "wine", "rose"], ["Scales", "scales", null, "navy", "gold"], ["Silk", "weave", null, "plum", "pearl"], ["Folds", null, "folds", "navy", "silver"],
+  ["Forest", "rays", "folds", "forest", "gold"], ["Map", "contours", null, "bone", "gold"], ["Sand", null, "dunes", "clay", "gold"], ["Ripple", null, "ripple", "bone", "silver"],
+] as const).map(([name, lines, press, colour, foil]) => ({ name, look: { lines, press, colour, foil } }));

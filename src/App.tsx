@@ -43,6 +43,7 @@ const Invest = withMotion(() => import("./screens/Invest.tsx").then((m) => m.Inv
 const Statements = withMotion(() => import("./screens/Statements.tsx").then((m) => m.Statements));
 const Settings = later(() => import("./screens/Settings.tsx").then((m) => m.Settings));
 const Cards = later(() => import("./screens/Cards.tsx").then((m) => m.Cards));
+const CardDesign = later(() => import("./screens/CardDesign.tsx").then((m) => m.CardDesign));
 const AccountSheet = later(() => import("./screens/sheets.tsx").then((m) => m.AccountSheet));
 const ImportSheet = later(() => import("./screens/sheets.tsx").then((m) => m.ImportSheet));
 const AddSheet = later(() => import("./screens/AddSheet.tsx").then((m) => m.AddSheet));
@@ -123,6 +124,7 @@ export function App() {
   const [card, setCard] = useState<Account | null>(null);
   const [importing, setImporting] = useState<{ text?: string } | null>(null);
   const [account, setAccount] = useState<Account | "new" | null>(null);
+  const [design, setDesign] = useState<Account | null>(null);
   const [tour, setTour] = useState<{ mode: "first" | "replay"; start: number } | null>(null);
   const [setup, setSetup] = useState<"first" | "replay" | null>(null);
   const [wallets, setWallets] = useState(false);
@@ -190,7 +192,7 @@ export function App() {
   }, []);
   const [news, setNews] = useState<News | null>(null);
   // The three gestures, once, on a phone: after setup and the tour, when nothing else is open.
-  const busy = !!(setup || tour || txn || adding || importing || account || card);
+  const busy = !!(setup || tour || txn || adding || importing || account || design || card);
   useEffect(() => {
     if (!user?.onboarded || user.profile?.gesturesSeen || busy || news || !matchMedia("(pointer: coarse) and (max-width: 899px)").matches) return;
     const t = setTimeout(() => setLesson(true), 1400);
@@ -283,7 +285,7 @@ export function App() {
       else if (how?.copy) setAdding({ start: "expense", copy: t });
       else setTxn({ t, edit: !!how?.edit });
     },
-    openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openCard: setCard,
+    openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openDesign: setDesign, openCard: setCard,
   }), [user, version, refresh, accounts, categories, go]);
 
   // Opening something over the page (the +, a sheet) doesn't draw the page again: it only listens to what it uses.
@@ -377,6 +379,7 @@ export function App() {
       {txn && <TxnSheet key={txn.t.id} txn={txn.t} edit={txn.edit} onClose={() => setTxn(null)} />}
       {adding && !phone && <AddSheet start={adding.start} copy={adding.copy} onClose={() => setAdding(null)} />}
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
+      {design && <CardDesign account={accounts.find((a) => a.id === design.id) ?? design} onClose={() => setDesign(null)} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
       {tour && <Tour tab={tab} mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}
       {setup && <Setup mode={setup} onFinish={finishSetup} />}

@@ -516,6 +516,15 @@ button.bcard:active { scale: 0.97; }
 /* thumbnails: the look and the mark, nothing to read */
 .bcard.mini { border-radius: 12% / 19%; } .bcard.mini .bc-brand { left: 10cqw; top: 10cqw; } .bcard.mini .bc-mark { width: 30cqw; height: 30cqw; }
 
+/* Card design */
+.cd-card { width: 100%; max-width: 330px; margin: 10px auto 26px; }
+.cd-row { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--sheet-x, 20px)) 20px; padding: 6px var(--sheet-x, 20px); scroll-snap-type: x proximity; scroll-padding: 0 20px; } .cd-row::-webkit-scrollbar { display: none; }
+.cd-row button { flex: none; width: 84px; scroll-snap-align: start; transition: transform 160ms var(--ease-out); } .cd-row button:active { transform: scale(0.95); }
+.cd-row .bcard.mini { border-radius: 10px; box-shadow: none; } .cd-row .bc-brand { display: none; } .cd-row small { display: block; margin-top: 8px; text-align: center; font-size: 12.5px; color: var(--ink-3); } .cd-row [aria-pressed="true"] small { color: var(--ink); font-weight: 600; }
+.cd-row [aria-pressed="true"] .bcard { outline: 2px solid var(--ink); outline-offset: 3px; }
+.cd-dots { display: flex; justify-content: center; } .cd-dots button { width: 40px; height: 44px; display: grid; place-items: center; } .cd-dots i { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(var(--k) / 0.18); transform: scale(0.86); transition: transform 220ms cubic-bezier(0.34, 1.4, 0.64, 1); } .cd-dots [aria-pressed="true"] i { transform: none; outline: 2px solid var(--ink); outline-offset: 2.5px; } .cd-dots button:active i { transform: scale(0.76); }
+.cd-end { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; }
+
 /* collapsed sidebar: icons only */
 @media (min-width: 900px) {
   .side-collapsed { --side-w: 76px; }

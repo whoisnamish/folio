@@ -30,14 +30,14 @@ const ask = (job: PaintJob) => new Promise<Layer[]>((done) => {
 
 const kept = new Map<string, Picture | Promise<Picture>>();
 /** The finished picture: ready at once if this card has been seen, otherwise shortly. */
-export function cardPicture(look: CardLook, seed: number, width: number): Picture | Promise<Picture> {
-  const key = JSON.stringify([look, seed, width]), had = kept.get(key);
+export function cardPicture(look: CardLook, seed: number, width: number, mark?: PaintJob["mark"]): Picture | Promise<Picture> {
+  const key = JSON.stringify([look, seed, width, look.press === "logo" && mark]), had = kept.get(key);
   if (had) return had;
-  const wait = ask({ look, seed, width, layers: false }).then(([l]) => { if (kept.has(key)) kept.set(key, l.picture); return l.picture; });
+  const wait = ask({ look, seed, width, mark, layers: false }).then(([l]) => { if (kept.has(key)) kept.set(key, l.picture); return l.picture; });
   kept.set(key, wait);
   // Typing the last four digits makes new ones; only the latest are worth keeping.
-  if (kept.size > 24) kept.delete(kept.keys().next().value!);
+  if (kept.size > 40) kept.delete(kept.keys().next().value!);
   return wait;
 }
 /** The same card in separate pieces, for the one that moves. Not kept: they're big. */
-export const cardLayers = (look: CardLook, seed: number, width: number) => ask({ look, seed, width, layers: true });
+export const cardLayers = (look: CardLook, seed: number, width: number, mark?: PaintJob["mark"]) => ask({ look, seed, width, mark, layers: true });

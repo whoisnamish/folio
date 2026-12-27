@@ -6,7 +6,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { LogoMark } from "../ui/Logo.tsx";
 import { Empty, Skeleton, useLoad, useMedia } from "../ui/kit.tsx";
 import { Folder } from "../ui/Folder.tsx";
-import { CARD_LOOKS } from "../../shared/cardThemes.ts";
+import { COLOURS, cardLook } from "../../shared/cardThemes.ts";
 import { WalletCard } from "../ui/WalletCard.tsx";
 const WalletCardMini = ({ account }: { account: Account }) => <WalletCard account={account} mini />;
 import { Amt, Delta, Flag, MASK, Odometer, Squares, TxRow, convMinor, currencyName, useRates } from "../ui/parts.tsx";
@@ -307,7 +307,7 @@ function BalancesPanel({ accounts, base, rates, hide, className = "" }: { accoun
           <b><Amt roll minor={total} ccy={base} hide={hide} /></b>
         </div>
         <div className="bal-split" role="img" aria-label="How your balance is split between accounts">
-          {rows.filter((r) => (r.v ?? 0) > 0).map((r, i) => <i key={r.a.id} title={r.a.name} style={{ flexGrow: r.v!, background: CARD_LOOKS[r.a.theme]?.dot ?? BAR[i % BAR.length] }} />)}
+          {rows.filter((r) => (r.v ?? 0) > 0).map((r, i) => <i key={r.a.id} title={r.a.name} style={{ flexGrow: r.v!, background: COLOURS[cardLook(r.a.theme).colour].dot ?? BAR[i % BAR.length] }} />)}
         </div>
         <div className="bal-rows">
           {rows.map(({ a, v }) => (

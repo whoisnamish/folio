@@ -299,6 +299,8 @@ test("setup: accent, answers, watchlist and card looks are personal", async () =
   assert.deepEqual([c1.theme, c2.theme], ["graphite", "graphite"]);
   assert.equal((await E("PATCH", `/accounts/${c1.id}`, { theme: "suica-orbit" })).body.account.theme, "suica-orbit");
   assert.equal((await E("PATCH", `/accounts/${c1.id}`, { theme: "constructor" })).body.account.theme, "suica-orbit");
+  assert.equal((await E("PATCH", `/accounts/${c1.id}`, { theme: "waves+glow/plum/rose/8063" })).body.account.theme, "waves+glow/plum/rose/8063", "their own design");
+  for (const theme of ["waves+glow/plum/rose/<b>", "+/plum/rose/1", "waves+/toString/rose/1", "stars+/ink/gold/1"]) assert.equal((await E("PATCH", `/accounts/${c1.id}`, { theme })).body.account.theme, "waves+glow/plum/rose/8063", theme);
   // Asking for setup again resets its progress.
   u = (await E("PATCH", "/me", { onboarded: false })).body.user;
   assert.deepEqual([u.profile.setupDone, u.profile.setupStep], [false, 0]);

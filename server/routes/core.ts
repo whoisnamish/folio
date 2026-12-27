@@ -3,7 +3,7 @@ import { RELEASES } from "../../shared/releases.js";
 import { all, get, run, insert, now, tx } from "../db.js";
 import { freshSession, HttpError, limit, normal, parseProfile, PASS_MAX, publicUser, type Profile, type User } from "../auth.js";
 import { ACCENTS } from "../../shared/accents.js";
-import { CARD_LOOKS, DEFAULT_THEME } from "../../shared/cardThemes.js";
+import { DEFAULT_THEME, isTheme } from "../../shared/cardThemes.js";
 import { MAX_WATCH, SYMBOL_RE } from "../../shared/tradingview.js";
 import { randomToken, sha256, verifyPassword } from "../crypto.js";
 import { CURRENCIES, convertMinor, fromMinor, toMinor } from "../../shared/money.js";
@@ -390,7 +390,7 @@ function accountFields(b: any, prev?: any) {
     kind, last4, name, bank: b.bank !== undefined ? text(b.bank, 40) || null : prev?.bank ?? null,
     cardType: b.cardType !== undefined ? text(b.cardType, 40) || null : prev?.card_type ?? null,
     currency: b.currency !== undefined ? ccy(b.currency) : prev?.currency ?? "JPY",
-    theme: typeof b.theme === "string" && Object.hasOwn(CARD_LOOKS, b.theme) ? b.theme : prev?.theme ?? DEFAULT_THEME,
+    theme: isTheme(b.theme) ? b.theme : prev?.theme ?? DEFAULT_THEME,
     cardLine: ["auto", "cycle", "topup", "updated"].includes(b.cardLine) ? b.cardLine : prev?.card_line ?? "auto",
     statementDay: b.statementDay !== undefined ? day(b.statementDay) : prev?.statement_day ?? null,
     dueDay: b.dueDay !== undefined ? day(b.dueDay) : prev?.due_day ?? null,

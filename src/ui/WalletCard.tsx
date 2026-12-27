@@ -1,10 +1,9 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { cardLook } from "../../shared/cardThemes.ts";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { COLOURS, cardLook, isPale, patternSeed } from "../../shared/cardThemes.ts";
 import type { Account } from "../api.ts";
 import { fmtDate, formatMoney } from "../format.ts";
 import { bringToLife } from "./cardLife.ts";
 import { AXIS, ICICI, MASTERCARD, VISA } from "./cardMarks.ts";
-import { isPale } from "./cardPaint.ts";
 import { cardLayers, cardPicture, type Picture } from "./cardPicture.ts";
 import { Icon } from "./Icon.tsx";
 import { reducedMotion } from "./spring.ts";
@@ -48,13 +47,14 @@ const shortKind = (a: Account) => { const k = kindLabel(a); if (a.kind === "cash
 /** Who runs the card: the real mark for Visa and Mastercard, a plain word for the rest, else the currency. */
 function Network({ a }: { a: Account }) {
   const t = a.cardType ?? "";
-  const mark = /visa/i.test(t) || /^(icici-student|axis-privilege)$/.test(a.theme) ? VISA : /master/i.test(t) ? MASTERCARD : null;
+  const mark = /visa/i.test(t) || (markOf(a) === "axis" && /privilege/i.test(t)) || (markOf(a) === "icici" && /forex/i.test(t)) ? VISA : /master/i.test(t) ? MASTERCARD : null;
   if (mark) return <svg className={`bc-net ${mark === VISA ? "visa" : ""}`} viewBox="0 0 24 24" aria-hidden="true"><path d={mark} /></svg>;
   return <span className="bc-net word">{/amex|american/i.test(t) ? "Amex" : /rupay/i.test(t) ? "RuPay" : a.currency}</span>;
 }
+export const markOf = (a: Account) => /\baxis\b/i.test(a.bank ?? "") ? "axis" : /\bicici\b/i.test(a.bank ?? "") ? "icici" : undefined;
 /** The bank's own mark where Folio has it, otherwise a fitting icon. */
 function Mark({ a }: { a: Account }) {
-  const d = /\baxis\b/i.test(a.bank ?? "") ? AXIS : /\bicici\b/i.test(a.bank ?? "") ? ICICI : null;
+  const m = markOf(a), d = m === "axis" ? AXIS : m ? ICICI : null;
   if (d) return <svg className="bc-mark" viewBox="0 0 24 24" aria-hidden="true"><path d={d} fill="currentColor" /></svg>;
   return <Icon className="bc-mark" name={a.kind === "cash" ? "cash" : /suica|pasmo|icoca|transit/i.test(`${a.bank} ${a.name}`) ? "train" : a.kind === "wallet" ? "wallet" : a.kind === "bank" || a.bank ? "bank" : "card"} />;
 }
@@ -69,21 +69,29 @@ const frame = () => new Promise((r) => requestAnimationFrame(r));
  */
 export function WalletCard({ account: a, onClick, peek = false, masked = false, mini = false, live = false }: { account: Account; onClick?: () => void; peek?: boolean; masked?: boolean; mini?: boolean; live?: boolean }) {
   const root = useRef<HTMLElement | null>(null), face = useRef<HTMLCanvasElement>(null), depths = useRef<HTMLSpanElement>(null);
-  const look = cardLook(a.theme), seed = look.seed ?? (Number(a.last4) || 5527);
+  const look = useMemo(() => cardLook(a.theme), [a.theme]), seed = patternSeed(look, a.last4), mark = markOf(a);
   useLayoutEffect(() => {
     let on = true;
-    const p = cardPicture(look, seed, mini ? 200 : 880);
-    if (p instanceof Promise) p.then((q) => { if (on && face.current) show(face.current, q); });
-    else if (face.current) show(face.current, p);
+    const p = cardPicture(look, seed, mini ? 200 : 880, mark);
+    const put = (q: Picture) => {
+      const el = face.current; if (!on || !el) return;
+      // A card that changes its look melts from the old one into the new.
+      if (live && el.dataset.on && !reducedMotion() && typeof el.animate === "function") {
+        const old = document.createElement("canvas"); old.className = "bc-face"; show(old, el); el.after(old);
+        old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: "ease-out", fill: "forwards" }).onfinish = () => { old.remove(); old.width = old.height = 0; };
+      }
+      show(el, q); el.dataset.on = "1";
+    };
+    if (p instanceof Promise) p.then(put); else put(p);
     return () => { on = false; };
-  }, [look, seed, mini]);
+  }, [look, seed, mini, mark, live]);
   useEffect(() => {
     const el = root.current, into = depths.current;
     if (!live || !el || !into || reducedMotion() || typeof el.animate !== "function") return;
     let on = true, stop = () => {};
     // Once whatever brought it here has settled: the pieces go up one a frame, then it starts to move.
     const t = setTimeout(async () => {
-      const layers = await cardLayers(look, seed, 880);
+      const layers = await cardLayers(look, seed, 880, mark);
       const back = document.createElement("canvas"), all = document.createElement("span"), at = new Map<number, HTMLElement>();
       for (const l of layers) {
         if (on) {
@@ -110,12 +118,12 @@ export function WalletCard({ account: a, onClick, peek = false, masked = false, 
       for (const c of into.querySelectorAll("canvas")) c.width = c.height = 0;
       into.replaceChildren();
     };
-  }, [live, look, seed]);
+  }, [live, look, seed, mark]);
 
   const has = a.balanceMinor != null;
   const label = `${a.bank ?? a.name} ${kindLabel(a)}${a.last4 ? ` ending ${a.last4}` : ""}${has && !masked ? `, ${formatMoney(a.balanceMinor!, a.currency)}` : ""}`;
   const cls = `bcard ${isPale(look) ? "light" : ""} ${peek ? "peek" : ""} ${mini ? "mini" : ""}`;
-  const [h, s, l] = look.colour, style = { "--bc": `hsl(${h} ${s}% ${l}%)` } as React.CSSProperties;
+  const [h, s, l] = COLOURS[look.colour].hsl, style = { "--bc": `hsl(${h} ${s}% ${l}%)` } as React.CSSProperties;
   const body = <>
     <canvas ref={face} className="bc-face" aria-hidden="true" />
     <span ref={depths} className="bc-depths" aria-hidden="true" />

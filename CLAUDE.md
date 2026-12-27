@@ -28,7 +28,8 @@ result against every one of them before saying something is done.
      look at the window it opens too.
    - **A page of settings** is a `list rows2`: icon, words, and a value, switch or arrow at the end. No tiles.
    - **Cards** are drawn by `src/ui/WalletCard.tsx`: engraved foil lines on a matte card, black with a gold rosette for everyone.
-     Looks live in `shared/cardThemes.ts`. The owner's own cards have hand-picked ones; nobody can choose yet, by their decision.
+     Looks live in `shared/cardThemes.ts`. People change theirs in "Card design" (`src/screens/CardDesign.tsx`): ready-made ones first, then
+     only colour, foil and a new pattern. Keep it that small.
      Only the card in front moves (`live`).
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.
