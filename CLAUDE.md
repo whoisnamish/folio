@@ -32,8 +32,9 @@ result against every one of them before saying something is done.
      only colour, foil and a new pattern. Keep it that small.
      Only the card in front moves (`live`).
    - **Pages about money**: the month or name as the title (its menu, `MonthTitle.tsx`, holds what is needed less often), one big number that
-     answers the question, then the rest. Budget and Income have a card's picture behind the number (`PageArt` in `CardArt.tsx`), one plain bar
+     answers the question, then the rest. Budget, Income and Activity have a card's picture, moving a little and soft behind the words, behind the number (`PageArt` in `CardArt.tsx`), one plain bar
      under it, and spending as round icons with a ring for each kind. Lists have no box (`.plane`, a quiet pane over the light sky).
+     Activity has the month as shop logos (`MonthLogos.tsx`); a tapped day turns the top into that day.
      The owner turned down: receipts, wavy lines, a clock dial, a line for each day, a pocket, stacks of cards, shop bubbles.
    - **A payment** shows the card it was paid with (`CardArt.tsx`), the shop, the amount, then plain lines.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,

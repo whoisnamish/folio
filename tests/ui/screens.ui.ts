@@ -221,6 +221,8 @@ test("swipe right and one tap changes the category; press and hold shows every a
   await page.getByRole("dialog").getByRole("button", { name: "Health", exact: true }).click(); await sleep(1200);
   assert.equal(await taps(), 1);
   assert.ok((await txns(page)).some((x) => x.categoryName === "Health"));
+  // The message about the change lies over the first row for a moment; higher up the page, the row is free.
+  await page.evaluate(() => scrollTo(0, 300)); await sleep(400);
   r = await row(); await touch("touchStart", 200, r.y); await sleep(650); await touch("touchEnd", 200, r.y); await page.getByRole("menuitem", { name: "Delete" }).waitFor();
   assert.deepEqual(await page.getByRole("menuitem").allInnerTexts(), ["Edit", "Change category", "Add it again", "Delete"]);
   assert.equal(await page.locator(".sheet").count(), 0, "holding doesn't also open it");
@@ -361,7 +363,7 @@ test("the + window moves by transform and opacity only, and once closed it hears
 
 test("What's new plays once, says what was fixed, ends on its own, and Folio is there behind it", async () => {
   const { page, ctx } = await phone("home");
-  const { RELEASES } = await import("../../shared/releases.ts"), old = RELEASES.find((x) => x.features?.length)!, r = { id: RELEASES[0].id, features: old.features!, lines: [] as string[], fixes: old.fixes }; let seen = "";
+  const { RELEASES } = await import("../../shared/releases.ts"), old = RELEASES.find((x) => x.features?.length && x.fixes.length)!, r = { id: RELEASES[0].id, features: old.features!, lines: [] as string[], fixes: old.fixes }; let seen = "";
   await page.route("**/api/me", async (route) => {
     if (route.request().method() === "PATCH") seen = route.request().postDataJSON()?.profile?.newsSeen ?? seen;
     const res = await route.fetch(), body = await res.json();
@@ -521,7 +523,7 @@ test("card design: a ready-made card, a colour and a new pattern are kept, and c
 
 test("Activity starts with the month, another month starts there, and search looks through everything", async () => {
   const { page, ctx } = await phone("activity");
-  const top = page.locator(".act-top"); await top.waitFor(); assert.match(await top.innerText(), /spent/);
+  const top = page.getByRole("region", { name: "This month" }); await top.waitFor(); assert.match(await top.innerText(), /spent/);
   await page.getByRole("button", { name: /^Month:/ }).click(); await page.getByRole("menuitemradio").nth(1).click(); await sleep(1500);
   const month = await page.evaluate(() => new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString("en-GB", { month: "long" }).replace("September", "Sept"));
   assert.match(await page.locator("h1").filter({ visible: true }).innerText(), new RegExp(month));
@@ -533,9 +535,9 @@ test("Activity starts with the month, another month starts there, and search loo
 
 test("a payment shows its card, what was paid and how often, and can be added again", async () => {
   const { page, ctx } = await phone("activity");
-  await page.locator(".tx", { hasText: "Lawson" }).first().click(); const s = page.locator(".sheet"); await s.locator("canvas.card-art").waitFor(); await sleep(1200);
+  await page.locator(".tx", { hasText: "Lawson" }).first().click(); const s = page.locator(".sheet"); await s.locator(".card-art canvas").first().waitFor(); await sleep(1200);
   assert.match(await s.innerText(), /Lawson[\s\S]*Category[\s\S]*\d+ visits?, [¥₹$]/);
-  assert.ok(await page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>(".card-art")!; return c.width > 400; }), "the card is drawn");
+  assert.ok(await page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>(".card-art canvas")!; return c.width > 400; }), "the card is drawn");
   await s.getByRole("button", { name: "Edit transaction" }).click(); await page.getByRole("button", { name: "Save changes" }).waitFor(); await page.getByRole("button", { name: "Close", exact: true }).click(); await s.waitFor({ state: "detached" });
   await page.locator(".tx", { hasText: "Lawson" }).first().click(); await sleep(700); await s.getByRole("button", { name: "Add it again" }).click(); await page.locator(".ad-keys").waitFor();
   await ctx.close();
@@ -544,11 +546,24 @@ test("a payment shows its card, what was paid and how often, and can be added ag
 test("the budget says what's left over a card's picture, its charts open from the month, and Income says what was kept", async () => {
   const { page, ctx } = await phone("plan");
   assert.match(await page.getByRole("region", { name: "Monthly budget" }).innerText(), /[¥₹$][\s\S]*(left this month|over your budget)[\s\S]*spent[\s\S]*of /);
-  await page.getByRole("img", { name: /of the budget used/ }).waitFor(); assert.ok(await page.evaluate(() => document.querySelector<HTMLCanvasElement>(".page-art")!.width > 400), "the picture is drawn");
+  await page.getByRole("img", { name: /of the budget used/ }).waitFor(); assert.ok(await page.evaluate(() => document.querySelector<HTMLCanvasElement>(".page-art canvas")!.width > 400), "the picture is drawn");
   await page.locator(".cg-b").first().click(); await page.locator(".sheet").waitFor(); await sleep(500); await page.locator(".sheet").getByRole("button", { name: "Close", exact: true }).click(); await page.locator(".sheet").waitFor({ state: "detached" });
   await page.getByRole("button", { name: /^Month:/ }).click(); await page.getByRole("menuitem", { name: "Charts and shops" }).click();
   await page.locator(".sheet").getByText("Month by month").waitFor(); await sleep(500); await page.locator(".sheet").getByRole("button", { name: "Close", exact: true }).click(); await page.locator(".sheet").waitFor({ state: "detached" });
   await page.locator(".segmented button", { hasText: "Income" }).or(page.getByRole("tab", { name: "Income" })).first().click();
   assert.match(await page.getByRole("region", { name: "This month" }).filter({ visible: true }).last().innerText(), /(came in|Nothing came in yet)[\s\S]*spent/);
+  await ctx.close();
+});
+
+test("the month of logos: a tapped day turns the top and the list into that day, and back", async () => {
+  const { page, ctx } = await phone("activity"); const day = page.locator("button.ml-d").last(); await day.waitFor();
+  const all = await page.locator(".day-head").count(); await day.click(); await sleep(700);
+  const top = page.getByRole("region", { name: "This day" }); await top.waitFor();
+  assert.equal(await page.locator(".day-head").count(), 1); assert.equal(await day.getAttribute("aria-pressed"), "true");
+  await top.getByRole("button", { name: /show all$/ }).click(); await page.getByRole("region", { name: "This month" }).waitFor(); await sleep(400);
+  assert.equal(await page.locator(".day-head").count(), all);
+  await page.waitForFunction(() => document.querySelectorAll(".page-art .pa.near").length === 2);
+  const moves = () => page.evaluate(() => document.querySelector(".page-art")!.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
+  assert.ok(await moves() >= 3, "the picture moves"); await page.evaluate(() => scrollTo(0, 700)); await sleep(500); assert.equal(await moves(), 0, "and rests out of sight");
   await ctx.close();
 });

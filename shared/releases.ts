@@ -6,12 +6,18 @@
  * A big new thing is a feature with a `film`, the short animation that shows it (FILMS in WhatsNew.tsx), and a `brief`, how a
  * notification says it. Everything else new is a line of text in `lines`. Fixes are said as what works now, in plain words.
  */
-export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income";
+export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity";
 export interface Feature { film: Film; title: string; line: string; brief: string }
 export interface Release { id: string; at: string; features?: Feature[]; lines?: string[]; fixes: string[] }
 export interface News { id: string; features: Feature[]; lines: string[]; fixes: string[] }
 
 export const RELEASES: Release[] = [
+  {
+    id: "2026-12-27i", at: "2026-12-27T09:07:00.000Z",
+    features: [{ film: "activity", title: "Your month in logos", line: "Each day shows where you spent most. Tap a day to see it.", brief: "see your month as shop logos" }],
+    lines: ["The pictures behind your pages move a little, and are soft behind the words"],
+    fixes: [],
+  },
   {
     id: "2026-12-27h", at: "2026-12-27T09:01:00.000Z",
     features: [
@@ -23,7 +29,7 @@ export const RELEASES: Release[] = [
   },
   {
     id: "2026-12-27g", at: "2026-12-27T08:39:00.000Z",
-    lines: ["Activity starts with what you spent this month", "Invest has a full-width chart, and a line for each share"],
+    lines: ["Invest has a full-width chart, and a line for each share"],
     fixes: ["Bus payments show a bus, not a car"],
   },
   {

@@ -1397,7 +1397,7 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 .ix-two { display: flex; gap: 32px; margin-top: 10px; } .ix-two small { display: block; font-size: 14px; color: var(--t2); } .ix-two b { display: block; font-size: 19px; font-weight: 560; letter-spacing: -0.02em; } .ix-say { display: block; margin-top: 4px; font-size: 14px; color: var(--t2); }
 
 /* a payment: the card it was paid with fades in behind the shop */
-.card-art { position: absolute; top: 0; left: 0; width: 100%; aspect-ratio: 1000 / 631; pointer-events: none; -webkit-mask: linear-gradient(#000 20%, transparent 97%); mask: linear-gradient(#000 20%, transparent 97%); }
+.card-art { position: absolute; top: 0; left: 0; width: 100%; height: 330px; overflow: hidden; pointer-events: none; }
 .sheet-body:has(> .card-art) { position: relative; } .sheet:has(.card-art) { overflow: hidden; } .sheet:has(.card-art) .sheet-grab { position: absolute; top: 0; left: 0; right: 0; z-index: 4; } .sheet:has(.card-art) .sheet-grab::before { background: rgb(150 150 150 / 0.6); }
 .sheet.plain .sheet-body:has(> .card-art) { padding-top: 22px; }
 .td-top::before { display: none; }
@@ -1418,8 +1418,12 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 
 /* Budget and Income: a card's picture behind the number, one bar, then what it's made of */
 .screen:has(> .page-art) { position: relative; } .screen > .page-art ~ * { position: relative; }
-.page-art { position: absolute; top: calc(-10px - env(safe-area-inset-top)); left: calc(50% - 50vw); width: 100vw; height: calc(330px + env(safe-area-inset-top)); object-fit: cover; pointer-events: none; -webkit-mask: linear-gradient(#000 34%, transparent); mask: linear-gradient(#000 34%, transparent); }
-@media (min-width: 900px) { .page-art { top: 0; left: 0; width: 100%; height: 360px; border-radius: 28px 28px 0 0; } .screen > .page-art + .top-bar { padding: 14px 20px 0; } }
+.page-art { --h: 340; position: absolute; top: calc(-10px - env(safe-area-inset-top)); left: calc(50% - 50vw); width: 100vw; height: calc(340px + env(safe-area-inset-top)); overflow: hidden; pointer-events: none; }
+.pa, .pa-all { position: absolute; } .pa { inset: -5%; width: 110%; height: 110%; } .pa-all { inset: 0; }
+.pa.far { animation: pa-far 17s ease-in-out infinite alternate; } .pa.near { animation: pa-near 17s ease-in-out infinite alternate; } .pa.shine { animation: pa-near 17s ease-in-out infinite alternate, pa-shine 6.5s ease-in-out infinite alternate; }
+@keyframes pa-far { from { transform: translate3d(-1%, -1%, 0); } to { transform: translate3d(1%, 1%, 0); } } @keyframes pa-near { from { transform: translate3d(2.8%, 1.8%, 0); } to { transform: translate3d(-2.8%, -1.8%, 0); } } @keyframes pa-shine { from { opacity: 0; } to { opacity: 1; } }
+[data-off] > .pa-all > .pa, html[data-sheet] .page-art .pa { animation-play-state: paused; }
+@media (min-width: 900px) { .page-art { top: 0; left: 0; width: 100%; height: 360px; --h: 340; border-radius: 28px 28px 0 0; } .screen > .page-art + .top-bar { padding: 14px 20px 0; } }
 .top-bar.on-pale { --t1: #1d1a14; --ts: none; } :root[data-theme="dark"] .top-bar.on-pale { --t1: var(--on-sky); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .top-bar.on-pale { --t1: var(--on-sky); } }
 .art-top { display: flex; flex-direction: column; align-items: center; padding-top: 84px; text-align: center; color: var(--t1); text-shadow: var(--ts); } .art-top.inc { padding-top: 44px; }
@@ -1437,3 +1441,12 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 :root:not([data-theme="dark"]) .art-top.pale > :is(.big-num, .art-say, small) { color: #1d1a14; text-shadow: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .art-top.pale > :is(.big-num, .art-say, small) { color: var(--t1); } }
 @media (min-width: 900px) { .screen:has(> .page-art) { margin-top: 18px; } }
+
+.art-top.act { padding-top: 56px; min-height: 268px; justify-content: center; padding-bottom: 6px; } .act-in { display: flex; flex-direction: column; align-items: center; max-width: 100%; } .act-in > .gb, .act-in > .btn { margin-top: 10px !important; text-shadow: none; }
+.act-ic { width: 68px; height: 68px; margin-bottom: 6px; border-radius: 50%; box-shadow: 0 10px 24px rgb(0 0 0 / 0.35); } .act-ic.mark { display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 24%, rgb(var(--gw-solid))); text-shadow: none; } .act-ic.mark svg { width: 32px; height: 32px; }
+/* the month as shop logos */
+.ml { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px 0; justify-items: center; max-width: 440px; width: 100%; margin: 0 auto; } .ml > small { font-size: 13px; color: var(--t2); text-shadow: var(--ts); padding-bottom: 2px; }
+.ml-d { position: relative; display: grid; place-items: center; width: 48px; max-width: 100%; aspect-ratio: 1; min-height: 40px; padding: 0; border-radius: 50%; } button.ml-d { transition: transform 160ms var(--ease-out); } button.ml-d:active { transform: scale(0.9); }
+.ml-d > .ml-i, .ml-n { width: 40px; height: 40px; border-radius: 50%; } .ml-n { display: grid; place-items: center; font-size: 14.5px; color: var(--t2); background: rgb(255 255 255 / 0.14); } :root[data-theme="dark"] .ml-n { background: rgb(255 255 255 / 0.06); } .later .ml-n { opacity: 0.5; }
+.ml-i.mark { display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 22%, rgb(var(--gw-solid))); } .ml-i.mark svg { width: 20px; height: 20px; }
+.ml-d.now::after, .ml-d[aria-pressed="true"]::after { content: ""; position: absolute; inset: 1px; border-radius: 50%; border: 2.5px solid #ffe0a0; } .ml-d[aria-pressed="true"]::after { border-color: #fff; }

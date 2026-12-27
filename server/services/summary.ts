@@ -50,6 +50,8 @@ export async function spending(user: User, from: string, to: string, keep?: (r: 
   let total = 0, estimated = 0, count = 0;
   const byCategory = new Map<number | null, number>();
   const byDay = new Map<string, number>();
+  /** Each day's biggest payment, compared in the base currency. */
+  const topOfDay = new Map<string, { id: number; v: number }>();
   const byMerchant = new Map<string, { name: string; key: string; total: number; count: number; last: string; categoryId: number | null }>();
   const unconverted = new Map<string, { minor: number; count: number }>();
   for (const r of rows) {
@@ -66,13 +68,14 @@ export async function spending(user: User, from: string, to: string, keep?: (r: 
     total += v; count++;
     byCategory.set(r.category_id, (byCategory.get(r.category_id) ?? 0) + v);
     byDay.set(r.date, (byDay.get(r.date) ?? 0) + v);
+    if (r.type === "expense" && v > (topOfDay.get(r.date)?.v ?? 0)) topOfDay.set(r.date, { id: r.id, v });
     const m = byMerchant.get(r.merchant_key) ?? { name: r.merchant, key: r.merchant_key, total: 0, count: 0, last: r.date, categoryId: r.category_id };
     m.total += v; if (r.type === "expense") m.count++;
     if (r.date >= m.last) { m.last = r.date; m.categoryId = r.category_id ?? m.categoryId; }
     byMerchant.set(r.merchant_key, m);
   }
   return {
-    total, estimated, count, byCategory, byDay,
+    total, estimated, count, byCategory, byDay, topOfDay,
     merchants: [...byMerchant.values()].filter((m) => m.total > 0).sort((a, b) => b.total - a.total),
     unconverted: [...unconverted].map(([currency, v]) => ({ currency, ...v })),
   };
@@ -126,13 +129,13 @@ export async function monthSummary(user: User, month: string) {
   // Rent, bills and fees come once a month: the month-end estimate counts them once and carries on only the rest.
   const once = cats.filter((c) => ["housing", "bills", "education"].includes(c.key)).reduce((n, c) => n + Math.max(0, s.byCategory.get(c.id) ?? 0), 0);
 
-  const daily: { date: string; spent: number; cumulative: number }[] = [];
+  const daily: { date: string; spent: number; cumulative: number; top: number | null }[] = [];
   let run = 0;
   for (let d = 1; d <= dim; d++) {
     const date = `${month}-${String(d).padStart(2, "0")}`;
     const v = s.byDay.get(date) ?? 0;
     run += v;
-    daily.push({ date, spent: v, cumulative: run });
+    daily.push({ date, spent: v, cumulative: run, top: s.topOfDay.get(date)?.id ?? null });
   }
 
   return {

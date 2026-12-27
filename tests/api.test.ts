@@ -853,3 +853,13 @@ test("what came in this month counts payments in and income marked as received, 
   await V("POST", "/transactions", { type: "refund", merchant: "Shop", amount: "900", date: "2026-10-06", currency: "JPY" });
   assert.equal(await came(), 57000, "a refund isn't income");
 });
+
+test("each day's biggest payment is found across currencies, for the month of logos", async () => {
+  const V = withIp(client(), "10.0.9.44");
+  await V("POST", "/auth/register", { email: "logos@example.com", name: "V", password: "logos pw 12", baseCurrency: "JPY" });
+  await V("PUT", "/fx", { from: "INR", rate: 1.8 });
+  const add = async (merchant: string, amount: string, currency: string, type = "expense") => (await V("POST", "/transactions", { type, merchant, amount, date: "2026-10-05", currency })).body.transaction?.id;
+  await add("Cafe", "900", "JPY"); const big = await add("Books", "700", "INR"); await add("Shop", "5000", "JPY", "refund");
+  const daily = (await V("GET", "/budget?month=2026-10")).body.summary.daily;
+  assert.equal(daily[3].top, null); assert.equal(daily[4].top, big);
+});
