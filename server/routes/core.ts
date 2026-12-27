@@ -1,4 +1,5 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
+import { RELEASES } from "../../shared/releases.js";
 import { all, get, run, insert, now, tx } from "../db.js";
 import { freshSession, HttpError, limit, normal, parseProfile, PASS_MAX, publicUser, type Profile, type User } from "../auth.js";
 import { ACCENTS } from "../../shared/accents.js";
@@ -136,6 +137,7 @@ core.patch("/me", h(async (req, res) => {
       ...(p.setupStep !== undefined ? { setupStep: Math.max(0, Math.min(20, Math.trunc(Number(p.setupStep)) || 0)) } : {}),
       ...(p.setupDone !== undefined ? { setupDone: !!p.setupDone } : {}),
       ...(p.gesturesSeen !== undefined ? { gesturesSeen: !!p.gesturesSeen } : {}),
+      ...(RELEASES.some((r) => r.id === p.newsSeen) && p.newsSeen > (profile.newsSeen ?? "") ? { newsSeen: p.newsSeen } : {}),
     };
   }
   // onboarded:false asks for the first-run setup again the next time the app opens.

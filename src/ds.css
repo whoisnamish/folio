@@ -300,6 +300,9 @@ button.cell:active, .cell[role="button"]:active { background: rgb(var(--k) / 0.0
 .main { padding: calc(env(safe-area-inset-top) + 10px) var(--gutter) calc(env(safe-area-inset-bottom) + 112px); max-width: 640px; margin: 0 auto; }
 .screen { display: flex; flex-direction: column; gap: 20px; min-width: 0; animation: screen-in 300ms var(--ease-out) backwards; }
 @keyframes screen-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
+/* Motion blur (ui/smear.ts): what arrives is out of focus for a moment and sharpens as it settles. Never while scrolling. */
+[data-smear] .screen { animation: smear-screen 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; } [data-smear] .sheet-body { animation: smear-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@keyframes smear-screen { from { opacity: 0; filter: blur(7px); transform: translate3d(var(--go, 0), 0, 0); } } @keyframes smear-in { from { opacity: 0.2; filter: blur(6px); } }
 @media (prefers-reduced-motion: reduce) { .screen { animation: fade-in 200ms var(--ease-out) backwards; } @keyframes fade-in { from { opacity: 0; } } }
 
 /* brand */

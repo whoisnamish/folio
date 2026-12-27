@@ -46,7 +46,7 @@ export function Lesson({ onClose }: { onClose: () => void }) {
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={i} className="ls-in" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }}>
             <h2>{last ? "Tap + to add anything" : s.title}</h2>
-            <p>{last ? "The amount is all you need. Your card is already picked, and your usual shops are one tap away." : ok ? s.done : s.body}</p>
+            <p>{last ? "The amount is all you need. Your card is already picked. Or paste a bank message and skip the typing." : ok ? s.done : s.body}</p>
             {last ? <div className="ls-plus" aria-hidden="true"><Icon name="plus" /></div> : (
               <div className={`panel ls-row ${ok ? "ok" : ""}`}>
                 {ok ? <span className="ls-tick"><Icon name="check" /></span> : (

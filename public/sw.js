@@ -59,6 +59,7 @@ self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { title: "Folio", body: event.data ? event.data.text() : "" }; }
   const accent = /^[a-z]+$/.test(data.accent || "") ? data.accent : "folio";
+  if (data.kind === "updates") event.waitUntil(update().catch(() => {})); // the new version is ready when they tap
   event.waitUntil((async () => {
     await self.registration.showNotification(data.title || "Folio", {
       body: data.body || "",

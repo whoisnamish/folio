@@ -17,7 +17,8 @@ import { asPerson } from "../zone.js";
 const webPush = async () => (await import("web-push")).default;
 import { all, get, run, now } from "../db.js";
 import { decrypt, encrypt } from "../crypto.js";
-import { notifyPrefs, type NotifyPrefs, type User } from "../auth.js";
+import { newsFor, RELEASES } from "../../shared/releases.js";
+import { notifyPrefs, parseProfile, type NotifyPrefs, type User } from "../auth.js";
 import { formatMoney } from "../../shared/money.js";
 import { billsDue, dayOfMonth, incomeSummary, monthSummary, nextDue, spending, thisMonth, today } from "./summary.js";
 import { nseQuote } from "./nse.js";
@@ -407,12 +408,22 @@ export async function weeklyRecap(user: User, day = today()) {
 }
 
 /** The scheduled runs: "daily" each morning, "weekly" on Sunday evening. Queued quiet-hours alerts go out first. */
+/** Folio itself has something new: told once, in the morning, to whoever hasn't opened it since. Only for two new things or more, and never old news. */
+export async function updateNotice(user: User, releases = RELEASES, at = Date.now()) {
+  const news = newsFor(user.created_at, parseProfile(user.profile).newsSeen, releases);
+  const good = news && releases.find((r) => r.features.length >= 2 && r.at > user.created_at && r.id > (parseProfile(user.profile).newsSeen ?? "") && at - Date.parse(r.at) < 14 * DAY);
+  if (!news || !good) return 0;
+  const can = andList(news.features.map((f) => f.brief));
+  const fixed = news.fixes.length ? ` Also fixed: ${news.fixes.map((x) => x[0].toLowerCase() + x.slice(1)).join("; ")}.` : "";
+  return notify(user, "updates", `update:${good.id}`, { title: `Folio has ${news.features.length} new things for you 🎉`, body: `Now you can ${can}.${fixed}`, url: "/#home" });
+}
+
 export async function scheduledRun(kind: "daily" | "weekly" = "daily") {
   const queued = await flushQueue();
   const users = await all<User>("SELECT u.* FROM users u WHERE EXISTS (SELECT 1 FROM push_subs s WHERE s.user_id = u.id)");
   let sent = 0;
   for (const u of users) {
-    try { sent += await asPerson(u, async () => (kind === "weekly" ? ((await weeklyRecap(u)) ? 1 : 0) : (await dailyChecks(u)).length)); }
+    try { sent += await asPerson(u, async () => (kind === "weekly" ? ((await weeklyRecap(u)) ? 1 : 0) : (await dailyChecks(u)).length + ((await updateNotice(u)) ? 1 : 0))); }
     catch { /* one person's failure doesn't stop the rest */ }
   }
   // Keep the log small: alerts older than 120 days can't recur.

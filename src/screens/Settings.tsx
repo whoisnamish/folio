@@ -196,7 +196,7 @@ function CategoriesSheet({ rules, onClose, onOpen }: { rules: any[]; onClose: ()
   );
 }
 
-const ALERTS: { key: "budget" | "scholarship" | "card" | "transactions" | "daily" | "weekly" | "investing" | "quiet"; icon: string; title: string; sub: string }[] = [
+const ALERTS: { key: "budget" | "scholarship" | "card" | "transactions" | "daily" | "weekly" | "investing" | "updates" | "quiet"; icon: string; title: string; sub: string }[] = [
   { key: "transactions", icon: "tray", title: "Every transaction", sub: "Whenever anyone on your account adds one (pasted SMS, by hand or automatic): what, where and on which card" },
   { key: "budget", icon: "percent", title: "Budget", sub: "Spending fast, at your alert level, over, and back under" },
   { key: "scholarship", icon: "cap", title: "Scholarship and income", sub: "Landing soon, just came in, or still waiting" },
@@ -204,6 +204,7 @@ const ALERTS: { key: "budget" | "scholarship" | "card" | "transactions" | "daily
   { key: "daily", icon: "calendar", title: "Morning summary", sub: "Yesterday's spending and what's left for the month" },
   { key: "weekly", icon: "pie", title: "Weekly recap", sub: "Sunday evening: your week against the one before" },
   { key: "investing", icon: "trend", title: "Investments", sub: "When one of your stocks moves 4% or more" },
+  { key: "updates", icon: "gift", title: "New in Folio", sub: "When an update brings new things, and what it fixed" },
   { key: "quiet", icon: "moon", title: "Quiet hours", sub: "Nothing between 11 pm and 7 am; it waits for the morning" },
 ];
 

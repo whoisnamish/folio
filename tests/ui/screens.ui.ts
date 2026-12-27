@@ -358,3 +358,26 @@ test("the + window moves by transform and opacity only, and once closed it hears
   assert.equal(await page.locator(".sheet").count(), 0, "the tap went no further than closing it");
   await ctx.close();
 });
+
+test("What's new plays once, says what was fixed, ends on its own, and Folio is there behind it", async () => {
+  const { page, ctx } = await phone("home");
+  const { RELEASES } = await import("../../shared/releases.ts"), r = RELEASES[0]; let seen = "";
+  await page.route("**/api/me", async (route) => {
+    if (route.request().method() === "PATCH") seen = route.request().postDataJSON()?.profile?.newsSeen ?? seen;
+    const res = await route.fetch(), body = await res.json();
+    if (!seen) body.user.news = { id: r.id, features: r.features, fixes: r.fixes };
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.reload();
+  const box = page.getByRole("dialog", { name: "What's new" }); await box.waitFor({ timeout: 12000 });
+  await sleep(800); assert.equal(seen, r.id, "it won't come back");
+  await box.getByRole("button", { name: "Show me" }).click();
+  for (const f of r.features) { await box.getByRole("heading", { name: f.title }).waitFor(); await box.getByRole("button", { name: "Next" }).click(); }
+  for (const x of r.fixes) await box.getByText(x).waitFor();
+  await box.getByRole("button", { name: "Done" }).click();
+  await box.getByText("You're all set").waitFor();
+  await box.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await page.evaluate(() => location.hash), "#home");
+  await page.getByRole("button", { name: "Add a transaction" }).click(); await page.locator(".ad-keys").waitFor();
+  await ctx.close();
+});

@@ -14,7 +14,9 @@ result against every one of them before saying something is done.
    re-implement; never edit the files in that folder; customise only by props and classes. Panels stay plain.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.
-   Press and hold darkens the page behind; it never blurs it. Heavy work (changing screen, loading) must never
+   Press and hold darkens the page behind; it never blurs it.
+   (Asked for: a screen or sheet arrives with a fifth of a second of motion blur, `src/ui/smear.ts`, which turns itself off on
+   a device that can't keep up. Nothing else animates `filter`, and never while scrolling or in the + window.) Heavy work (changing screen, loading) must never
    run in the same frames as an animation. Measure it, don't assume it.
 5. **Gestures behave as they do in Apple's Messages and WhatsApp**: swipe actions, press and hold, pull to close.
 6. **Pop-ups are small.** They grow out of what was tapped and cover only what they need. Never most of the screen
@@ -26,6 +28,9 @@ result against every one of them before saying something is done.
    "G U Co Ltd, City, Prefecture". They are categorised on arrival, with a logo or a fitting icon. Never a question mark.
 9. **Delete is red**, with Undo in white.
 10. **The bell shows only what's new since it was last opened**; once seen, it goes grey.
+
+11. **Every update worth telling goes in `shared/releases.ts`**: what's new (with its film) and what was fixed, in plain words. It feeds
+    "What's new" and the notification (two new things or more), both automatic. The 🎉 there is the owner's choice, not an icon.
 
 ## Working
 - Plain words in the app and in replies. Look at every changed screen, dark and light, on a phone size, before finishing.

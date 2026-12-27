@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
+import { newsFor } from "../shared/releases.js";
 import { all, get, run, insert, now, tx } from "./db.js";
 import { sha256, randomToken, hashPassword, verifyPassword } from "./crypto.js";
 import { DEFAULT_CATEGORIES } from "../shared/categories.js";
@@ -21,18 +22,18 @@ declare global { namespace Express { interface Request { user: User; sessionCrea
 export class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 /** Which notifications a person wants; everything but the daily summary is on until they change it. */
-export const NOTIFY_KINDS = ["budget", "scholarship", "card", "transactions", "daily", "weekly", "investing", "quiet"] as const;
+export const NOTIFY_KINDS = ["budget", "scholarship", "card", "transactions", "daily", "weekly", "investing", "updates", "quiet"] as const;
 export type NotifyPrefs = Record<(typeof NOTIFY_KINDS)[number], boolean>;
 export function notifyPrefs(raw: string | null | undefined): NotifyPrefs {
   let v: any = {};
   try { v = raw ? JSON.parse(raw) : {}; } catch { /* default */ }
   return { budget: v.budget ?? true, scholarship: v.scholarship ?? true, card: v.card ?? true, transactions: v.transactions ?? true, daily: v.daily ?? false,
-    weekly: v.weekly ?? true, investing: v.investing ?? true, quiet: v.quiet ?? true };
+    weekly: v.weekly ?? true, investing: v.investing ?? true, updates: v.updates ?? true, quiet: v.quiet ?? true };
 }
 
 /** First-run setup answers, as stored. Unknown keys are dropped. */
 /** problems: what the person said gets in the way (asked before sign-up); spendMinor: their rough monthly spending. */
-export interface Profile { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; setupStep?: number; setupDone?: boolean; gesturesSeen?: boolean }
+export interface Profile { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; setupStep?: number; setupDone?: boolean; gesturesSeen?: boolean; /** The newest update shown (shared/releases.ts). */ newsSeen?: string }
 export function parseProfile(raw: string | null | undefined): Profile {
   try { const p = raw ? JSON.parse(raw) : {}; return p && typeof p === "object" ? p : {}; } catch { return {}; }
 }
@@ -93,7 +94,7 @@ export function publicUser(u: User) {
     id: u.id, email: u.email, name: u.name, baseCurrency: u.base_currency, monthlyBudgetMinor: u.monthly_budget_minor,
     alertThreshold: u.alert_threshold, lastReviewedAt: u.last_reviewed_at,
     hasIngestToken: !!(u.ingest_token_hash || u.ingest_wallet_hash), onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
-    accent: u.accent ?? "teal", profile: parseProfile(u.profile), avatar: u.avatar ?? null, notify: notifyPrefs(u.notify),
+    accent: u.accent ?? "teal", profile: parseProfile(u.profile), avatar: u.avatar ?? null, news: newsFor(u.created_at, parseProfile(u.profile).newsSeen), notify: notifyPrefs(u.notify),
     marketSymbols: ((): string[] => { try { const v = JSON.parse(u.market_symbols ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })(),
   };
 }

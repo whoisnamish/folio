@@ -19,6 +19,7 @@ import { useLiquidGlass } from "./ui/glare.ts";
 import { later } from "./ui/later.ts";
 import { Catch } from "./ui/Catch.tsx";
 import type { Adding } from "./screens/AddSheet.tsx";
+import type { News } from "../shared/releases.ts";
 import { bringGlass, lazyGlass } from "./ui/calm.ts";
 import { Avatar } from "./ui/controls.tsx";
 import { TxnActionsHost } from "./ui/txnActions.tsx";
@@ -44,6 +45,7 @@ const AccountSheet = later(() => import("./screens/sheets.tsx").then((m) => m.Ac
 const ImportSheet = later(() => import("./screens/sheets.tsx").then((m) => m.ImportSheet));
 const AddSheet = later(() => import("./screens/AddSheet.tsx").then((m) => m.AddSheet));
 const Lesson = withMotion(() => import("./screens/Lesson.tsx").then((m) => m.Lesson));
+const WhatsNew = later(() => import("./ui/WhatsNew.tsx").then((m) => m.default));
 const Market = later(() => import("./screens/Market.tsx").then((m) => m.Market));
 const GlassTabs = lazyGlass(() => import("./ui/GlassTabs.tsx").then((m) => m.default));
 export const Bell = lazyGlass(() => import("./screens/Bell.tsx").then((m) => m.default));
@@ -184,13 +186,20 @@ export function App() {
     window.addEventListener("hashchange", hash);
     return () => { window.removeEventListener("folio:signed-out", out); window.removeEventListener("hashchange", hash); };
   }, []);
+  const [news, setNews] = useState<News | null>(null);
   // The three gestures, once, on a phone: after setup and the tour, when nothing else is open.
   const busy = !!(setup || tour || txn || adding || importing || account || card);
   useEffect(() => {
-    if (!user?.onboarded || user.profile?.gesturesSeen || busy || !matchMedia("(pointer: coarse) and (max-width: 899px)").matches) return;
+    if (!user?.onboarded || user.profile?.gesturesSeen || busy || news || !matchMedia("(pointer: coarse) and (max-width: 899px)").matches) return;
     const t = setTimeout(() => setLesson(true), 1400);
     return () => clearTimeout(t);
-  }, [user?.id, user?.onboarded, user?.profile?.gesturesSeen, busy]);
+  }, [user?.id, user?.onboarded, user?.profile?.gesturesSeen, busy, news]);
+  // What changed since they were last here, once, when Folio is up and nothing else is open.
+  useEffect(() => {
+    if (!user?.onboarded || !user.news || news || busy || lesson || !settled) return;
+    const n = user.news, t = setTimeout(() => setNews(n), 500);
+    return () => clearTimeout(t);
+  }, [user?.id, user?.onboarded, user?.news?.id, busy, lesson, settled]);
   useEffect(() => { const l = () => setLesson(true); addEventListener("folio:lesson", l); return () => removeEventListener("folio:lesson", l); }, []);
   // Text shared into the installed app from the phone's share sheet opens the importer.
   useEffect(() => {
@@ -254,6 +263,7 @@ export function App() {
     if (location.hash.slice(1) !== t) history.pushState(null, "", `#${t}`);
     if (t === tabRef.current) { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return; }
     haptic("selection");
+    document.documentElement.style.setProperty("--go", `${Math.sign(ORDER.indexOf(t) - ORDER.indexOf(tabRef.current)) * 26}px`); // the screen comes from the side it lives on
     setLit(t); // the bar answers at once
     startTransition(() => setTab(t)); // the screen follows without ever holding up the bar's motion; scrolled to the top after the new screen is in place (below), so the old one never jumps
   }, []);
@@ -365,6 +375,7 @@ export function App() {
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
       {tour && <Tour tab={tab} mode={tour.mode} start={tour.start} onClose={() => setTour(null)} />}
       {setup && <Setup mode={setup} onFinish={finishSetup} />}
+      {news && <WhatsNew news={news} onClose={() => setNews(null)} />}
       {lesson && <Lesson onClose={() => setLesson(false)} />}
       </Suspense>
       {settled && <Suspense fallback={null}><GlassNews /></Suspense>}

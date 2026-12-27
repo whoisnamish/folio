@@ -332,7 +332,7 @@ test("notifications: subscribe, preferences, alerts sent once, dead devices forg
     const sub = { endpoint: "https://web.push.apple.com/device-a", keys: { p256dh: "BAAA", auth: "xyz" } };
     assert.equal((await D("POST", "/push/subscribe", { subscription: sub })).body.devices, 1);
     const me = (await D("GET", "/me")).body.user;
-    assert.deepEqual(me.notify, { budget: true, scholarship: true, card: true, transactions: true, daily: false, weekly: true, investing: true, quiet: true });
+    assert.deepEqual(me.notify, { budget: true, scholarship: true, card: true, transactions: true, daily: false, weekly: true, investing: true, updates: true, quiet: true });
     // Test notification reaches the device.
     const test = await D("POST", "/push/test", { endpoint: sub.endpoint });
     assert.equal(test.status, 200);

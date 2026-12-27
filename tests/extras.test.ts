@@ -47,3 +47,30 @@ test("the bell: over budget, things to check, late income, a card due soon; new 
   r = (await C("GET", "/notifications")).body;
   assert.equal(r.newCount, 0); assert.equal(r.recent.length, 1, "still listed, no longer new");
 });
+
+test("an update is shown once to those who were here before it, and told about when it brings two new things", async () => {
+  const { newsFor, RELEASES } = await import("../shared/releases.ts"), { updateNotice, setPushSender, setPushClock } = await import("../server/services/notify.ts"), { get, run } = await import("../server/db.ts");
+  for (const r of RELEASES) assert.ok(r.id && Date.parse(r.at) && r.features.length + r.fixes.length, "every update says something");
+  assert.deepEqual(RELEASES.map((r) => r.id), [...RELEASES.map((r) => r.id)].sort().reverse(), "newest first");
+  const f = (n: string) => ({ film: "paste" as const, title: n, line: n, brief: `do ${n}` });
+  const list = [{ id: "2030-03-03", at: "2030-03-03T00:00:00Z", features: [], fixes: ["C works"] }, { id: "2030-03-02", at: "2030-03-02T00:00:00Z", features: [f("two"), f("three")], fixes: ["B works"] }, { id: "2030-03-01", at: "2030-03-01T00:00:00Z", features: [f("one")], fixes: ["A works"] }];
+  assert.equal(newsFor("2030-04-01", undefined, list), null, "someone new has nothing to catch up on");
+  assert.equal(newsFor("2029-01-01", "2030-03-02", list), null, "fixes alone wait for something new");
+  assert.deepEqual(newsFor("2029-01-01", "2030-03-01", list)?.fixes, ["C works", "B works"]);
+
+  const N = await person("news@example.com"), row = async () => (await get<any>("SELECT * FROM users WHERE email = 'news@example.com'"))!;
+  assert.equal((await N("GET", "/me")).body.user.news, null);
+  await run("UPDATE users SET created_at = '2020-01-01T00:00:00.000Z' WHERE email = 'news@example.com'");
+  assert.equal((await N("GET", "/me")).body.user.news.id, RELEASES[0].id);
+  await N("POST", "/push/subscribe", { subscription: { endpoint: "https://web.push.apple.com/news", keys: { p256dh: "BAAA", auth: "xyz" } }, tz: "UTC" });
+  const sent: any[] = [], noon = Date.parse("2030-03-04T12:00:00Z"); setPushSender(async (_s: any, p: string) => { sent.push(JSON.parse(p)); }); setPushClock(() => new Date(noon));
+  try {
+    assert.equal(await updateNotice(await row(), [list[2]], noon), 0, "one new thing isn't worth a notification");
+    assert.equal(await updateNotice(await row(), list, noon + 30 * 864e5), 0, "nor is old news");
+    assert.equal(await updateNotice(await row(), list, noon), 1);
+    assert.equal(await updateNotice(await row(), list, noon), 0, "once");
+    assert.equal(sent.length, 1); assert.match(sent[0].title, /3 new things/); assert.match(sent[0].body, /do two, do three and do one.*Also fixed: c works; b works; a works/i); assert.equal(sent[0].kind, "updates");
+  } finally { setPushSender(null); setPushClock(null); }
+  assert.equal((await N("PATCH", "/me", { profile: { newsSeen: "9999" } })).body.user.news?.id, RELEASES[0].id, "only a real update can be seen");
+  assert.equal((await N("PATCH", "/me", { profile: { newsSeen: RELEASES[0].id } })).body.user.news, null);
+});
