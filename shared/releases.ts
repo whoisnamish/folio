@@ -6,12 +6,18 @@
  * A big new thing is a feature with a `film`, the short animation that shows it (FILMS in WhatsNew.tsx), and a `brief`, how a
  * notification says it. Everything else new is a line of text in `lines`. Fixes are said as what works now, in plain words.
  */
-export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio" | "start";
+export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio" | "start" | "settings";
 export interface Feature { film: Film; title: string; line: string; brief: string }
 export interface Release { id: string; at: string; features?: Feature[]; lines?: string[]; fixes: string[] }
 export interface News { id: string; features: Feature[]; lines: string[]; fixes: string[] }
 
 export const RELEASES: Release[] = [
+  {
+    id: "2026-12-27l", at: "2026-12-27T10:40:00.000Z",
+    features: [{ film: "settings", title: "Settings, redrawn", line: "Every page shows what it's for. Automation counts what it caught this month.", brief: "see the new settings pages" }],
+    lines: ["Pick light or dark by its picture", "See every device you're signed in on"],
+    fixes: ["Setting up automations is acted out on a phone, step by step"],
+  },
   {
     id: "2026-12-27k", at: "2026-12-27T09:40:00.000Z",
     features: [{ film: "start", title: "A new way to start", line: "Friends who join pick what matters, and Folio sets itself up around it.", brief: "see the new way to start" }],

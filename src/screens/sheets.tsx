@@ -18,7 +18,7 @@ import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 import { CategoryChips, Pill, PillSelect } from "../ui/Pills.tsx";
 import { BigNumber, Choices, DatePill, FormDelete, FormTop, PillInput } from "../ui/Form.tsx";
 import { currencyName, TxnMark } from "../ui/parts.tsx";
-import { Automation } from "./Automation.tsx";
+import { AutomationLink } from "./Automation.tsx";
 
 export const TYPES = [{ value: "expense", label: "Expense" }, { value: "refund", label: "Refund" }, { value: "income", label: "Money in" }, { value: "transfer", label: "Transfer" }, { value: "withdrawal", label: "Cash" }] as const;
 /** Cash taken out of an ATM: stored as a transfer into the Cash wallet, so it is never counted as spending. */
@@ -278,7 +278,7 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
           <input type="file" className="sr" accept=".txt,.csv,.json,.xml,text/plain,application/json,text/xml" onChange={async (e) => { const fl = e.target.files?.[0]; if (fl) setFile({ name: fl.name, content: await fl.text() }); }} />
         </label>
       )}
-      {mode === "auto" && <Automation onDone={() => sheet.dismiss()} />}
+      {mode === "auto" && <AutomationLink onGo={() => sheet.dismiss()} />}
       {error && <p className="error" role="alert" style={{ textAlign: "center" }}>{error}</p>}
       {mode !== "auto" && items && (
         <>

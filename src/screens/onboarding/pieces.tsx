@@ -60,12 +60,12 @@ export const myCard = (c: { bank: string; last4: string; theme: string }) => fac
 export const [CARD_A, CARD_B, CARD_C] = PRETEND;
 
 /** The folder, just as it stands on Home: two cards behind, one in front, and the flap with a number on it. */
-export function FolderScene({ label, value, front = CARD_C, top, fold, children, className = "" }: { label: ReactNode; value: ReactNode; front?: Account; top: number; fold?: Ref<HTMLDivElement>; children?: ReactNode; className?: string }) {
+export function FolderScene({ label, value, front = CARD_C, cards = [CARD_A, CARD_B, front], top, fold, children, className = "" }: { label: ReactNode; value: ReactNode; front?: Account; /** Everything in the folder, the front one last. */ cards?: Account[]; top: number; fold?: Ref<HTMLDivElement>; children?: ReactNode; className?: string }) {
   return (
     <div ref={fold} className={`folder3 m-folder wl-folder ${className}`} style={{ top }}>
       <div className="f-back" />
       <div className="f-papers">
-        {[CARD_A, CARD_B, front].map((a, i) => <div key={i} className={`f-paper ${["p1", "p2", "front"][i]}`}><WalletCard account={a} peek /></div>)}
+        {cards.map((a, i) => <div key={i} className={`f-paper ${["p1", "p2", "front"][i + 3 - cards.length]}`}><WalletCard account={a} peek /></div>)}
       </div>
       {children}
       <div className="f-flap">

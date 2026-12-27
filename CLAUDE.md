@@ -26,7 +26,9 @@ result against every one of them before saying something is done.
      they change, chips and buttons give under the finger, and what appears rises in softly; all of it comes with `Form.tsx`.
      Never a stack of labelled boxes with a Save button. "New plan" is the model. When the owner says a button "looks off",
      look at the window it opens too.
-   - **A page of settings** is a `list rows2`: icon, words, and a value, switch or arrow at the end. No tiles.
+   - **A page of settings** (`src/screens/SettingsPages.tsx`) starts with a picture that shows what it's for (a card's engraving behind it, moving a little): the folder
+     with payments falling in, the devices, a card with its number covered, a lock screen, three small phones, two films to play. Then a `list rows2`: icon, words, and a
+     value, switch or arrow at the end. A drawn phone always has a real iPhone's proportions (about 100 to 216), never shorter.
    - **Cards** are drawn by `src/ui/WalletCard.tsx`: engraved foil lines on a matte card, black with a gold rosette for everyone.
      Looks live in `shared/cardThemes.ts`. People change theirs in the Card studio, in Settings and nowhere else (`src/screens/CardDesign.tsx`):
      the card on top, then one row at a time: Presets, Pattern, Texture, Colour (with its foils). A new idea is a new item in a row, never a new control.

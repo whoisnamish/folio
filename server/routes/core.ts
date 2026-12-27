@@ -165,8 +165,15 @@ core.get("/automation", h(async (req, res) => {
     "SELECT source, COUNT(*) n, MAX(created_at) last FROM transactions WHERE user_id = ? AND source IN ('ingest','wallet') GROUP BY source", req.user.id);
   const of = (s: string) => { const r = rows.find((x) => x.source === s); return { count: r?.n ?? 0, last: r?.last ?? null }; };
   const review = await get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ? AND needs_review = 1", req.user.id);
+  // The month is the person's own: the server's clock may already be in the next one.
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month)) ? String(req.query.month) : now().slice(0, 7);
+  const inMonth = await get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ? AND source IN ('ingest','wallet') AND date LIKE ?", req.user.id, `${month}-%`);
+  const newest = await all<{ source: string; merchant: string; amount_minor: number; currency: string; created_at: string }>(
+    "SELECT DISTINCT ON (source) source, merchant, amount_minor, currency, created_at FROM transactions WHERE user_id = ? AND source IN ('ingest','wallet') ORDER BY source, created_at DESC, id DESC", req.user.id);
+  const latest = (s: string) => { const r = newest.find((x) => x.source === s); return r ? { merchant: r.merchant, amountMinor: Number(r.amount_minor), currency: r.currency, at: r.created_at } : null; };
+  const recent = await all<{ merchant: string }>("SELECT merchant FROM transactions WHERE user_id = ? AND source IN ('ingest','wallet') ORDER BY created_at DESC, id DESC LIMIT 30", req.user.id);
   let last = null; try { last = req.user.ingest_last ? JSON.parse(req.user.ingest_last) : null; } catch { /* ignore */ }
-  res.json({ hasToken: !!(req.user.ingest_token_hash || req.user.ingest_wallet_hash), keys: { sms: !!req.user.ingest_token_hash, wallet: !!req.user.ingest_wallet_hash }, sms: of("ingest"), wallet: of("wallet"), needsReview: review?.n ?? 0, last });
+  res.json({ hasToken: !!(req.user.ingest_token_hash || req.user.ingest_wallet_hash), keys: { sms: !!req.user.ingest_token_hash, wallet: !!req.user.ingest_wallet_hash }, sms: { ...of("ingest"), latest: latest("ingest") }, wallet: { ...of("wallet"), latest: latest("wallet") }, month: inMonth?.n ?? 0, shops: [...new Set(recent.map((r) => r.merchant))], needsReview: review?.n ?? 0, last });
 }));
 core.delete("/me/ingest-token", h(async (req, res) => { await run("UPDATE users SET ingest_token_hash = NULL, ingest_wallet_hash = NULL WHERE id = ?", req.user.id); res.json({ ok: true }); }));
 core.delete("/me", h(async (req, res) => {

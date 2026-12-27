@@ -709,6 +709,10 @@ test("Apple Wallet automation: amount as the phone shows it, matched to the card
   assert.deepEqual([r.status, (await r.json()).duplicate], [200, true]);
   const list = (await W("GET", "/transactions?limit=10")).body.transactions;
   const lawson = list.find((t: any) => t.amountMinor === 1200);
+  // The Automation page: how many this month, the latest one, and the shops, newest first.
+  const auto = (await W("GET", "/automation?month=2026-12")).body;
+  assert.deepEqual([auto.month, auto.wallet.count, auto.wallet.latest.merchant, auto.wallet.latest.amountMinor, auto.wallet.latest.currency, auto.sms.latest], [3, 3, "Cafe", 1230, "EUR", null]);
+  assert.deepEqual(auto.shops.map((s: string) => s.toLowerCase()), ["cafe", "apple", "lawson"]); assert.equal((await W("GET", "/automation?month=2026-11")).body.month, 0);
   assert.equal(lawson.accountId, card); assert.equal(lawson.currency, "JPY"); assert.equal(lawson.source, "wallet"); assert.equal(lawson.type, "expense");
   assert.ok(list.some((t: any) => t.currency === "USD" && t.amountMinor === 1230 && t.accountId == null));
   assert.ok(list.some((t: any) => t.currency === "EUR" && t.amountMinor === 1230));

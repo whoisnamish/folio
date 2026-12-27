@@ -1,82 +1,32 @@
 /**
  * Automatic logging on iPhone, two ways, each a Shortcuts automation that sends to Folio:
- *  - Bank SMS: "When I get a message containing <bank>" sends the message text.
- *  - Apple Wallet: "When I tap <card>" sends the amount, merchant and card.
+ *  - Bank texts: "When I get a message containing <bank>" sends the message text.
+ *  - Apple Pay: "When I tap <card>" sends the amount, merchant and card.
  * Each has its own private key, so setting one up never stops the other. A key is shown once, when made; only a hash of it is kept.
+ * The page itself is in SettingsPages.tsx; this is what other screens share.
  */
-import { Btn, IconBtn } from "../ui/controls.tsx";
-import { useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { fmtDate } from "../format.ts";
+import { Btn } from "../ui/controls.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Sheet, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
-import { PillSelect } from "../ui/Pills.tsx";
+import { useLoad } from "../ui/kit.tsx";
 import { handOff } from "../ui/prefs.ts";
-import { haptic } from "../ui/haptics.ts";
 
 /** Banks whose texts Folio reads, with a word each of their messages contains. */
-const BANKS = [
+export const BANKS = [
   { value: "ICICI", label: "ICICI Bank" }, { value: "Axis", label: "Axis Bank" }, { value: "HDFC", label: "HDFC Bank" },
   { value: "SBI", label: "SBI" }, { value: "Kotak", label: "Kotak" }, { value: "American Express", label: "American Express" },
   { value: "SMBC", label: "SMBC (三井住友)" }, { value: "MUFG", label: "MUFG" }, { value: "Mizuho", label: "Mizuho" },
 ];
 
-interface Attempt { kind: "sms" | "wallet"; ok: boolean; at: string; result?: string; error?: string; got?: Record<string, string> }
-interface Status { hasToken: boolean; keys: { sms: boolean; wallet: boolean }; sms: { count: number; last: string | null }; wallet: { count: number; last: string | null }; needsReview: number; last: Attempt | null }
+export interface Attempt { kind: "sms" | "wallet"; ok: boolean; at: string; result?: string; error?: string; got?: Record<string, string> }
+export interface Source { count: number; last: string | null; latest: { merchant: string; amountMinor: number; currency: string; at: string } | null }
+export interface Status { hasToken: boolean; keys: { sms: boolean; wallet: boolean }; sms: Source; wallet: Source; month: number; shops: string[]; needsReview: number; last: Attempt | null }
 
-/** The latest time a shortcut reached Folio, and what happened, so a failed tap isn't a mystery. */
-function LastAttempt({ a }: { a: Attempt }) {
-  const when = new Date(a.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const empty = a.got ? Object.entries(a.got).filter(([, v]) => v !== "filled").map(([k]) => k) : [];
-  return (
-    <div className="r" role="status">
-      <span className={`ri ${a.ok ? "" : "bad"}`}><Icon name={a.ok ? "check" : "warn"} /></span>
-      <span className="rt">Last {a.kind === "sms" ? "bank text" : "Wallet tap"}, {when}<small className="wrap">{a.ok ? (a.result === "added" ? "Added to Folio." : a.result === "duplicate" ? "Already in Folio, skipped." : "Arrived, but it wasn't a purchase.")
-        : `Not added: ${a.error}${empty.length ? ` The shortcut sent no ${empty.join(", ")}.` : ""}`}</small></span>
-    </div>
-  );
-}
-
-export function AutomationSheet({ onClose }: { onClose: () => void }) {
-  const sheet = useSheetClose(onClose);
-  return <Sheet closeRef={sheet.ref} title="Automation" onClose={onClose} cancelLabel="Done">{(close) => <Automation onDone={close} />}</Sheet>;
-}
-
-/** The two automations as rows, like the rest of Profile; tapping one opens its setup in place. */
-export function Automation({ onDone }: { onDone?: () => void }) {
-  const { version, go, user, setUser, refresh } = useApp();
-  const { data } = useLoad(() => api<Status>("/automation"), [version]);
-  const [open, setOpen] = useState<"sms" | "wallet" | null>(null);
-  const [tokens, setTokens] = useState({ sms: "", wallet: "" });
-  if (open) return <Setup kind={open} token={tokens[open]} setToken={(t) => setTokens({ ...tokens, [open]: t })} hasToken={!!(tokens[open] || data?.keys?.[open])} onBack={() => setOpen(null)} />;
-  const row = (k: "sms" | "wallet", icon: string, name: string) => {
-    const got = data?.[k], on = !!got?.count;
-    return (
-      <button className="r" onClick={() => setOpen(k)}>
-        <span className="ri"><Icon name={icon} /></span>
-        <span className="rt">{name}<small>{on ? `Last one ${fmtDate(got!.last!.slice(0, 10), { day: "numeric", month: "short" })}` : k === "sms" ? "Reads your bank's texts" : "Reads what you tap to pay"}</small></span>
-        <span className={`rv ${on ? "on" : ""}`}>{!data ? "" : on ? "On" : data.keys?.[k] ? "Not used yet" : "Set up"}</span><Icon name="chevron" className="chev" />
-      </button>
-    );
-  };
-  const wait = data?.needsReview ?? 0;
-  return (
-    <div className="au">
-      <div className="list rows2">{row("sms", "chat", "Bank SMS")}{row("wallet", "wallet", "Apple Wallet")}</div>
-      {(wait > 0 || data?.last) && <div className="list rows2">
-        {wait > 0 && <button className="r" onClick={() => { handOff("type", "review"); onDone?.(); go("activity"); }}>
-          <span className="ri"><Icon name="tray" /></span><span className="rt">{wait} to check<small>Folio wasn't sure about {wait === 1 ? "this one" : "these"}</small></span><Icon name="chevron" className="chev" />
-        </button>}
-        {data?.last && <LastAttempt a={data.last} />}
-      </div>}
-      <p className="au-foot">Both run on your iPhone through the Shortcuts app. Messages and taps go straight to Folio; nothing else on your phone is read.</p>
-      {data?.hasToken && <div className="xp-center"><Btn className="btn plain small" style={{ color: "var(--negative)" }} onClick={async () => {
-        if (!(await confirmAction({ title: "Turn off automations?", message: "Your links are deleted, so both automations stop adding transactions. You can make new ones any time.", confirm: "Turn Off", destructive: true }))) return;
-        try { await api("/me/ingest-token", { method: "DELETE" }); setUser({ ...user, hasIngestToken: false }); refresh(); toast("Automations turned off"); } catch (e: any) { toast(e.message); }
-      }}>Turn off automations</Btn></div>}
-    </div>
-  );
+/** Setting it up lives in Settings; from anywhere else this takes you there. */
+export function AutomationLink({ onGo }: { onGo: () => void }) {
+  const { go } = useApp();
+  return <div className="au-go"><p>Folio can write payments down by itself, from Apple Pay and from your bank's texts.</p><Btn className="btn small" onClick={() => { handOff("settings", "automation"); onGo(); go("settings"); }}><Icon name="bolt" />Open Automation</Btn></div>;
 }
 
 /**
@@ -101,75 +51,4 @@ export function usePreset(kind: "sms" | "wallet") {
     } catch { return ""; }
   }, [kind]);
   return data ?? "";
-}
-
-function Setup({ kind, token, setToken, hasToken, onBack }: { kind: "sms" | "wallet"; token: string; setToken: (t: string) => void; hasToken: boolean; onBack: () => void }) {
-  const { user, setUser, accounts } = useApp();
-  const [bank, setBank] = useState(BANKS[0].value);
-  const cards = accounts.filter((a) => a.kind === "card");
-  const [card, setCard] = useState(cards[0] ? String(cards[0].id) : "");
-  const chosen = cards.find((c) => String(c.id) === card);
-  const bankName = BANKS.find((b) => b.value === bank)?.label ?? bank;
-  // The key is the link's last part, so the shortcut needs nothing but this one link.
-  const link = token ? `${location.origin}/api/ingest/${kind}/${token}` : "";
-  const preset = usePreset(kind);
-
-  async function makeKey(): Promise<string | null> {
-    if (hasToken && !(await confirmAction({ title: "Make a new link?", message: `Your ${kind === "sms" ? "Bank SMS" : "Apple Wallet"} shortcut stops working until you give it the new one.`, confirm: "New Link" }))) return null;
-    try { const r = await api("/me/ingest-token", { body: { kind } }); setToken(r.token); setUser({ ...user, hasIngestToken: true }); haptic("success"); return r.token; }
-    catch (e: any) { toast(e.message); return null; }
-  }
-  const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); haptic("light"); toast(`${what} copied`); return true; } catch { toast("Couldn't copy. Press and hold to copy instead."); return false; } };
-  /** Copy the link, then open the ready-made shortcut: Shortcuts asks for the link once, while adding it. */
-  async function addShortcut() {
-    const t = token || (await makeKey());
-    if (!t) return;
-    await copy(`${location.origin}/api/ingest/${kind}/${t}`, "Your link");
-    location.href = preset;
-  }
-
-  const trigger = kind === "sms"
-    ? <>Shortcuts › Automation › <b>+</b> › <b>Message</b>. Message Contains <b>{bank}</b>, then <b>Run Immediately</b>.</>
-    : <>Shortcuts › Automation › <b>+</b> › <b>Transaction</b>. Pick {chosen ? <b>{chosen.name}</b> : "your card"}, then <b>Run Immediately</b>.</>;
-  const steps = preset ? [
-    { t: "Add the ready-made shortcut", d: <>Tap <b>Add shortcut</b> below, open it in Shortcuts, and paste your link when it asks. Folio has already copied it.</> },
-    { t: "Turn the automation on", d: <>{trigger} Add the action <b>Run Shortcut</b> › <b>{NAME[kind]}</b>.</> },
-    { t: "Done, nothing else to fill in", d: kind === "sms" ? <>Every {bankName} text is logged as it arrives, quietly, without pop-ups.</> : <>Every Apple Pay tap on {chosen?.name ?? "the card"} is logged as you pay.</> },
-  ] : [
-    { t: "Start the automation", d: trigger },
-    { t: "Send it to Folio", d: kind === "sms"
-      ? <>Add <b>Get Contents of URL</b> and paste your link. Under Show More: Method <b>POST</b>, Request Body <b>JSON</b>, one Text field named <b>text</b> set to <b>Shortcut Input</b>.</>
-      : <>Add <b>Get Contents of URL</b> and paste your link. Under Show More: Method <b>POST</b>, Request Body <b>JSON</b>, Text fields <b>amount</b>, <b>merchant</b> and <b>card</b> set to the Shortcut Input's Amount, Merchant and Card.</> },
-    { t: "Done, nothing else to fill in", d: kind === "sms" ? <>Every {bankName} text is logged as it arrives, quietly, without pop-ups.</> : <>Every Apple Pay tap is logged as you pay, dated in your time zone.</> },
-  ];
-
-  return (
-    <div className="au">
-      <div className="au-head">
-        <IconBtn icon="back" label="Back" onClick={onBack} />
-        <h2>{kind === "sms" ? "Bank SMS" : "Apple Wallet"}</h2>
-      </div>
-      <p className="au-lead">{kind === "sms" ? "Log every bank text as it arrives." : "Log every Apple Pay tap as you pay."}</p>
-
-      {kind === "sms"
-        ? <div className="au-pick"><span>Bank</span><PillSelect label="Bank" chevron="updown" value={bank} onChange={setBank} options={BANKS} /></div>
-        : cards.length > 0 && <div className="au-pick"><span>Card</span><PillSelect label="Card" chevron="updown" value={card} onChange={setCard} options={cards.map((c) => ({ value: String(c.id), label: `${c.name}${c.last4 ? ` ••${c.last4}` : ""}` }))} /></div>}
-
-      <ol className="au-steps">
-        {steps.map((s, i) => <li key={i}><span className="au-n">{i + 1}</span><div><b>{s.t}</b><p>{s.d}</p></div></li>)}
-      </ol>
-
-      {preset ? (
-        <Btn className="btn primary block au-open" onClick={addShortcut}>Add shortcut</Btn>
-      ) : link ? (
-        <button className="au-copy" onClick={() => copy(link, "Your link")}><span><small>Your link · tap to copy</small><code>{link.replace(/^https?:\/\//, "")}</code></span><Icon name="copy" /></button>
-      ) : (
-        <Btn className="btn primary block au-open" onClick={async () => { const t = await makeKey(); if (t) copy(`${location.origin}/api/ingest/${kind}/${t}`, "Your link"); }}>{hasToken ? "Make a new link" : "Make your link"}</Btn>
-      )}
-      {link && !preset && <p className="au-note">Your link is private: anyone with it can add transactions to your Folio. It's shown only now, so paste it into the shortcut.</p>}
-      <p className="au-foot">{kind === "sms"
-        ? "Use either bank texts or Apple Wallet for a card, not both, or each purchase is counted twice."
-        : "No Transaction in the list? Apple offers it only for some cards and countries, so use Bank SMS instead. And use either Apple Wallet or bank texts for a card, not both, or each purchase is counted twice."}</p>
-    </div>
-  );
 }

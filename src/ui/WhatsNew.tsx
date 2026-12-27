@@ -33,6 +33,7 @@ const Logo = ({ name }: { name: string }) => <img className="nw-logo" src={`/log
 const Mini = ({ art, children }: { art: React.ReactNode; children: React.ReactNode }) => <div className="nw-sc"><div className="nw-mini">{art}<div className="nw-mini-in">{children}</div></div></div>;
 const Dots = () => <div className="nw-dots3">{([["home", "#9aa7a6"], ["bag", "#ea78a6"], ["bus", "#5b8fe0"]] as const).map(([icon, c], i) => <span key={icon} style={{ ["--c" as string]: c, ["--n" as string]: i }}><Icon name={icon} /></span>)}</div>;
 
+const PAGES = [["Automation", "bolt", "Scales"], ["Security", "lock", "Rosette"], ["Notifications", "bell", "Dunes"]] as const;
 const STUDIO = ["Rosette", "Bloom", "Lagoon", "Night"];
 const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
   /** The message arrives, one tap pastes it, and it turns into a saved payment. */
@@ -66,6 +67,11 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
   start: (l) => <div className="nw-sc nw-start"><div className="folder3 m-folder"><div className="f-back" /><div className="f-papers"><div className="f-paper front"><Real card={l.card} /></div></div>
     {["starbucks.svg", "lawson.png", "uniqlo.png"].map((n, i) => <span key={n} style={{ ["--n" as string]: i }}><Logo name={n} /></span>)}
     <div className="f-flap"><svg className="f-rim" viewBox="0 0 100 64" preserveAspectRatio="none"><path d={FLAP} /></svg><div className="f-body"><div className="k">Welcome to</div><div className="v">Folio</div></div></div></div></div>,
+  /** One settings page after another, each with its own picture. */
+  settings: () => <Mini art={PAGES.map(([name, , look], i) => <Art key={name} look={PRESETS.find((p) => p.name === look)!.look} seed={5527} className={`nw-art nw-pg n${i}`} />)}>
+    {PAGES.map(([name, icon], i) => <span key={name} className={`nw-pg-say n${i}`}><i><Icon name={icon} /></i><b>{name}</b></span>)}
+    <div className="nw-pg-rows">{[0, 1, 2].map((i) => <span key={i} style={{ ["--n" as string]: i }}><i /><em /><u /></span>)}</div>
+  </Mini>,
   /** One card turns into another, and another, as its dots are tapped. */
   studio: () => <div className="nw-sc nw-st">
     <div className="nw-st-card">{STUDIO.map((n, i) => { const p = PRESETS.find((x) => x.name === n)!; return <Art key={n} look={p.look} seed={8063 + i * 977} className={`nw-st-art n${i}`} />; })}<i /></div>
@@ -141,7 +147,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   const next = () => setAt((i) => Math.min(pages.length - 1, i + 1));
   const lastStep = step === steps;
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
-  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
+  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
     <div ref={dim} className="nw-dim" onClick={() => close()} />
     <div ref={box} className={`nw-card ${held ? "held" : ""}`} role="dialog" aria-modal="true" aria-label="What's new" tabIndex={-1}>

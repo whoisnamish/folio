@@ -575,6 +575,20 @@ test("card studio: in Settings; presets, pattern, texture and colour are kept, f
   await ctx.close();
 });
 
+test("settings pages: automation shows what it caught, setup acts out the steps, the theme is picked by its picture, and a password needs its old one", async () => {
+  const { page, ctx } = await phone("settings"); const s = page.locator(".sheet"), row = (name: string) => page.locator(".screen button.r", { hasText: name }).first(), shut = async () => { await s.getByRole("button", { name: "Close" }).click(); await s.waitFor({ state: "detached" }); };
+  await row("Automation").waitFor(); await row("Automation").click(); await s.locator(".folder3").waitFor(); await s.locator(".r", { hasText: "Apple Pay" }).click();
+  await s.getByText("Add the shortcut").first().waitFor(); const long = await s.locator(".dm").evaluate((e) => (e as HTMLElement).offsetHeight / (e as HTMLElement).offsetWidth); assert.ok(long > 2.1 && long < 2.2, `a phone as long as a real one, not ${long}`);
+  await s.getByRole("button", { name: "See the steps as words" }).click(); assert.match(await s.innerText(), /Run Immediately[\s\S]*not both/); await s.getByRole("button", { name: "Back" }).click(); await s.locator(".folder3").waitFor(); await shut();
+  await row("Display").click(); await s.getByRole("radio", { name: "Dark" }).click(); await page.waitForFunction(() => document.documentElement.dataset.theme === "dark"); await s.getByRole("radio", { name: "Automatic" }).click(); await s.getByRole("button", { name: /Main currency/ }).waitFor(); await shut();
+  await row("Security").click(); await s.getByText("This device").waitFor(); await s.locator(".r", { hasText: "Change password" }).click(); const save = s.getByRole("button", { name: "Change password" });
+  await page.getByLabel("New password").fill("a new long password"); assert.ok(await save.isDisabled(), "the old one is needed too"); await page.getByLabel("Current password").fill("not my password"); await save.click(); await s.getByText("Current password is incorrect.").waitFor();
+  await s.getByRole("button", { name: "Close" }).click(); await s.getByText("This device").waitFor(); await shut();
+  await row("Privacy").click(); await s.locator(".r", { hasText: "Who helps" }).click(); assert.match(await s.innerText(), /Vercel[\s\S]*Supabase[\s\S]*Frankfurter[\s\S]*TradingView/); await s.getByRole("button", { name: "Back" }).click(); await s.getByRole("button", { name: "Delete my account" }).waitFor(); await shut();
+  await row("Notifications").click(); assert.equal(await s.getByRole("switch").count(), 9); await shut();
+  await ctx.close();
+});
+
 test("Activity starts with the month, another month starts there, and search looks through everything", async () => {
   const { page, ctx } = await phone("activity");
   const top = page.getByRole("region", { name: "This month" }); await top.waitFor(); assert.match(await top.innerText(), /spent/);

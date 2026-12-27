@@ -125,7 +125,7 @@ Your data is only visible to your account. Folio stores just the last four digit
 bash scripts/sign-shortcuts.sh
 ```
 
-Commit and push the two signed files in `public/shortcuts/`. Automation then shows an **Add shortcut** button that copies the user's link and opens the shortcut.
+Commit and push the two signed files in `public/shortcuts/`. Automation then shows an **Add the shortcut** button that copies the user's link and opens the shortcut.
 
 ## Market data from NSE
 
