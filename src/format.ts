@@ -51,3 +51,6 @@ export const pct = (n: number | null) => (n == null ? "—" : `${n < 0 ? "−" :
 export const usedPct = (n: number | null | undefined) => (n == null ? "—" : n > 999 ? "999%+" : `${Math.round(n)}%`);
 /** A name's first letter for an avatar: a whole character, so a name starting with an emoji or an accent isn't cut in half. */
 export const initial = (name: string) => (Array.from(name.trim().normalize("NFC"))[0] ?? "?").toUpperCase();
+
+/** How much smaller a big number must be drawn so a long one still fits on one line. */
+export const fit = (text: string, room = 11) => Math.min(1, room / Math.max(room, text.length));

@@ -17,7 +17,7 @@ import { moveCash } from "../services/cash.js";
 import { tapTime } from "../zone.js";
 import { afterTransactions, isPushAddress, testPush, vapidKeys } from "../services/notify.js";
 import { NOTIFY_KINDS } from "../auth.js";
-import { incomeSummary, monthComparison, monthSummary, rates, recurring, shiftMonth, spending, thisMonth, today, userRow } from "../services/summary.js";
+import { incomeSummary, monthComparison, monthIncome, monthSummary, rates, recurring, shiftMonth, spending, thisMonth, today, userRow } from "../services/summary.js";
 
 export const h = (fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response, next: NextFunction) =>
   Promise.resolve().then(() => fn(req, res)).catch(next);
@@ -848,7 +848,8 @@ export const ingestBody = incoming;
 // ---------- home and budget ----------
 core.get("/budget", h(async (req, res) => {
   const month = monthOf(req.query.month);
-  res.json({ summary: await monthSummary(req.user, month), comparison: await monthComparison(req.user, month), recurring: await recurring(req.user.id) });
+  const [summary, cameIn, comparison, again] = await Promise.all([monthSummary(req.user, month), monthIncome(req.user, month), monthComparison(req.user, month), recurring(req.user.id)]);
+  res.json({ summary, cameIn, comparison, recurring: again });
 }));
 core.get("/home", h(async (req, res) => {
   const u = req.user;

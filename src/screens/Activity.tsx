@@ -1,14 +1,20 @@
-import { Btn, HeadBtn, IconBtn, Select, TextInput, DateField } from "../ui/controls.tsx";
+import { flushSync } from "react-dom";
+import { Btn, IconBtn, Select, TextInput, DateField } from "../ui/controls.tsx";
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { takeHandoff } from "../ui/prefs.ts";
 import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { dayLabel, formatMoney, todayIso } from "../format.ts";
+import { dayLabel, fit, formatMoney, todayIso } from "../format.ts";
 import { Empty, Skeleton, toast, useBackCloses, useHiddenRows, useLoad } from "../ui/kit.tsx";
 import { TxRow } from "../ui/parts.tsx";
-import { LiquidPill } from "../ui/Liquid.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { DayStrip } from "../ui/DayStrip.tsx";
+import { Choices } from "../ui/Form.tsx";
+import { MonthTitle } from "../ui/MonthTitle.tsx";
+import { CountUp } from "../ui/motion.tsx";
 import { Pop, PopClose, PopContent, PopTitle, PopTrigger } from "../ui/Pop.tsx";
 import { motion } from "motion/react";
+import { reducedMotion } from "../ui/spring.ts";
 import { decimals, fromMinor } from "../../shared/money.ts";
 
 /** Rows drawn to begin with, and added each time the end comes near. */
@@ -26,19 +32,25 @@ export function Activity() {
     const on = () => { const nq = takeHandoff("q"), na = takeHandoff("account"), nt = takeHandoff("type"); if (nq != null) setQ(nq); if (na != null) setF((x) => ({ ...x, account: na })); if (nt != null) setType(nt); };
     window.addEventListener("folio:handoff", on); return () => window.removeEventListener("folio:handoff", on);
   }, []);
-  const active = Object.values(f).filter(Boolean).length;
+  const active = Object.values(f).filter(Boolean).length + (type ? 1 : 0), narrowed = active > 0 || q.trim() !== "";
+  // The month is where the list starts; older ones follow as you scroll. Searching and filtering look through everything.
+  const now = todayIso().slice(0, 7), [month, setMonth] = useState(now);
+  const [finding, setFinding] = useState(q !== ""), field = useRef<HTMLDivElement>(null);
+  const find = () => { flushSync(() => setFinding(true)); field.current?.querySelector("input")?.focus(); };
   const query = useMemo(() => {
     const p = new URLSearchParams();
     if (q.trim()) p.set("q", q.trim());
     if (type === "review") p.set("review", "1"); else if (type) p.set("type", type);
     for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
+    if (month !== now && !p.size) p.set("to", `${month}-31`);
     return p.toString();
-  }, [q, type, f]);
+  }, [q, type, f, month]);
   // Typing asks once it pauses, not for every letter.
   const [asked, setAsked] = useState(query);
   const [filtering, setFiltering] = useState(false); useBackCloses(filtering, () => setFiltering(false));
   useEffect(() => { const t = setTimeout(() => startTransition(() => setAsked(query)), q ? 180 : 0); return () => clearTimeout(t); }, [query]);
   const { data, error } = useLoad(() => api<{ transactions: Txn[] }>(`/transactions?${asked}`).then((r) => ({ ...r, asked })), [asked, version], { saved: asked ? undefined : "/transactions?" });
+  const sum = useLoad(() => api(`/budget?month=${month}`), [month, version]).data as any;
   const days = useMemo(() => {
     const map = new Map<string, Txn[]>();
     for (const t of data?.transactions ?? []) { const day = map.get(t.date); if (day) day.push(t); else map.set(t.date, [t]); }
@@ -75,26 +87,30 @@ export function Activity() {
     Object.assign(document.createElement("a"), { href: url, download: `folio-statement-${todayIso()}.csv` }).click();
     URL.revokeObjectURL(url);
   }
+  /** Letting go of a day goes to it, or to the nearest one before it with something in it. */
+  const toDay = (date: string) => {
+    const hit = shownDays.find(([d]) => d <= date) ?? shownDays.at(-1); if (!hit) return;
+    let n = 0; for (const [d, ts] of shownDays) { n += ts.length; if (d === hit[0]) break; }
+    flushSync(() => setLimit((l) => Math.max(l, n + MORE)));
+    const el = document.getElementById(`day-${hit[0]}`); if (el) scrollTo({ top: el.getBoundingClientRect().top + scrollY - 90, behavior: reducedMotion() ? "auto" : "smooth" });
+  };
   const title = type === "transfer" ? "Transfers" : type === "income" ? "Money in" : "Activity";
 
   return (
     <div className="screen" style={{ gap: 16 }}>
       <header className="top-bar">
-        <h1 className="page-title">{f.account && accounts.find((a) => String(a.id) === f.account)?.name || title}</h1>
+        {narrowed ? <h1 className="page-title">{f.account && accounts.find((a) => String(a.id) === f.account)?.name || (type ? title : q.trim() ? "Search" : "Activity")}</h1>
+          : <MonthTitle month={month} onChange={(m) => { setMonth(m); scrollTo({ top: 0 }); }} extra={[{ icon: "doc", label: "Statements", run: () => go("statements") }, { icon: "download", label: "Download as a table", run: exportCsv }, { icon: "tray", label: "Import messages", run: () => openImport() }]} />}
         <div className="row" style={{ gap: 8 }}>
-          <IconBtn icon="tray" className="wide-only" label="Import messages" onClick={() => openImport()} />
-          <IconBtn icon="download" label="Export CSV" onClick={exportCsv} disabled={!data?.transactions.length} />
-          <HeadBtn icon="doc" onClick={() => go("statements")}>Statements</HeadBtn>
-        </div>
-      </header>
-      <div className="row">
-        <div className="search grow"><TextInput className="input" type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div>
+          {!finding && <IconBtn icon="search" label="Search transactions" onClick={find} />}
+          {narrowed && <IconBtn icon="download" label="Download these" onClick={exportCsv} disabled={!data?.transactions.length} />}
         {/* Grows out of its button and back into it. */}
         <Pop open={filtering} onOpenChange={setFiltering}>
-          <PopTrigger className="gb fl-btn" data-tap="filters">Filters{active ? ` · ${active}` : ""}</PopTrigger>
+          <PopTrigger className="gb fl-btn" data-tap="filters" aria-label={`Filters${active ? ` · ${active}` : ""}`}><Icon name="sliders" />{active > 0 && <i className="fl-n">{active}</i>}</PopTrigger>
           <PopContent align="end" className="fl-pop">
             <PopTitle className="sr">Filters</PopTitle>
             <div className="stack fl-form" style={{ gap: 12 }}>
+          <Choices label="Type" value={type} onChange={setType} options={TYPES.map(([value, label]) => ({ value, label }))} />
           <div className="form-row">
             <Select label="Category" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">Any</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
             <Select label="Account" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}><option value="">Any</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` ••${a.last4}` : ""}</option>)}</Select>
@@ -104,32 +120,38 @@ export function Activity() {
             <DateField label="To" clear value={f.to} onChange={(to) => setF({ ...f, to })} />
           </div>
               <div className="row" style={{ gap: 8 }}>
-                {active > 0 && <PopClose onClick={() => setF({ category: "", account: "", from: "", to: "" })}>Clear</PopClose>}
+                {active > 0 && <PopClose onClick={() => { setF({ category: "", account: "", from: "", to: "" }); setType(""); }}>Clear</PopClose>}
                 <PopClose solid className="grow">{data ? `Show ${data.transactions.length}${data.transactions.length >= 500 ? "+" : ""}` : "Done"}</PopClose>
               </div>
             </div>
           </PopContent>
         </Pop>
-      </div>
-      <div className="chips lq-chips" role="group" aria-label="Type">
-        <LiquidPill item=".chip" active='[aria-pressed="true"]' />
-        {TYPES.map(([v, label]) => <button key={v} className="chip" aria-pressed={type === v} onClick={() => setType(v)}>{label}</button>)}
-      </div>
+        </div>
+      </header>
+      {finding && <div className="row" ref={field}><div className="search grow"><TextInput className="input" type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" /></div><IconBtn icon="x" label="Close search" onClick={() => { setQ(""); setFinding(false); }} /></div>}
+      {!narrowed && sum && (
+        <section className="act-top" aria-label="This month">
+          <div className="big-num num" style={{ ["--fit" as string]: fit(formatMoney(sum.summary.spent, sum.summary.currency)) }}><CountUp id={`act-${month}`} value={sum.summary.spent} format={(v) => formatMoney(Math.round(v), sum.summary.currency)} /></div>
+          <p>spent{sum.cameIn > 0 && <>, and <b className="num">{formatMoney(sum.cameIn, sum.summary.currency)}</b> came in</>}</p>
+          <DayStrip days={sum.summary.daily} format={(n) => formatMoney(n, sum.summary.currency)} onPick={toDay} />
+        </section>
+      )}
+      {!narrowed && !sum && !error && <Skeleton h={190} />}
       {error && <p className="error">{error}</p>}
       {!data && !error && <Skeleton h={300} />}
       {data && shownDays.length === 0 && (
         <div className="card">
-          <Empty icon={query ? "search" : "tray"} title={query ? "No matching transactions" : "No transactions yet"}>
-            {!query && <><p className="subhead">Import bank messages or add one by hand.</p><Btn className="btn primary small" onClick={() => openImport()}>Import bank messages</Btn></>}
+          <Empty icon={narrowed ? "search" : "tray"} title={narrowed ? "No matching transactions" : "No transactions yet"}>
+            {!narrowed && <><p className="subhead">Import bank messages or add one by hand.</p><Btn className="btn primary small" onClick={() => openImport()}>Import bank messages</Btn></>}
           </Empty>
         </div>
       )}
       {/* New results cross-fade in; while a new filter loads, the old list dims instead of jumping. */}
-      <motion.div key={data?.asked ?? ""} className="stack-days" initial={{ opacity: 0, y: 6 }} animate={{ opacity: data && (data.asked ?? "") !== query ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
+      <motion.div key={data?.asked ?? ""} className="stack-days plane" initial={{ opacity: 0, y: 6 }} animate={{ opacity: data && (data.asked ?? "") !== query ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
       {drawn.map(([date, ts, whole], i) => (
-        <section key={date}>
+        <section key={date} id={`day-${date}`}>
           <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{capped && i === shownDays.length - 1 ? "" : dayTotal(whole)}</span></div>
-          <div className="panel" style={{ padding: "6px 10px" }}><div className="tx-list" style={{ margin: 0 }}>{ts.map((t) => <TxRow key={t.id} t={t} onClick={() => openTxn(t)} />)}</div></div>
+          <div className="tx-list">{ts.map((t) => <TxRow key={t.id} t={t} bare onClick={() => openTxn(t)} />)}</div>
         </section>
       ))}
       </motion.div>

@@ -78,6 +78,18 @@ export async function spending(user: User, from: string, to: string, keep?: (r: 
   };
 }
 
+/** Money that arrived in a month, in the base currency: every payment in, and income marked as received that has no payment of its own. */
+export async function monthIncome(user: User, month: string) {
+  const like = `${month}-%`;
+  const rows = await all<{ n: number; c: string }>(
+    `SELECT amount_minor n, currency c FROM transactions WHERE user_id = ? AND type = 'income' AND date LIKE ?
+     UNION ALL SELECT p.received_minor n, s.currency c FROM income_payments p JOIN income_sources s ON s.id = p.source_id
+     WHERE p.user_id = ? AND p.received_minor > 0 AND p.received_date LIKE ? AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.income_payment_id = p.id)`, user.id, like, user.id, like);
+  const fx = await rates(user), missing = [...new Set(rows.map((r) => r.c))].filter((c) => fx[c] == null);
+  if (missing.length) { const live = await liveRates(user.base_currency, missing); for (const c of missing) if (live.rates[c]) fx[c] = 1 / live.rates[c]; }
+  return rows.reduce((sum, r) => sum + (r.c === user.base_currency ? Number(r.n) : fx[r.c] == null ? 0 : convertMinor(Number(r.n), r.c, user.base_currency, fx[r.c])), 0);
+}
+
 export async function monthSummary(user: User, month: string) {
   const dim = daysInMonth(month);
   const s = await spending(user, `${month}-01`, `${month}-${String(dim).padStart(2, "0")}`);

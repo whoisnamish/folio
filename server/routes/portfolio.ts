@@ -13,7 +13,7 @@ const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 export interface HoldingView {
   id: number; symbol: string; name: string; quantity: number; avgPrice: number; currency: string; cost: number; plan: string | null;
   price: number | null; priceDate: string | null; previousClose: number | null; dayChange: number | null; dayChangePct: number | null;
-  value: number | null; gain: number | null; gainPct: number | null; stale: boolean; error: string | null; allocationPct: number | null;
+  value: number | null; gain: number | null; gainPct: number | null; stale: boolean; error: string | null; allocationPct: number | null; line?: number[];
 }
 
 const RANGES = ["1W", "1M", "3M", "1Y"] as const;
@@ -51,6 +51,8 @@ export async function portfolioView(user: User, range: Range = "1M", quick = fal
     return v;
   };
   holdings.push(...await Promise.all(rows.map(priceOne)));
+  // A small line for each share: its closes over the range, thinned out.
+  for (const x of holdings) { const pts = histories.get(x.symbol); if (pts) { const n = Math.min(24, pts.length); x.line = Array.from({ length: n }, (_, i) => pts[Math.round((i / (n - 1)) * (pts.length - 1))].close); } }
   // Totals are per currency: values in different currencies are not added together.
   const totals = [...new Set(holdings.map((x) => x.currency))].map((currency) => {
     const hs = holdings.filter((x) => x.currency === currency), priced = hs.filter((x) => x.value != null);

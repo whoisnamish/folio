@@ -104,6 +104,7 @@ export function App() {
   const [user, setUser] = useState<User | null | undefined>(() => saved("/me")?.user);
   const signedIn = useRef(false); signedIn.current = !!user;
   const [tab, setTab] = useState<Tab>(tabFromHash);
+  useEffect(() => { document.documentElement.dataset.at = tab; }, [tab]);
   const [lit, setLit] = useState<Tab>(tabFromHash);
   const [mainItem, setMainItem] = useState<string | null>(null); // which sidebar entry opened Activity
   const [version, setVersion] = useState(0);

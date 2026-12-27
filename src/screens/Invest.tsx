@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES } from "../../shared/money.ts";
-import { formatMoney, pct, plain, signed, symbolOf } from "../format.ts";
+import { fit, formatMoney, pct, plain, signed, symbolOf } from "../format.ts";
 import { BigNumber, Choices, FormDelete, FormTop, PillInput } from "../ui/Form.tsx";
 import { currencyName } from "../ui/parts.tsx";
 import { PillSelect } from "../ui/Pills.tsx";
@@ -40,7 +40,6 @@ export function Invest() {
       <h1 className="page-title">Invest</h1>
       <div className="row" style={{ gap: 8 }}>
         {data?.holdings.length > 0 && <Btn className="btn small" onClick={() => setEdit("new")}><Icon name="plus" />New holding</Btn>}
-        <Btn className="btn small" data-tap="market" onClick={() => go("market")}><Icon name="trend" />Market</Btn>
       </div>
     </header>
   );
@@ -77,24 +76,33 @@ export function Invest() {
           </div>
         </Empty></div>
       ) : (<>
-        <div className="panel inv-top rise">
         <section className="inv-hero" aria-label="Portfolio value">
-          <div className="k">{paid ? "What you paid" : "Portfolio value"}</div>
-          <div className="big-num num">{inr ? (hide ? MASK : <CountUp id="pf-value" value={inr.value} format={(v) => plain(v, "INR")} />) : paid ? (hide ? MASK : plain(paid.cost, paid.currency)) : "—"}</div>
-          {inr && <div className={`chg ${(rangeChg ?? inr.dayChange ?? 0) >= 0 ? "up" : "down"}`}>
-            <span className="pill num">{pct(rangePct ?? inr.dayChangePct)}</span>
-            <span className={`num ${cls(rangeChg ?? inr.dayChange)}`}>{hide ? "" : signed(rangeChg ?? inr.dayChange ?? 0, "INR")}</span>
-            <span className="muted" style={{ fontWeight: 500 }}>{rangeChg == null ? "today" : PAST[range] ?? `past ${range}`}</span>
-          </div>}
-          {inr && !hide && inr.gain != null && <p className="footnote muted num" style={{ marginTop: 6 }}>Total gain <b className={cls(inr.gain)}>{signed(inr.gain, "INR")} ({pct(inr.gainPct)})</b>{rangeChg != null && inr.dayChange != null && <> · Today <b className={cls(inr.dayChange)}>{signed(inr.dayChange, "INR")}</b></>}</p>}
+          <div className="big-num num" style={{ ["--fit" as string]: fit(inr ? plain(inr.value, "INR") : paid ? plain(paid.cost, paid.currency) : "", 13) }}>{inr ? (hide ? MASK : <CountUp id="pf-value" value={inr.value} format={(v) => plain(v, "INR")} />) : paid ? (hide ? MASK : plain(paid.cost, paid.currency)) : "—"}</div>
+          <p className="num">{paid ? "What you paid" : hide ? "Amounts are hidden" : inr?.gain != null && <><b className={cls(inr.gain)}>{signed(inr.gain, "INR")} ({pct(inr.gainPct)})</b> since you bought</>}</p>
+          {inr && !hide && rangeChg != null && <p className="num inv-sub"><b className={cls(rangeChg)}>{signed(rangeChg, "INR")}</b> {PAST[range]}</p>}
+        </section>
+        {hist.length > 1 && <div className="inv-chart"><LineChart key={range} points={hist.map((p) => ({ t: p.t, v: p.value }))} range={range} hide={hide} engraved /></div>}
+        {inr && <div className="inv-range"><Segmented label="Chart range" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: r }))} /></div>}
+
+        <section aria-label="Holdings" className="rise">
+          <div className="sec-head"><h2>You own</h2>{inr?.dayChange != null && !hide && <span className="footnote num inv-day">Today <b className={cls(inr.dayChange)}>{signed(inr.dayChange, "INR")}</b></span>}</div>
+          <div className="plane">
+            {data.holdings.map((h: any) => (
+              <button className="tx" key={h.id} onClick={() => (h.currency === "INR" && h.price != null ? setStock(h.symbol) : setEdit(h))}>
+                <ShareLogo symbol={h.symbol} />
+                <span className="t"><b>{h.name && h.name !== h.symbol ? h.name : bare(h.symbol)}</b><small>{h.quantity} {h.quantity === 1 ? "share" : "shares"}{h.plan ? ` · ${h.plan}` : ""}</small></span>
+                {h.line?.length > 1 && <Spark line={h.line} />}
+                <span className="a">
+                  <b className="num">{hide ? "••••" : h.value != null ? plain(h.value, h.currency) : plain(h.cost, h.currency)}</b>
+                  <small className={`num ${cls(h.gain)}`}>{h.value != null ? pct(h.gainPct) : h.error ? "At cost" : "—"}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+          {others.length > 0 && indian.length > 0 && <p className="footnote muted" style={{ padding: "8px 4px" }}>Holdings outside India are shown at cost: only shares on NSE and BSE are priced.</p>}
         </section>
 
-        {hist.length > 1 && <LineChart key={range} points={hist.map((p) => ({ t: p.t, v: p.value }))} range={range} hide={hide} />}
-        <Segmented label="Chart range" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: r }))} />
-        <p className="mk-foot">{foot} For information only, not investment advice.</p>
-        </div>
-
-        {priced.length > 0 && <section aria-label="Top movers" className="rise">
+        {priced.length >= 5 && <section aria-label="Top movers" className="rise">
           <div className="sec-head"><h2>Top movers</h2>
             <div style={{ width: 200 }}><Segmented label="Movers" value={side} onChange={setSide} options={[{ value: "up", label: "Gainers" }, { value: "down", label: "Losers" }]} /></div>
           </div>
@@ -107,33 +115,41 @@ export function Invest() {
           ))}</div> : <p className="footnote muted" style={{ padding: "4px 2px" }}>{side === "up" ? "Nothing is up today." : "Nothing is down today."}</p>}
         </section>}
 
-        <section aria-label="Holdings" className="rise">
-          <div className="sec-head"><h2>Holdings</h2></div>
-          <div className="list rows2">
-            {data.holdings.map((h: any) => (
-              <button className="r" key={h.id} onClick={() => (h.currency === "INR" && h.price != null ? setStock(h.symbol) : setEdit(h))}>
-                <ShareLogo symbol={h.symbol} />
-                <span className="rt">{h.name && h.name !== h.symbol ? h.name : bare(h.symbol)}<small className="wrap">{h.quantity} {h.quantity === 1 ? "share" : "shares"} · avg {plain(h.avgPrice, h.currency)}{h.plan ? ` · ${h.plan}` : ""}</small></span>
-                <span style={{ textAlign: "right" }}>
-                  <span className="num" style={{ display: "block", fontWeight: 600 }}>{hide ? "••••" : h.value != null ? plain(h.value, h.currency) : plain(h.cost, h.currency)}</span>
-                  <span className={`caption num ${cls(h.gain)}`}>{h.value != null ? pct(h.gainPct) : h.error ? "At cost" : "—"}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-          {others.length > 0 && indian.length > 0 && <p className="footnote muted" style={{ padding: "8px 4px" }}>Holdings outside India are shown at cost: only shares on NSE and BSE are priced.</p>}
-        </section>
       </>)}
+      <Indices onOpen={() => go("market")} />
       <section aria-label="Market watch" className="rise">
-        <div className="sec-head"><h2>Market watch</h2>{watch.length > 0 && <Btn className="btn small" onClick={() => setMarket(true)}><Icon name="pencil" />Edit</Btn>}</div>
+        <div className="sec-head"><h2>Market watch</h2>{watch.length > 0 && <Btn className="btn small" onClick={() => setMarket(true)}><Icon name="pencil" />Edit</Btn>}{!watch.length && <Btn className="btn small" onClick={() => setMarket(true)}><Icon name="plus" />Add a link</Btn>}</div>
         {watch.length > 0
           ? <div className="panel" style={{ padding: 10, overflow: "hidden" }}><TradingViewWidget symbols={watch} /></div>
-          : <div className="card"><Empty icon="trend" title="Watch your markets"><p className="footnote muted">Paste a TradingView link to a stock, index or crypto and its live chart shows here.</p><Btn className="btn small" onClick={() => setMarket(true)}><Icon name="plus" />Add a link</Btn></Empty></div>}
+          : <p className="footnote sky-note">A live chart of any stock, index or crypto, from a TradingView link.</p>}
       </section>
+      {data.holdings.length > 0 && <p className="footnote sky-note" style={{ textAlign: "center" }}>{foot} For information only, not investment advice.</p>}
       {market && <MarketSheet onClose={() => setMarket(false)} />}
       {stock && <MarketStock symbol={bare(stock)} holding={data.holdings.find((h: any) => h.symbol === stock)} onClose={() => setStock(null)} onEdit={() => { const h = data.holdings.find((x: any) => x.symbol === stock); setStock(null); setEdit(h); }} />}
       {edit && <HoldingSheet holding={edit} onClose={() => setEdit(null)} />}
     </div>
+  );
+}
+
+/** One share's own line over the range. */
+function Spark({ line }: { line: number[] }) {
+  const lo = Math.min(...line), span = Math.max(...line) - lo || 1, up = line[line.length - 1] >= line[0];
+  return <svg className={`spark ${up ? "pos" : "neg"}`} viewBox="0 0 60 28" aria-hidden="true"><path d={line.map((v, i) => `${i ? "L" : "M"}${((i / (line.length - 1)) * 58 + 1).toFixed(1)} ${(25 - ((v - lo) / span) * 22).toFixed(1)}`).join("")} /></svg>;
+}
+
+/** Two numbers from the market, and the way in to the rest. */
+function Indices({ onOpen }: { onOpen: () => void }) {
+  const ask = (quick: boolean) => api("/nse/call", { method: "POST", body: { server: "live", tool: "cm_get_live_indices", args: { group: "", nameFilter: "" }, quick } });
+  const { data } = useLoad(() => ask(true), [], { then: () => ask(false) });
+  const all: any[] = Object.values((data as any)?.data?.indices ?? {}).flat(), two = ["NIFTY 50", "NIFTY BANK"].map((n) => all.find((i) => i.indexName === n)).filter(Boolean);
+  return (
+    <section aria-label="The market" className="rise">
+      <button className="ix" data-tap="market" onClick={onOpen}>
+        <span className="between"><h2>The market</h2><Icon name="chevron" /></span>
+        {two.length > 0 ? <span className="ix-two">{two.map((i) => <span key={i.indexName}><small>{i.indexName === "NIFTY 50" ? "Nifty 50" : "Nifty Bank"}</small><b className="num">{Number(i.last).toLocaleString("en-IN", { maximumFractionDigits: 0 })}</b><small className={`num ${cls(i.percChange)}`}>{pct(i.percChange)}</small></span>)}</span>
+          : <small className="ix-say">Indices, movers and every share on NSE</small>}
+      </button>
+    </section>
   );
 }
 
@@ -149,14 +165,15 @@ export const bare = (s: string) => s.replace(/^(NSE|BSE)[:_]|\.(NS|NSE|BO|BSE)$/
 
 
 /** Area line chart with a press-and-drag scrubber (pointer events, updated once per frame). */
-export function LineChart({ points, range, hide }: { points: { t: number; v: number }[]; range: Range; hide: boolean }) {
-  const W = 400, H = 170, pad = 8;
+export function LineChart({ points, range, hide, engraved = false }: { /** Fine lines under it, as on the cards. */ engraved?: boolean; points: { t: number; v: number }[]; range: Range; hide: boolean }) {
+  const W = 400, H = engraved ? 200 : 170, pad = 8, low = engraved ? 64 : pad;
   const { d, area, xs, ys } = useMemo(() => {
     const min = Math.min(...points.map((p) => p.v)), max = Math.max(...points.map((p) => p.v)), span = max - min || 1;
-    const xs = points.map((_, i) => (i / (points.length - 1)) * W), ys = points.map((p) => pad + (1 - (p.v - min) / span) * (H - pad * 2));
+    const xs = points.map((_, i) => (i / (points.length - 1)) * W), ys = points.map((p) => pad + (1 - (p.v - min) / span) * (H - pad - low));
     const d = xs.map((x, i) => `${i ? "L" : "M"}${x.toFixed(1)} ${ys[i].toFixed(1)}`).join("");
     return { d, area: `${d}L${W} ${H}L0 ${H}Z`, xs, ys };
   }, [points]);
+  const echo = useMemo(() => (engraved ? Array.from({ length: 16 }, (_, k) => xs.map((x, i) => `${i ? "L" : "M"}${x.toFixed(1)} ${(ys[i] + 8 + k * 8.5).toFixed(1)}`).join("")) : []), [engraved, xs, ys]);
   const up = points[points.length - 1].v >= points[0].v;
   const box = useRef<HTMLDivElement>(null), line = useRef<HTMLDivElement>(null), tip = useRef<HTMLDivElement>(null), dot = useRef<HTMLElement>(null);
   const [active, setActive] = useState(false);
@@ -178,8 +195,8 @@ export function LineChart({ points, range, hide }: { points: { t: number; v: num
       onPointerLeave={() => setActive(false)} onPointerUp={(e) => e.pointerType !== "mouse" && setActive(false)} onPointerCancel={() => setActive(false)}
       role="img" aria-label={`Portfolio value over ${range}: ${hide ? "amounts hidden" : `from ${plain(points[0].v, "INR")} to ${plain(points[points.length - 1].v, "INR")}`}`}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: H }}>
-        <defs><linearGradient id="lc-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity="0.22" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
-        <g style={{ color: up ? "var(--positive)" : "var(--negative)" }}><path className="area" d={area} /><path className="stroke" d={d} /></g>
+        <defs><linearGradient id="lc-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity="0.22" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient>{engraved && <clipPath id="lc-under"><path d={area} /></clipPath>}</defs>
+        <g style={{ color: engraved ? (up ? "var(--up)" : "var(--down)") : up ? "var(--positive)" : "var(--negative)" }}>{engraved ? <g clipPath="url(#lc-under)">{echo.map((p, k) => <path key={k} className="echo" d={p} style={{ opacity: `calc(var(--echo) * ${(1 - k / 16).toFixed(3)})` }} />)}</g> : <path className="area" d={area} />}<path className="stroke" d={d} /></g>
       </svg>
       <div className="scrub" ref={line} style={{ opacity: active ? 1 : 0, transition: "opacity 160ms var(--ease-out)" }}><i ref={dot as any} /><div className="tipv" ref={tip} /></div>
     </div>

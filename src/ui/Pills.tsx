@@ -22,9 +22,11 @@ export function Pill({ icon, label, children, chevron = "down", className = "" }
   );
 }
 
+/** Something else the menu can do, under its choices. */
+export interface PillExtra { icon: string; label: string; run: () => void }
 /** Opens as a small glass menu that grows out of what was tapped. `face` replaces the pill's own look. */
-export function PillSelect<T extends string>({ icon, value, onChange, options, label, face, className = "xp-pill", align = "start" }: {
-  icon?: string; value: T; onChange: (v: T) => void; options: { value: T; label: string; disabled?: boolean }[]; label: string; chevron?: "down" | "updown"; face?: ReactNode; className?: string; align?: "start" | "end";
+export function PillSelect<T extends string>({ icon, value, onChange, options, label, face, className = "xp-pill", align = "start", extra }: {
+  icon?: string; value: T; onChange: (v: T) => void; options: { value: T; label: string; disabled?: boolean }[]; label: string; chevron?: "down" | "updown"; face?: ReactNode; className?: string; align?: "start" | "end"; extra?: PillExtra[];
 }) {
   const shown = options.find((o) => o.value === value)?.label ?? options[0]?.label;
   const inside = face ?? <>{icon && <Icon name={icon} />}<span className="xp-label">{shown}</span><Icon name="chevDown" className="pm-chev" /></>;
@@ -34,7 +36,7 @@ export function PillSelect<T extends string>({ icon, value, onChange, options, l
   if (!still && !tapped) return standIn;
   return (
     <Suspense fallback={standIn}>
-      <PillMenu label={label} shown={shown} value={value} onChange={onChange as (v: string) => void} options={options} className={className} align={align} startOpen={tapped}>{inside}</PillMenu>
+      <PillMenu label={label} shown={shown} value={value} onChange={onChange as (v: string) => void} options={options} className={className} align={align} startOpen={tapped} extra={extra}>{inside}</PillMenu>
     </Suspense>
   );
 }

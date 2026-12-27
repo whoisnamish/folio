@@ -1,4 +1,4 @@
-import { Btn } from "../ui/controls.tsx";
+import { Btn, IconBtn } from "../ui/controls.tsx";
 import { BigNumber, Choices, DatePill, FormDelete, FormTop, PillInput } from "../ui/Form.tsx";
 import { PillSelect } from "../ui/Pills.tsx";
 import { useState } from "react";
@@ -6,73 +6,81 @@ import { api, type Category, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { currencyName, TxRow } from "../ui/parts.tsx";
 import { CURRENCIES, decimals, fromMinor, toMinor } from "../../shared/money.ts";
-import { fmtDate, fmtMonth, fmtMonthShort, formatMoney, slotColor, symbolOf, todayIso, usedPct } from "../format.ts";
-import { BarChart, Donut, LineChart, type Segment } from "../ui/Charts.tsx";
+import { fit, fmtDate, fmtMonth, fmtMonthShort, formatMoney, slotColor, symbolOf, todayIso, usedPct } from "../format.ts";
+import { BarChart, LineChart } from "../ui/Charts.tsx";
 import { Icon, ICON_CHOICES } from "../ui/Icon.tsx";
-import { Empty, MonthNav, Notice, Provenance, Ring, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
+import { Empty, Notice, Provenance, Ring, Segmented, Sheet, Skeleton, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { MerchantMark } from "../ui/MerchantMark.tsx";
 import { CountUp } from "../ui/motion.tsx";
 import { MerchantLogo } from "../ui/MerchantLogo.tsx";
+import { Dial } from "../ui/Dial.tsx";
+import { MonthTitle } from "../ui/MonthTitle.tsx";
 import { PlansSection } from "./PlanSheet.tsx";
 
 export function Plan() {
   const [view, setView] = useState<"budget" | "income">(() => (sessionStorage.getItem("folio-plan") as any) ?? "budget");
+  const [month, setMonth] = useState(todayIso().slice(0, 7)), [more, setMore] = useState(false);
   return (
     <div className="screen">
       <header className="top-bar">
-        <h1 className="page-title">Budget</h1>
-        <div style={{ width: 210, paddingBottom: 4 }}><Segmented label="View" value={view} onChange={(v) => { setView(v); sessionStorage.setItem("folio-plan", v); }} options={[{ value: "budget", label: "Budget" }, { value: "income", label: "Income" }]} /></div>
+        <MonthTitle month={month} onChange={setMonth} extra={view === "budget" ? [{ icon: "trend", label: "Charts and shops", run: () => setMore(true) }] : undefined} />
+        <div className="seg-bud"><Segmented label="View" value={view} onChange={(v) => { setView(v); sessionStorage.setItem("folio-plan", v); }} options={[{ value: "budget", label: "Budget" }, { value: "income", label: "Income" }]} /></div>
       </header>
-      {view === "budget" ? <Budget /> : <Income />}
+      {view === "budget" ? <Budget month={month} /> : <Income month={month} />}
+      {more && <MonthSheet month={month} setMonth={setMonth} onClose={() => setMore(false)} />}
     </div>
   );
 }
 
 // ================================================================ budget
-function Budget() {
+function Budget({ month }: { month: string }) {
   const { user, version, categories } = useApp();
   const now = todayIso().slice(0, 7);
-  const [month, setMonth] = useState(now);
-  const [active, setActive] = useState<Segment["id"] | null>(null);
   const [editBudget, setEditBudget] = useState(false);
   const [editCat, setEditCat] = useState<Category | null>(null);
   const { data, error } = useLoad(() => api(`/budget?month=${month}`), [month, version]);
   if (error) return <p className="error">{error}</p>;
-  if (!data) return <><Skeleton h={180} /><Skeleton h={260} /></>;
+  if (!data) return <><Skeleton h={340} /><Skeleton h={260} /></>;
   const s = data.summary, c = s.currency, m = (n: number) => formatMoney(n, c);
-  const state = s.budget == null ? "" : s.spent > s.budget ? "over" : s.pctUsed >= user.alertThreshold ? "warning" : "";
-
-  // Donut: top categories keep their own colour; the long tail folds into "Other".
+  const none = s.budget == null, over = !none && s.remaining < 0, left = s.daysInMonth - s.daysElapsed + 1, current = month === now;
   const spentCats = s.categories.filter((x: any) => x.spent > 0);
-  const top = spentCats.slice(0, 7), rest = spentCats.slice(7);
-  const segments: Segment[] = [...top.map((x: any) => ({ id: x.id, label: x.name, value: x.spent, color: slotColor(x.slot) })),
-    ...(rest.length ? [{ id: "other", label: `${rest.length} more`, value: rest.reduce((a: number, x: any) => a + x.spent, 0), color: "var(--s0)" }] : [])];
-  const cutoff = month === now ? s.daysElapsed - 1 : undefined;
+  const big = none ? s.spent : Math.abs(s.remaining), word = none ? "Spent" : over ? "Over by" : current ? "Left" : "Left over";
+  const line = none ? ["No budget yet", "Set one to see what you can spend a day"] : !current ? [over ? `${m(-s.remaining)} over` : `${m(s.remaining)} under`, `${m(s.spent)} spent in all`]
+    : over ? ["The budget is used up", `${left} ${left === 1 ? "day" : "days"} to go`] : [`${m(Math.floor(s.remaining / left))} ${left === 1 ? "today" : "a day"}`, left === 1 ? "The last day of the month" : `${left} days to go`];
 
   return (
     <>
-      <div className="between bud-top"><MonthNav month={month} onChange={setMonth} max={now} /><Btn className="btn small tinted" onClick={() => setEditBudget(true)}><Icon name={s.budget == null ? "plus" : "pencil"} />{s.budget == null ? "Set budget" : "Edit budget"}</Btn></div>
-
-      {/* The monthly budget's state is the hero card's own story; only category alerts are added here. */}
+      {/* The monthly budget's state is the dial's own story; only category alerts are added here. */}
       {s.alerts.filter((a: any) => a.scope !== "Monthly budget").map((a: any, i: number) => <Notice key={i} kind={a.level}>{a.text}.</Notice>)}
 
-      <div className="card budget-hero">
-        <Ring pct={s.pctUsed ?? 0} tone={state}>
-          <b className="num">{usedPct(s.pctUsed)}</b><span className="caption muted">{s.budget == null ? "no budget" : "used"}</span>
-        </Ring>
-        <div className="grow">
-          <div className="eyebrow">Spent in {fmtMonth(month)}</div>
-          <div className="hero" style={{ ["--fit" as string]: Math.min(1, 9 / Math.max(9, m(s.spent).length)) }}><CountUp id={`plan-spent-${month}`} value={s.spent} format={(v) => m(Math.round(v))} /></div>
-          <div className="subhead muted">{s.budget == null ? "Set a budget to see what's left." : s.remaining < 0 ? <span className="neg">{m(-s.remaining)} over {m(s.budget)}</span> : `${m(s.remaining)} left of ${m(s.budget)}`}</div>
-          <div style={{ marginTop: 8 }}><Provenance kind={s.estimatedPortion ? "estimate" : "verified"} /></div>
-          {s.estimatedPortion !== 0 && <p className="caption faint" style={{ marginTop: 6 }}>{m(s.estimatedPortion)} of this was spent in other currencies and converted: at your own rate where you set one, otherwise at today's ECB reference rate.</p>}
+      <section className="bud-hero" aria-label="Monthly budget">
+        <Dial days={s.daysInMonth} today={s.daysElapsed} used={none ? null : s.spent / Math.max(1, s.budget)} over={over} label={`${word} ${m(big)}${none ? "" : ` of ${m(s.budget)}, ${usedPct(s.pctUsed)} used`}`}>
+          <span>{word}</span>
+          <b className="num" style={{ ["--fit" as string]: fit(m(big), 9) }}><CountUp id={`plan-left-${month}`} value={big} format={(v) => m(Math.round(v))} /></b>
+          <span className="num">{none ? fmtMonth(month) : `of ${m(s.budget)}`}</span>
+        </Dial>
+        <div className="between bud-line">
+          <div style={{ minWidth: 0 }}><b className="num">{line[0]}</b><small className="num">{line[1]}</small></div>
+          <Btn className="btn small" onClick={() => setEditBudget(true)}><Icon name={none ? "plus" : "pencil"} />{none ? "Set budget" : "Edit budget"}</Btn>
         </div>
-      </div>
+      </section>
 
-      <div className="stat-grid">
-        <div className="stat"><span className="footnote muted">Daily average</span><b className={m(s.projected ?? s.dailyAverage).length > 10 ? "long" : ""}>{m(s.dailyAverage)}</b></div>
-        <div className="stat"><span className="footnote muted">Month-end at this pace</span><b className={m(s.projected ?? s.dailyAverage).length > 10 ? "long" : ""}>{s.projected == null ? "—" : m(s.projected)}</b>{s.projected != null && <span className="caption faint">estimate</span>}</div>
-      </div>
+      {s.categories.length > 0 ? (
+        <section className="plane" aria-label="Where it went">
+          {spentCats.length > 1 && <div className="bud-split" aria-hidden="true">{spentCats.map((x: any) => <i key={x.id} style={{ flexGrow: Math.max(x.spent, s.spent * 0.018), background: slotColor(x.slot) }} />)}</div>}
+          {s.categories.map((x: any) => {
+            const cat = categories.find((k) => k.id === x.id), past = x.budget != null && x.spent > x.budget;
+            return (
+              <button className="ct" key={x.id} onClick={() => cat && setEditCat(cat)} disabled={!cat}>
+                <i style={{ background: slotColor(x.slot) }} />
+                <span className="truncate">{x.name}</span>
+                <span className="ct-v"><b className="num">{m(x.spent)}</b>{x.budget != null && <small className={`num ${past ? "neg" : ""}`}>{past ? `${m(x.spent - x.budget)} over` : `${m(x.budget - x.spent)} left`}</small>}</span>
+              </button>
+            );
+          })}
+        </section>
+      ) : <div className="card"><Empty icon="pie" title="No spending this month" /></div>}
+      {s.estimatedPortion !== 0 && <p className="footnote sky-note">{m(s.estimatedPortion)} of this was in other currencies, converted at your own rate or today's.</p>}
 
       <PlansSection />
 
@@ -81,96 +89,48 @@ function Budget() {
       {s.unconverted.length > 0 && <Notice>Not included above: {s.unconverted.map((u: any) => `${formatMoney(u.minor, u.currency)} across ${u.count} ${u.currency} transaction${u.count > 1 ? "s" : ""}`).join(", ")}. The exchange-rate service couldn't be reached; set a rate in Settings to include them.</Notice>}
       {s.transfers.length > 0 && <Notice>{s.transfers.map((t: any) => formatMoney(t.total, t.currency)).join(" + ")} moved to stored-value wallets or other accounts this month is not counted as spending. Journeys and purchases you record from a wallet are.</Notice>}
 
-      <div className="grid-2">
-        <section className="card stack">
-          <div className="headline">Where it went</div>
-          {segments.length === 0 ? <Empty icon="pie" title="No spending this month" /> : (
-            <>
-              <Donut segments={segments} active={active} onActive={setActive} center={(seg) => (
-                <div><div className="caption muted truncate">{seg ? seg.label : "Total"}</div><div className="headline num">{m(seg ? seg.value : s.spent)}</div>{seg && <div className="caption faint">{Math.round((seg.value / s.spent) * 100)}%</div>}</div>
-              )} />
-              <div className="legend">
-                {s.categories.map((x: any) => {
-                  const cat = categories.find((k) => k.id === x.id);
-                  const over = x.budget != null && x.spent > x.budget;
-                  return (
-                    <button key={x.id} className={`legend-row ${active === x.id ? "on" : active != null && top.some((t: any) => t.id === active) ? "dim" : ""}`}
-                      onPointerEnter={() => setActive(x.id)} onPointerLeave={() => setActive(null)} onClick={() => cat && setEditCat(cat)} disabled={!cat}>
-                      <span className="swatch" style={{ background: slotColor(x.slot) }} />
-                      <span className="grow">
-                        <span className="between"><span className="truncate">{x.name}</span><span className="num" style={{ fontWeight: 600 }}>{m(x.spent)}</span></span>
-                        {x.budget != null && (
-                          <>
-                            <span className={`progress thin ${over ? "over" : x.pct >= user.alertThreshold ? "warning" : ""}`} style={{ display: "block", margin: "5px 0 3px" }}><i style={{ width: `${Math.min(100, x.pct)}%` }} /></span>
-                            <span className="between caption faint"><span>{usedPct(x.pct)} of {m(x.budget)}</span><span className={over ? "neg" : ""}>{over ? `${m(x.spent - x.budget)} over` : `${m(x.budget - x.spent)} left`}</span></span>
-                          </>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="caption faint">Tap a category to set its budget.</p>
-            </>
-          )}
-        </section>
-
-        <div className="stack" style={{ gap: 16 }}>
-          <section className="card stack">
-            <div className="headline">Spending through the month</div>
-            <div className="chart-draw"><LineChart unit={10 ** decimals(user.baseCurrency)} points={s.daily.map((d: any) => ({ label: fmtDate(d.date, { day: "numeric", month: "short" }), value: d.cumulative }))} cutoff={cutoff}
-              format={m} reference={s.budget != null ? { value: s.budget, label: `Budget ${m(s.budget)}` } : undefined} color="var(--s1)" /></div>
-          </section>
-          <section className="card stack">
-            <div className="headline">Month by month</div>
-            <BarChart unit={10 ** decimals(user.baseCurrency)} bars={data.comparison.map((x: any) => ({ key: x.month, label: fmtMonthShort(x.month), value: x.spent, tip: `${fmtMonth(x.month)} · ${x.count} transactions` }))} format={m} selected={month} onSelect={setMonth} />
-            <p className="caption faint">Tap a bar to open that month.</p>
-          </section>
-        </div>
-      </div>
-
-      {s.merchants.length > 0 && (
-        <section className="rise">
-          <div className="sec-head"><h2>Top merchants</h2><span className="footnote faint">{fmtMonth(month)}</span></div>
-          <div className="merchants">
-            {s.merchants.map((x: any, i: number) => {
-              const cat = categories.find((k) => k.id === x.categoryId);
-              const share = s.spent ? Math.round((x.total / s.spent) * 100) : 0;
-              return (
-                <div className="merchant" key={x.key ?? x.name} style={{ animationDelay: `${i * 50}ms` }}>
-                  <MerchantMark name={x.name} />
-                  <div className="mi">
-                    <b className="truncate">{x.name}</b>
-                    <small className="truncate">{cat ? cat.name : "Uncategorised"}{x.last ? ` · last ${fmtDate(x.last, { day: "numeric", month: "short" })}` : ""}</small>
-                    <span className="mbar" aria-hidden="true"><i style={{ width: `${Math.max(2, share)}%`, background: cat ? slotColor(cat.slot) : "var(--s0)" }} /></span>
-                  </div>
-                  <div className="mv">
-                    <b className="num">{m(x.total)}</b>
-                    <small>{share}% · {x.count} visit{x.count === 1 ? "" : "s"}{x.count > 1 ? ` · avg ${m(Math.round(x.total / x.count))}` : ""}</small>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-      {data.recurring.length > 0 && (
-        <section>
-          <div className="between section-label"><span>Recurring payments</span><Provenance kind="estimate" /></div>
-          <div className="list">
-            {data.recurring.map((r: any) => (
-              <div className="cell" key={r.merchantKey}>
-                <MerchantLogo merchant={r.merchant} className="tx-icon" fallback={<span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s4)" }}><Icon name="repeat" /></span>} />
-                <span className="grow"><span className="headline">{r.merchant}</span><span className="footnote muted" style={{ display: "block" }}>{r.cadence === "monthly" ? "Monthly" : "Weekly"} · seen {r.occurrences} times · next around {fmtDate(r.nextExpected)}</span></span>
-                <span className="tx-amount">{formatMoney(r.amountMinor, r.currency)}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
       {editBudget && <BudgetSheet onClose={() => setEditBudget(false)} />}
       {editCat && <CategorySheet category={editCat} onClose={() => setEditCat(null)} />}
     </>
+  );
+}
+
+/** What stands behind the month: its pace, the months before it, the shops and what comes back. Opens from the title. */
+function MonthSheet({ month, setMonth, onClose }: { month: string; setMonth: (m: string) => void; onClose: () => void }) {
+  const sheet = useSheetClose(onClose);
+  const { user, version, categories } = useApp();
+  const { data, error } = useLoad(() => api(`/budget?month=${month}`), [month, version]);
+  const s = data?.summary, m = (n: number) => formatMoney(n, s.currency);
+  return (
+    <Sheet closeRef={sheet.ref} title={`${fmtMonth(month)} in detail`} onClose={onClose} variant="plain" layer="month">
+      <div className="cs-top"><IconBtn icon="x" label="Close" onClick={() => sheet.dismiss()} /><span className="xp-title">{fmtMonth(month)}</span><span style={{ width: 44 }} aria-hidden="true" /></div>
+      {error && <p className="error">{error}</p>}
+      {!data && !error && <Skeleton h={300} />}
+      {data && <>
+        <div className="ms-two">
+          <div><small>Each day so far</small><b className="num">{m(s.dailyAverage)}</b></div>
+          {s.projected != null && <div><small>By the end, at this pace</small><b className="num">{m(s.projected)}</b></div>}
+        </div>
+        <h3 className="ms-h">Through the month</h3>
+        <div className="chart-draw"><LineChart unit={10 ** decimals(user.baseCurrency)} points={s.daily.map((d: any) => ({ label: fmtDate(d.date, { day: "numeric", month: "short" }), value: d.cumulative }))} cutoff={month === todayIso().slice(0, 7) ? s.daysElapsed - 1 : undefined}
+          format={m} reference={s.budget != null ? { value: s.budget, label: `Budget ${m(s.budget)}` } : undefined} color="var(--gold)" /></div>
+        <h3 className="ms-h">Month by month</h3>
+        <BarChart unit={10 ** decimals(user.baseCurrency)} bars={data.comparison.map((x: any) => ({ key: x.month, label: fmtMonthShort(x.month), value: x.spent, tip: `${fmtMonth(x.month)} · ${x.count} transactions` }))} format={m} selected={month} onSelect={setMonth} />
+        {s.merchants.length > 0 && <>
+          <h3 className="ms-h">Where you went most</h3>
+          <div>{s.merchants.map((x: any) => (
+            <div className="ms-row" key={x.key ?? x.name}><MerchantMark name={x.name} /><span className="grow" style={{ minWidth: 0 }}><b className="truncate">{x.name}</b><small className="truncate">{[categories.find((k) => k.id === x.categoryId)?.name, `${x.count} visit${x.count === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</small></span><b className="num">{m(x.total)}</b></div>
+          ))}</div>
+        </>}
+        {data.recurring.length > 0 && <>
+          <h3 className="ms-h">Comes back</h3>
+          <div>{data.recurring.map((x: any) => (
+            <div className="ms-row" key={x.merchantKey}><MerchantLogo merchant={x.merchant} className="tx-icon" fallback={<span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s4)" }}><Icon name="repeat" /></span>} /><span className="grow" style={{ minWidth: 0 }}><b className="truncate">{x.merchant}</b><small className="truncate">{x.cadence === "monthly" ? "Monthly" : "Weekly"}, next around {fmtDate(x.nextExpected, { day: "numeric", month: "short" })}</small></span><b className="num">{formatMoney(x.amountMinor, x.currency)}</b></div>
+          ))}</div>
+        </>}
+      </>}
+      <div style={{ height: 24 }} />
+    </Sheet>
   );
 }
 
@@ -252,54 +212,48 @@ function WorthLine({ amountMinor, from, w }: { amountMinor: number; from: string
 
 const STATUS: Record<string, [string, string]> = { received: ["verified", "Received"], partial: ["estimate", "Part received"], overdue: ["over", "Overdue"], expected: ["", "Expected"] };
 
-function Income() {
+function Income({ month }: { month: string }) {
   const { version, refresh, openTxn } = useApp();
   const { data, error } = useLoad(() => api("/income"), [version]);
   // Money added with the + that isn't tied to a source yet: it came in, so it is shown.
   const loose = (useLoad(() => api<{ transactions: Txn[] }>("/transactions?type=income"), [version]).data?.transactions ?? []).filter((t) => !t.incomeLinked);
+  const sum = useLoad(() => api(`/budget?month=${month}`), [month, version]).data as any;
   const [addSource, setAddSource] = useState(false);
   const [payment, setPayment] = useState<{ source: any; payment: any | null } | null>(null);
   if (error) return <p className="error">{error}</p>;
-  if (!data) return <Skeleton h={240} />;
+  if (!data || !sum) return <><Skeleton h={220} /><Skeleton h={160} /></>;
+  const c = sum.summary.currency, m = (n: number) => formatMoney(n, c), came = sum.cameIn as number, out = Math.max(0, sum.summary.spent as number), kept = came - out;
+  const here = loose.filter((t) => t.date.startsWith(month)), any = data.sources.length > 0 || loose.length > 0;
+  const due = data.sources.flatMap((s: any) => s.payments.filter((p: any) => p.status === "expected" && p.expectedDate).map((p: any) => ({ s, p }))).sort((a: any, b: any) => a.p.expectedDate.localeCompare(b.p.expectedDate))[0];
   async function removeSource(s: any) {
     if (!(await confirmAction({ title: `Delete “${s.name}”?`, message: "Its payment schedule and received amounts are deleted too.", confirm: "Delete Income", destructive: true }))) return;
     await api(`/income/sources/${s.id}`, { method: "DELETE" }); refresh(); toast("Income source deleted");
   }
   return (
     <>
-      <div className="stack" style={{ gap: 16 }} data-tour="income">
-      {data.totals.map((t: any) => (
-        <div className="grid-2" key={t.currency}>
-          {!!(t.scholarshipReceived || t.scholarshipOutstanding) && <div className="card stack" style={{ gap: 6 }}>
-            <div className="row" style={{ gap: 8 }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s7)", width: 30, height: 30 }}><Icon name="cap" /></span><span className="headline">Scholarships{data.totals.length > 1 ? ` in ${t.currency}` : ""}</span></div>
-            <div className="between" style={{ alignItems: "flex-end" }}>
-              <div><div className="footnote muted">Received</div><div className="hero" style={{ fontSize: 32, lineHeight: "38px" }}>{formatMoney(t.scholarshipReceived, t.currency)}</div></div>
-              <div style={{ textAlign: "right" }}><div className="footnote muted">Still expected</div><div className="headline num">{formatMoney(t.scholarshipOutstanding, t.currency)}</div></div>
-            </div>
-          </div>}
-          {!!(t.otherReceived || t.otherOutstanding || !(t.scholarshipReceived || t.scholarshipOutstanding)) && <div className="card stack" style={{ gap: 6 }}>
-            <div className="row" style={{ gap: 8 }}><span className="tx-icon soft" style={{ ["--tint" as any]: "var(--s3)", width: 30, height: 30 }}><Icon name="in" /></span><span className="headline">{data.sources.some((s: any) => s.kind === "scholarship") ? "Other income" : "Income"}{data.totals.length > 1 ? ` in ${t.currency}` : ""}</span></div>
-            <div className="between" style={{ alignItems: "flex-end" }}>
-              <div><div className="footnote muted">Received</div><div className="hero" style={{ fontSize: 32, lineHeight: "38px" }}>{formatMoney(t.otherReceived, t.currency)}</div></div>
-              <div style={{ textAlign: "right" }}><div className="footnote muted">Still expected</div><div className="headline num">{formatMoney(t.otherOutstanding, t.currency)}</div></div>
-            </div>
-          </div>}
+      <section className="inc-top" data-tour="income" aria-label="This month">
+        <span className="inc-k">{kept >= 0 ? "You kept" : "More went out than came in"}</span>
+        <div className="big-num num" style={{ ["--fit" as string]: fit(m(Math.abs(kept))) }}><CountUp id={`kept-${month}`} value={Math.abs(kept)} format={(v) => m(Math.round(v))} /></div>
+        <div className="inc-bar" aria-hidden="true">
+          <i className="out" style={{ flexGrow: Math.max(kept >= 0 ? out : came, 1) }} />
+          {kept !== 0 && <i className={kept > 0 ? "kept" : "past"} style={{ flexGrow: Math.max(Math.abs(kept), Math.max(came, out) * 0.02) }} />}
         </div>
-      ))}
-      {data.sources.length === 0 && loose.length === 0 && (
-        <div className="card"><Empty icon="in" title="No income recorded">
-          <p className="subhead">Add your pay, a client, a scholarship or money from family, with the dates you expect to be paid.</p>
-          <Btn className="btn small" onClick={() => setAddSource(true)}><Icon name="plus" />Add income</Btn>
-        </Empty></div>
-      )}
-      </div>
-      {loose.length > 0 && (
-        <section>
-          <div className="sec-head"><h2>Money in</h2>{data.sources.length === 0 && <Btn className="btn small" onClick={() => setAddSource(true)}><Icon name="plus" />Add a source</Btn>}</div>
-          <div className="panel" style={{ padding: "6px 10px" }}><div className="tx-list" style={{ margin: 0 }}>{loose.slice(0, 12).map((t) => <TxRow key={t.id} t={t} onClick={() => openTxn(t)} />)}</div></div>
-          <p className="footnote sky-note" style={{ padding: "8px 4px 0" }}>{data.sources.length ? "Tap one to say which source it came from." : "Paid regularly? Add it as a source to see what's still to come."}</p>
-        </section>
-      )}
+        <div className="between"><span className="inc-v"><small>Went out</small><b className="num">{m(out)}</b></span><span className="inc-v" style={{ textAlign: "right" }}><small>Came in</small><b className="num">{m(came)}</b></span></div>
+      </section>
+      <section>
+        <div className="sec-head"><h2>Where it comes from</h2><Btn className="btn small" onClick={() => setAddSource(true)}><Icon name="plus" />Add a source</Btn></div>
+        <div className="plane">
+          {here.map((t) => <TxRow key={t.id} t={t} onClick={() => openTxn(t)} />)}
+          {!any && <p className="plane-note">Your pay, a scholarship or money from family. Add it once, with the day it comes.</p>}
+          {any && here.length === 0 && data.sources.length === 0 && <p className="plane-note">Nothing came in this month.</p>}
+          {due ? (
+            <button className="tx nx" onClick={() => setPayment({ source: due.s, payment: due.p })}><span className="ic"><Icon name="calendar" /></span><span className="t"><b>{due.s.name}</b><small>Expected {fmtDate(due.p.expectedDate, { day: "numeric", month: "long" })}</small></span><span className="a"><b className="num">{formatMoney(due.p.expectedMinor, due.s.currency)}</b></span></button>
+          ) : data.sources.length === 0 && (
+            <button className="tx nx" onClick={() => setAddSource(true)}><span className="ic"><Icon name="calendar" /></span><span className="t"><b>The next one</b><small>Say when, and Safe to spend counts it</small></span><Icon name="chevron" className="chev" /></button>
+          )}
+        </div>
+        {here.length > 0 && data.sources.length > 0 && <p className="footnote sky-note" style={{ padding: "8px 4px 0" }}>Tap one to say which source it came from.</p>}
+      </section>
       {data.sources.length > 0 && <Notice>Only money marked as received is counted. Expected payments are a schedule, and refunds are never income.</Notice>}
       {data.sources.map((s: any) => {
         const [label, icon, slot] = KIND[s.kind] ?? KIND.other;
@@ -337,7 +291,6 @@ function Income() {
           </section>
         );
       })}
-      {data.sources.length > 0 && <Btn className="btn tinted block" onClick={() => setAddSource(true)}><Icon name="plus" />Add income source</Btn>}
       {addSource && <SourceSheet onClose={() => setAddSource(false)} />}
       {payment && <PaymentSheet {...payment} onClose={() => setPayment(null)} />}
     </>

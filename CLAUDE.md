@@ -31,6 +31,10 @@ result against every one of them before saying something is done.
      Looks live in `shared/cardThemes.ts`. People change theirs in "Card design" (`src/screens/CardDesign.tsx`): ready-made ones first, then
      only colour, foil and a new pattern. Keep it that small.
      Only the card in front moves (`live`).
+   - **Pages about money** (Budget, Income, Activity, Invest) share one look: the month or name as the title, one big number that answers
+     the question, one fine engraved picture (`Dial.tsx`, `DayStrip.tsx`, the chart with `engraved`), then a list with no box around it (`.plane`, which
+     is a quiet pane over the light sky). The month's menu (`MonthTitle.tsx`) holds what is needed less often. No wavy bars, no receipt for a payment.
+   - **A payment** shows the card it was paid with (`CardArt.tsx`), the shop, the amount, then plain lines.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.
    Press and hold darkens the page behind; it never blurs it.

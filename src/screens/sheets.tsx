@@ -1,23 +1,23 @@
 import { Btn, IconBtn, Select, SwitchRow, TextInput, DateField } from "../ui/controls.tsx";
 import { haptic } from "../ui/haptics.ts";
-import { deleteTxn } from "../ui/txnActions.tsx";
+import { canFile, deleteTxn, openCategory } from "../ui/txnActions.tsx";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Account, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { CURRENCIES, fromMinor } from "../../shared/money.ts";
 import { SAMPLE_MESSAGES } from "../../shared/sms.ts";
-import { fmtDate, formatMoney, slotColor, symbolOf, todayIso } from "../format.ts";
-import { txnAmount, txnCard, txnCategory, txnIcon } from "../ui/TxnRow.tsx";
+import { dayLabel, fit, fmtDate, formatMoney, slotColor, symbolOf, todayIso } from "../format.ts";
+import { txnAmount, txnCard, txnCategory } from "../ui/TxnRow.tsx";
 import { Field, Notice, Segmented, Sheet, toast, useLoad, useSheetClose, confirmAction } from "../ui/kit.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { DEFAULT_THEME } from "../../shared/cardThemes.ts";
 import { WalletCard } from "../ui/WalletCard.tsx";
 import { reducedMotion } from "../ui/spring.ts";
-import { GlassCard } from "@/components/liquid-glass/glass-card";
+import { CardArt } from "../ui/CardArt.tsx";
 import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 import { CategoryChips, Pill, PillSelect } from "../ui/Pills.tsx";
 import { BigNumber, Choices, DatePill, FormDelete, FormTop, PillInput } from "../ui/Form.tsx";
-import { currencyName } from "../ui/parts.tsx";
+import { currencyName, TxnMark } from "../ui/parts.tsx";
 import { Automation } from "./Automation.tsx";
 
 export const TYPES = [{ value: "expense", label: "Expense" }, { value: "refund", label: "Refund" }, { value: "income", label: "Money in" }, { value: "transfer", label: "Transfer" }, { value: "withdrawal", label: "Cash" }] as const;
@@ -28,7 +28,7 @@ const isCash = (t: Txn | null) => !!t && t.type === "transfer" && t.categoryKey 
 /** A transaction's details, and editing it. New ones start in AddSheet. */
 export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: boolean; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
-  const { accounts, categories, refresh } = useApp();
+  const { accounts, categories, refresh, openTxn } = useApp();
   const [mode, setMode] = useState<"view" | "edit">(edit ? "edit" : "view");
   const [showSms, setShowSms] = useState(false);
   const [f, setF] = useState({
@@ -43,6 +43,8 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
   const [busy, setBusy] = useState(false);
   const [sourceId, setSourceId] = useState("");
   const sources = useLoad(() => (t.type === "income" && !t.incomeLinked ? api("/income") : Promise.resolve({ sources: [] })), [t.id]);
+  // How often this shop came up in the same month.
+  const visits = useLoad(() => (t.type === "expense" && !edit ? api<{ transactions: Txn[] }>(`/transactions?type=expense&month=${t.date.slice(0, 7)}&q=${encodeURIComponent(t.merchant)}`) : Promise.resolve({ transactions: [] })), [t.id]).data?.transactions.filter((x) => x.merchant === t.merchant && x.currency === t.currency) ?? [];
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   const cats = categories.filter((c) => (f.type === "transfer" ? c.kind === "transfer" : c.kind === "expense"));
   const cash = f.type === "withdrawal";
@@ -86,7 +88,6 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
   // Only what the header doesn't already say: when, what paid, how the bank wrote it, your note, and
   // where it came from (the original bank message opens in place). Edit and Delete are in the bar below.
   if (mode === "view") {
-    const tint = t.type === "income" || t.type === "refund" ? "var(--positive)" : slotColor(t.type === "transfer" ? 0 : t.categorySlot);
     const notCounted = isCash(t) ? "Cash withdrawal · not counted as spending" : t.type === "transfer" ? "Moved · not counted as spending" : null;
     const acct = accounts.find((x) => x.id === t.accountId);
     const inflow = t.type === "income" || t.type === "refund";
@@ -95,69 +96,41 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
     const paidSub = t.type === "transfer" ? "Moved between your accounts" : t.last4 ? `•••• ${t.last4}` : acct ? acct.currency : null;
     return (
       <Sheet closeRef={sheet.ref} title={`${t.merchant} details`} onClose={onClose} variant="plain" layer="transaction">
-        <div className="cs-top">
-          <IconBtn icon="back" label="Close" onClick={() => sheet.dismiss()} />
-          <div className="cs-month"><span>{fmtDate(t.date, { day: "numeric", month: "short", year: "numeric" })}</span></div>
-          <span style={{ width: 44 }} aria-hidden="true" />
+        <CardArt account={acct} />
+        <div className="cs-top td-top">
+          <IconBtn icon="x" label="Close" onClick={() => sheet.dismiss()} />
+          <IconBtn icon="pencil" label="Edit transaction" onClick={() => setMode("edit")} />
         </div>
 
         <section className="td-hero">
-          <MerchantLogo merchant={t.merchant} className="td-ic" fallback={<span className="td-ic" style={{ ["--tint" as any]: tint }}><Icon name={txnIcon(t)} /></span>} />
+          <TxnMark t={t} className="td-ic" />
+          <div className={`td-amt num ${inflow ? "pos" : ""}`} style={{ ["--fit" as string]: fit(txnAmount(t), 9) }}>{t.type === "expense" ? formatMoney(t.amountMinor, t.currency) : txnAmount(t)}</div>
           <div className="td-name">{t.merchant}</div>
-          <div className={`td-amt num ${inflow ? "pos" : ""}`}>{txnAmount(t)}</div>
-          <div className="row" style={{ gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
-            {t.type !== "income" && <span className="badge" style={{ background: "rgba(23,34,31,.06)", color: "var(--ink-2)" }}>{txnCategory(t)}</span>}
+          <div className="td-when num">{dayLabel(t.date).replace("Upcoming · ", "")}{t.time ? `, ${t.time.slice(0, 5)}` : ""}{t.tz ? ` ${t.tz}` : ""}</div>
+          {(notCounted || t.needsReview || t.recurring || t.dateInferred) && <div className="row" style={{ gap: 6, justifyContent: "center", flexWrap: "wrap", marginTop: 6 }}>
             {notCounted && <span className="badge">{notCounted}</span>}
             {t.needsReview && <span className="badge estimate">Needs review</span>}
-            {t.recurring && <span className="badge">Recurring</span>}
-          </div>
+            {t.recurring && <span className="badge">Comes back</span>}
+            {t.dateInferred && <span className="badge">Day assumed from the message</span>}
+          </div>}
         </section>
 
-        {/* The details, as Wallet shows them: no labels, each line led by what it is. Liquid glass,
-            tinted like the profile card. The date is in the pill above, so only the time is here. */}
-        <GlassCard material="tinted" className="td-info">
-          {paid && (
-            <div className="td-row">
-              <span className="td-lead"><Icon name={t.type === "transfer" ? "swap" : acct && acct.kind !== "card" ? "wallet" : "card"} /></span>
-              <span className="td-main"><b>{paid}</b>{paidSub && <small>{paidSub}</small>}</span>
-            </div>
-          )}
-          {(t.time || t.dateInferred) && (
-            <div className="td-row">
-              <span className="td-lead"><Icon name="clock" /></span>
-              <span className="td-main"><b className="num">{t.time ? t.time.slice(0, 5) : "Time not given"}</b><small>{[t.tz, t.dateInferred ? "Date assumed from the message" : null].filter(Boolean).join(" · ") || "Local time"}</small></span>
-            </div>
-          )}
-          {descriptor && (
-            <div className="td-row">
-              <span className="td-lead"><Icon name="receipt" /></span>
-              <span className="td-main"><b className="td-mono">{descriptor}</b><small>How your bank wrote it</small></span>
-            </div>
-          )}
-          {t.note && (
-            <div className="td-row">
-              <span className="td-lead"><Icon name="pencil" /></span>
-              <span className="td-main"><b className="td-note">{t.note}</b></span>
-            </div>
-          )}
+        <div className="td-info">
+          {t.type !== "income" && (canFile(t)
+            ? <button className="td-kv" onClick={() => openCategory(t)}><span>Category</span><b><i className="td-dot" style={{ background: slotColor(t.categorySlot) }} /><span className="truncate">{txnCategory(t).replace("Refund · ", "")}</span><Icon name="chevron" className="chev" /></b></button>
+            : <div className="td-kv"><span>Category</span><b><span className="truncate">{txnCategory(t)}</span></b></div>)}
+          {paid && <div className="td-kv"><span>{t.type === "transfer" ? "Moved" : inflow ? "Into" : "Paid with"}</span><b className="num"><span className="truncate">{paid}</span>{t.type !== "transfer" && t.last4 ? <span>•• {t.last4}</span> : null}</b></div>}
+          {t.type === "expense" && <div className="td-kv"><span>{t.date.slice(0, 7) === todayIso().slice(0, 7) ? "This month" : fmtDate(t.date, { month: "long" })}</span><b className="num">{visits.length ? `${visits.length} ${visits.length === 1 ? "visit" : "visits"}, ${formatMoney(visits.reduce((n, x) => n + x.amountMinor, 0), t.currency)}` : ""}</b></div>}
+          {descriptor && <div className="td-kv"><span>On the bank's list</span><b className="td-mono"><span className="truncate">{descriptor}</span></b></div>}
+          {t.note && <div className="td-kv wrap"><span>Note</span><b>{t.note}</b></div>}
           {t.rawSms ? (
-            <button className="td-row td-source" aria-expanded={showSms} onClick={(e) => {
+            <button className="td-kv" aria-expanded={showSms} onClick={(e) => {
               const opening = !showSms; setShowSms(opening);
-              // Once it has opened, bring the whole message into view above the Edit bar.
               if (opening) { const box = (e.currentTarget.parentElement as HTMLElement | null)?.querySelector(".td-bubble"); setTimeout(() => box?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "nearest" }), 300); }
-            }}>
-              <span className="td-lead"><Icon name="chat" /></span>
-              <span className="td-main"><b>{t.source === "wallet" ? "From Apple Wallet" : "From a bank message"}</b><small>{showSms ? "Tap to hide it" : "Tap to read the original"}</small></span>
-              <Icon name="chevron" className={`chev ${showSms ? "open" : ""}`} />
-            </button>
-          ) : (
-            <div className="td-row">
-              <span className="td-lead"><Icon name="user" /></span>
-              <span className="td-main"><b>{t.source === "manual" ? "Added by you" : t.source === "wallet" ? "From Apple Wallet" : "From a bank message"}</b></span>
-            </div>
-          )}
+            }}><span>{t.source === "wallet" ? "From Apple Wallet" : "From a bank message"}</span><b>{showSms ? "Hide it" : "Read it"}<Icon name="chevron" className={`chev ${showSms ? "open" : ""}`} /></b></button>
+          ) : <div className="td-kv"><span>Added</span><b>{t.source === "manual" ? "By you" : t.source === "wallet" ? "From Apple Wallet" : "From a bank message"}</b></div>}
           {t.rawSms && <div className={`td-sms ${showSms ? "open" : ""}`} aria-hidden={!showSms}><div><p className="td-bubble">{t.rawSms}</p></div></div>}
-        </GlassCard>
+        </div>
 
         {t.type === "income" && !t.incomeLinked && (sources.data?.sources.length ?? 0) > 0 && (
           <div className="card stack">
@@ -172,11 +145,11 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
           </div>
         )}
         {error && <p className="error" role="alert">{error}</p>}
-        <div style={{ height: 70 }} />
-        <div className="cs-bar">
-          <Btn className="primary sheet-go" onClick={() => setMode("edit")}><Icon name="pencil" />Edit transaction</Btn>
-          <IconBtn className="sheet-more del" icon="trash" label="Delete transaction" onClick={remove} />
+        <div className="td-acts">
+          <Btn className="btn small" onClick={() => { sheet.dismiss(); setTimeout(() => openTxn(t, { copy: true }), 320); }}><Icon name="repeat" />Add it again</Btn>
+          <Btn className="btn small danger" aria-label="Delete transaction" onClick={remove}><Icon name="trash" />Delete</Btn>
         </div>
+        <div style={{ height: 8 }} />
       </Sheet>
     );
   }
@@ -185,7 +158,7 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
   // One centred column of pills, as in the plan sheet: what kind, how much, where, when, which
   // wallet and currency, then the category as chips. Every pill opens the platform's own picker.
   const today = todayIso();
-  const dayLabel = f.date === today ? "Today" : f.date === addDay(today, -1) ? "Yesterday" : fmtDate(f.date, { day: "numeric", month: "short" });
+  const dayText = f.date === today ? "Today" : f.date === addDay(today, -1) ? "Yesterday" : fmtDate(f.date, { day: "numeric", month: "short" });
   const acctOptions = [{ value: "", label: cash ? "Withdrawn from…" : f.type === "transfer" ? "From…" : f.type === "income" || f.type === "refund" ? "Into…" : "Paid with…" },
     ...accounts.map((a) => ({ value: String(a.id), label: `${a.name}${a.last4 ? ` ••${a.last4}` : ""}` }))];
   return (
@@ -208,7 +181,7 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
       </div>
 
       <div className="xp-pills">
-        <Pill icon="calendar" label={`${dayLabel}${f.time ? ` · ${f.time}` : ""}`} className="xp-dates">
+        <Pill icon="calendar" label={`${dayText}${f.time ? ` · ${f.time}` : ""}`} className="xp-dates">
           <input type="date" className="xp-date" value={f.date} aria-label="Date" onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} />
           <input type="time" className="xp-date" value={f.time} aria-label={`Time${t.tz ? ` (${t.tz})` : ""}`} onChange={set("time")} />
         </Pill>

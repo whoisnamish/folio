@@ -13,6 +13,11 @@ export interface News { id: string; features: Feature[]; lines: string[]; fixes:
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-27g", at: "2026-12-27T08:39:00.000Z",
+    lines: ["Budget is a gold dial: what's left, and how much a day", "Activity starts with your month, a line for each day", "A payment shows the card you paid with", "Income says how much you kept", "Invest has a full-width chart, and a line for each share"],
+    fixes: ["Bus payments show a bus, not a car"],
+  },
+  {
     id: "2026-12-27f", at: "2026-12-27T08:19:00.000Z",
     lines: ["Design your own card, in Cards", "Twelve ready-made designs to pick from", "Change the colour, foil and pattern"],
     fixes: [],

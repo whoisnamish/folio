@@ -101,7 +101,7 @@ export function TxnMark({ t, className = "ic", children }: { t: Txn; className?:
 }
 
 /** Tap opens it; swipe left deletes, swipe right changes the category, press and hold shows every action. `still` is a plain copy. */
-export function TxRow({ t, onClick, hide = false, still = false }: { t: Txn; onClick: () => void; hide?: boolean; still?: boolean }) {
+export function TxRow({ t, onClick, hide = false, still = false, bare = false }: { t: Txn; onClick: () => void; hide?: boolean; still?: boolean; /** Under a heading that already says the day: only what, where and how much. */ bare?: boolean }) {
   const { openTxn, refresh } = useApp();
   if (useHidden(t.id) && !still) return null;
   const inflow = t.type === "income" || t.type === "refund";
@@ -110,11 +110,11 @@ export function TxRow({ t, onClick, hide = false, still = false }: { t: Txn; onC
   const what = t.needsReview ? "Needs review" : t.type === "income" ? "Income" : t.type === "transfer" ? (t.transferName ? `To ${t.transferName}` : "Moved") : (t.categoryName ?? "Uncategorised").split(" / ")[0];
   const row = (
     <button type="button" className={`tx${justAdded(t.id) ? " tx-arrive" : ""}`} onClick={onClick}>
-      <TxnMark t={t}>{t.isNew && <i className="new" aria-label="New" />}</TxnMark>
-      <span className="t"><b>{t.merchant}</b><small>{fmtShort(t.date)} · {ride ?? where}</small></span>
+      <TxnMark t={t}>{!bare && t.isNew && <i className="new" aria-label="New" />}</TxnMark>
+      <span className="t"><b>{t.merchant}</b><small>{!bare && `${fmtShort(t.date)} · `}{ride ?? where}</small></span>
       <span className="a">
-        <b className={inflow ? "in" : ""}><Amt minor={t.amountMinor} ccy={t.currency} hide={hide} sign={inflow ? "+" : t.type === "transfer" ? undefined : "−"} /></b>
-        <small className={t.needsReview ? "pending" : ""}>{what}</small>
+        <b className={inflow ? "in" : ""}><Amt minor={t.amountMinor} ccy={t.currency} hide={hide} sign={inflow ? "+" : bare || t.type === "transfer" ? undefined : "−"} /></b>
+        {(!bare || t.needsReview || t.type === "transfer") && <small className={t.needsReview ? "pending" : ""}>{what}</small>}
       </span>
     </button>
   );

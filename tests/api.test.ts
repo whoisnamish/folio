@@ -837,3 +837,19 @@ test("profile photo: a small picture is kept and can be removed; anything else i
   assert.equal((await V("PATCH", "/me", { avatar: null })).status, 200);
   assert.equal((await V("GET", "/me")).body.user.avatar, null);
 });
+
+test("what came in this month counts payments in and income marked as received, once each", async () => {
+  const V = withIp(client(), "10.0.9.43");
+  await V("POST", "/auth/register", { email: "camein@example.com", name: "V", password: "came in pw 12", baseCurrency: "JPY" });
+  const came = async (m = "2026-10") => (await V("GET", `/budget?month=${m}`)).body.cameIn;
+  assert.equal(await came(), 0);
+  const t = (await V("POST", "/transactions", { type: "income", merchant: "Job", amount: "50000", date: "2026-10-05", currency: "JPY" })).body.transaction;
+  assert.equal(await came(), 50000);
+  const src = (await V("POST", "/income/sources", { kind: "part-time", name: "Job", currency: "JPY", recurrence: "none", amount: "50000", firstDate: "2026-10-05" })).body.id;
+  assert.equal((await V("POST", `/transactions/${t.id}/link-income`, { sourceId: src })).status, 200);
+  assert.equal(await came(), 50000, "linked to its source, it isn't counted twice");
+  await V("POST", "/income/payments", { sourceId: src, expected: "7000", received: "7000", receivedDate: "2026-10-20" });
+  assert.equal(await came(), 57000); assert.equal(await came("2026-11"), 0);
+  await V("POST", "/transactions", { type: "refund", merchant: "Shop", amount: "900", date: "2026-10-06", currency: "JPY" });
+  assert.equal(await came(), 57000, "a refund isn't income");
+});
