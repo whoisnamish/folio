@@ -71,6 +71,7 @@ result against every one of them before saying something is done.
 ## Working
 - **A new look is shown to the owner first**, as drawings in dark and light with a choice of ideas, and only the chosen one is built.
   A picture must explain itself: no clock dials, no bare lines, no page that is only text. The payment page with its card is the model.
+- **Never name a class like an advert** (`ad-…`, `ads`, `banner-…`, `sponsor`): ad blockers hide it. `tests/extras.test.ts` checks.
 - Plain words in the app and in replies. Look at every changed screen, dark and light, on a phone size, before finishing.
 - `npm test`, `npm run test:ui`, `npm run build`. Never put real card numbers, names, places or bank messages in the repo.
 - Pushing to `main` puts it live. Ask first.

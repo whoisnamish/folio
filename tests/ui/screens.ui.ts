@@ -120,7 +120,7 @@ async function phone(tab: string) {
   await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": "10.7.7.9" }, data: LOGIN });
   await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
   await page.goto(`${BASE}/#${tab}`); await page.reload(); await page.waitForSelector(".tx, .screen", { timeout: 15000 }); await sleep(2000);
-  await page.evaluate(() => { (window as any).taps = 0; addEventListener("click", (e) => { if (e.isTrusted && !(e.target as Element).closest(".ad-keys")) (window as any).taps++; }, true); });
+  await page.evaluate(() => { (window as any).taps = 0; addEventListener("click", (e) => { if (e.isTrusted && !(e.target as Element).closest(".nt-keys")) (window as any).taps++; }, true); });
   const cdp = await ctx.newCDPSession(page);
   const touch = (type: string, x: number, y: number) => cdp.send("Input.dispatchTouchEvent", { type: type as any, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
   const row = async () => { const r = page.locator(".sw").first(); await r.scrollIntoViewIfNeeded(); await sleep(300); const b = (await r.boundingBox())!; return { b, name: await r.locator(".t b").innerText(), y: b.y + b.height / 2 }; };
@@ -131,7 +131,7 @@ async function phone(tab: string) {
 test("adding an expense by hand takes two taps plus the amount, with no shop needed", async () => {
   const { page, ctx, taps } = await phone("home");
   await page.getByRole("button", { name: "Add a transaction" }).click();
-  await page.locator(".ad-keys").waitFor();
+  await page.locator(".nt-keys").waitFor();
   assert.ok(await page.getByRole("button", { name: ".", exact: true }).isDisabled(), "yen has no decimal point");
   assert.ok(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), "nothing to save yet");
   for (const k of ["4", "5", "7"]) await page.getByRole("button", { name: k, exact: true }).click();
@@ -148,8 +148,8 @@ test("on an iPhone (no vibration, haptics by a hidden switch) the + window stays
   const { page, ctx, row, touch } = await phone("activity");
   await ctx.addInitScript(() => { Object.defineProperty(Navigator.prototype, "vibrate", { value: undefined, configurable: true }); });
   await page.reload(); await page.locator(".sw").first().waitFor(); await sleep(2500);
-  await page.getByRole("button", { name: "Add a transaction" }).click(); await page.locator(".ad-keys").waitFor(); await sleep(500);
-  for (const k of ["1", "2", "8", "4"]) await page.locator(".ad-keys").getByRole("button", { name: k, exact: true }).click();
+  await page.getByRole("button", { name: "Add a transaction" }).click(); await page.locator(".nt-keys").waitFor(); await sleep(500);
+  for (const k of ["1", "2", "8", "4"]) await page.locator(".nt-keys").getByRole("button", { name: k, exact: true }).click();
   await sleep(500);
   assert.ok(await page.getByRole("button", { name: "Save ¥1,284" }).isVisible(), "still open, with every digit");
   await page.keyboard.press("Escape"); await sleep(700);
@@ -384,7 +384,7 @@ test("the sky holds still while the + window is open and drifts on after", async
   const sky = () => page.evaluate(() => getComputedStyle(document.querySelector(".clouds")!).animationPlayState);
   await page.locator("button.fab").tap(); await page.getByRole("group", { name: "Amount keypad" }).waitFor(); await sleep(2500);
   assert.equal(await sky(), "paused");
-  await page.getByRole("button", { name: "Lawson" }).or(page.locator(".ad-meta")).first().waitFor(); // the card and shops still arrive
+  await page.getByRole("button", { name: "Lawson" }).or(page.locator(".nt-meta")).first().waitFor(); // the card and shops still arrive
   await page.keyboard.press("Escape"); await sleep(3500);
   assert.equal(await sky(), "running");
   await ctx.close();
@@ -433,7 +433,7 @@ test("What's new plays once, says what was fixed, ends on its own, and Folio is 
   await box.getByText("You're all set").waitFor();
   await box.waitFor({ state: "detached", timeout: 5000 });
   assert.equal(await page.evaluate(() => location.hash), "#home");
-  await page.getByRole("button", { name: "Add a transaction" }).click(); await page.locator(".ad-keys").waitFor();
+  await page.getByRole("button", { name: "Add a transaction" }).click(); await page.locator(".nt-keys").waitFor();
   await ctx.close();
 });
 
@@ -607,7 +607,7 @@ test("a payment shows its card, what was paid and how often, and can be added ag
   assert.match(await s.innerText(), /Lawson[\s\S]*Category[\s\S]*\d+ visits?, [¥₹$]/);
   assert.ok(await page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>(".card-art canvas")!; return c.width > 400; }), "the card is drawn");
   await s.getByRole("button", { name: "Edit transaction" }).click(); await page.getByRole("button", { name: "Save changes" }).waitFor(); await page.getByRole("button", { name: "Close", exact: true }).click(); await s.waitFor({ state: "detached" });
-  await page.locator(".tx", { hasText: "Lawson" }).first().click(); await sleep(700); await s.getByRole("button", { name: "Add it again" }).click(); await page.locator(".ad-keys").waitFor();
+  await page.locator(".tx", { hasText: "Lawson" }).first().click(); await sleep(700); await s.getByRole("button", { name: "Add it again" }).click(); await page.locator(".nt-keys").waitFor();
   await ctx.close();
 });
 

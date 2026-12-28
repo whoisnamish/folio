@@ -299,7 +299,7 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
         </>
       )}
       {mode !== "auto" && (
-        <div className="ad-bar">
+        <div className="nt-bar">
           <Btn className="primary sheet-go" disabled={busy || example || (!fresh && !balances)} onClick={run}><Icon name="check" />{example ? "Only an example, not saved" : fresh ? `Import ${fresh} transaction${fresh === 1 ? "" : "s"}` : balances ? "Update balance" : items ? "Nothing new to import" : "Import"}</Btn>
         </div>
       )}

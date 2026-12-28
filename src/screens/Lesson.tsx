@@ -63,7 +63,7 @@ export function Lesson({ onClose }: { onClose: () => void }) {
           </motion.div>
         </AnimatePresence>
       </div>
-      <div className="ad-bar">
+      <div className="nt-bar">
         {last ? <Btn className="primary sheet-go" onClick={() => { sheet.dismiss(); setTimeout(() => openTxn("new"), 300); }}><Icon name="plus" />Add my first one</Btn>
           : <Btn className={`${ok ? "primary" : ""} sheet-go`} data-tap="lesson-next" onClick={next}>{ok ? "Next" : "Skip this one"}</Btn>}
       </div>

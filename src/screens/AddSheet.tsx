@@ -86,7 +86,7 @@ export default function AddPopover({ adding, setAdding }: { adding: Adding | nul
 
   // Pulled down past a third of its height, or flicked, it goes, as a sheet would. It follows the finger by transform alone.
   const pull = useRef<{ y: number; t: number; d: number } | null>(null);
-  const start = (e: React.TouchEvent) => { pull.current = win.current?.hasAttribute("data-tall") || (e.target as Element).closest(".ad-keys, .ad-line, input") ? null : { y: e.touches[0].clientY, t: performance.now(), d: 0 }; };
+  const start = (e: React.TouchEvent) => { pull.current = win.current?.hasAttribute("data-tall") || (e.target as Element).closest(".nt-keys, .nt-line, input") ? null : { y: e.touches[0].clientY, t: performance.now(), d: 0 }; };
   const move = (e: React.TouchEvent) => { const g = pull.current, el = win.current; if (!g || !el) return; g.d = Math.max(0, e.touches[0].clientY - g.y); if (g.d > 8) { el.style.transition = "none"; el.style.transform = `translate3d(0, ${g.d * 0.5}px, 0)`; } };
   const end = () => {
     const g = pull.current, el = win.current; pull.current = null; if (!g || !el) return;
@@ -226,7 +226,7 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
   const mixed = new Set(accounts.map((a) => a.currency)).size > 1;
   const currency = <PillSelect icon="globe" label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency, amount: decimals(currency) ? f.amount : f.amount.split(".")[0] })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />;
   return (
-    <div className={`ad ${typing && touch ? "typing" : ""}`}>
+    <div className={`nt ${typing && touch ? "typing" : ""}`}>
       <Segmented label="Type" value={f.type} onChange={pickType} options={kinds} />
       <div className="xp-hero">
         <div className="xp-amount num" role="status" aria-label={`Amount ${symbol}${shown}`}><span aria-hidden="true">{symbol}</span><i className={f.amount ? "" : "none"}><Odometer text={shown} /></i></div>
@@ -234,10 +234,10 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
           aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"} placeholder={f.type === "refund" ? "Who gave it back?" : cash ? "Cash withdrawal" : f.type === "transfer" ? "What for?" : f.type === "income" ? "Who paid you?" : "Where?"} />
       </div>
       {/* The places they said they go to: one tap instead of typing. */}
-      {f.type === "expense" && !!user.profile?.places?.length && <div className="ad-line ad-places" role="group" aria-label="Your places" data-no-pull>
+      {f.type === "expense" && !!user.profile?.places?.length && <div className="nt-line nt-places" role="group" aria-label="Your places" data-no-pull>
         {user.profile.places.map((p) => <button key={p} type="button" className="xp-pill" aria-pressed={f.merchant === p} onClick={() => { haptic("selection"); setF({ ...f, merchant: f.merchant === p ? "" : p }); }}><MerchantLogo merchant={p} fallback={null} />{p}</button>)}
       </div>}
-      {!rest ? <div className="ad-line" aria-hidden="true" /> : <div className={`ad-line ad-meta ad-in ${f.type === "transfer" ? "two" : ""}`} data-no-pull>
+      {!rest ? <div className="nt-line" aria-hidden="true" /> : <div className={`nt-line nt-meta nt-in ${f.type === "transfer" ? "two" : ""}`} data-no-pull>
         <button type="button" className="xp-pill" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" />Paste a message</button>
         {mixed && f.type !== "transfer" && currency}
         <PillSelect icon={f.type === "transfer" ? "swap" : "card"} label="Account" value={f.accountId} onChange={(accountId) => { chose.current = true; setF({ ...f, accountId }); }}
@@ -249,7 +249,7 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
         <button type="button" className="xp-pill" aria-expanded={note} onClick={() => setNote(!note)}><Icon name="note" />Note</button>
       </div>}
       {note && <input className="xp-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} onFocus={focusIn} onBlur={focusOut} onKeyDown={blur} enterKeyHint="done" placeholder="Add a note" aria-label="Note" maxLength={300} />}
-      <div className="ad-keys" role="group" aria-label="Amount keypad">
+      <div className="nt-keys" role="group" aria-label="Amount keypad">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map((k) => (
           <button type="button" key={k} onClick={() => key(k)} aria-label={k === "del" ? "Delete" : k} disabled={k === "." && !dec}>{k === "del" ? <Icon name="back" /> : k}</button>
         ))}

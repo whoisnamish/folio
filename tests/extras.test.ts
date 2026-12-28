@@ -79,3 +79,14 @@ test("an update is shown once to those who were here before it, and told about w
   assert.equal((await N("PATCH", "/me", { profile: { newsSeen: "9999" } })).body.user.news?.id, RELEASES[0].id, "only a real update can be seen");
   assert.equal((await N("PATCH", "/me", { profile: { newsSeen: RELEASES[0].id } })).body.user.news, null);
 });
+
+test("no class is named like an advert, or ad blockers hide it", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs"), src = new URL("../src/", import.meta.url);
+  const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.(css|tsx)$/.test(f));
+  assert.ok(files.length > 50);
+  for (const f of files) {
+    const text = readFileSync(new URL(f.replaceAll("\\", "/"), src), "utf8");
+    const names = f.endsWith(".css") ? [...text.matchAll(/\.([a-z][\w-]*)/gi)].map((m) => m[1]) : [...text.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`)/g)].flatMap((m) => (m[1] ?? m[2]).split(/[^\w-]+/));
+    assert.deepEqual(names.filter((n) => /^(ads?|advert\w*|banner|sponsor\w*|promo)(-|_|$)/i.test(n)), [], f);
+  }
+});

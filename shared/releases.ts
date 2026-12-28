@@ -13,6 +13,10 @@ export interface News { id: string; features: Feature[]; lines: string[]; fixes:
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-28a", at: "2026-12-28T16:20:00.000Z",
+    fixes: ["Paste a message, and a few other buttons, no longer vanish when you use an ad blocker"],
+  },
+  {
     id: "2026-12-27l", at: "2026-12-27T10:40:00.000Z",
     features: [{ film: "settings", title: "Settings, redrawn", line: "Every page shows what it's for. Automation counts what it caught this month.", brief: "see the new settings pages" }],
     lines: ["Pick light or dark by its picture", "See every device you're signed in on"],

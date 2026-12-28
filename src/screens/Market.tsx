@@ -121,7 +121,7 @@ export function MarketStock({ symbol, holding, onEdit, onClose }: { symbol: stri
         {spot != null && <div className="mk-range"><div className="between"><span>52-week low<b className="num">{plain(q.low52, "INR")}</b></span><span style={{ textAlign: "right" }}>52-week high<b className="num">{plain(q.high52, "INR")}</b></span></div><div className="mk-bar"><i style={{ left: `${spot}%` }} /></div></div>}
         {holding && <div className="cs-rows mk-own"><div><span>You own</span><b className="num">{holding.quantity} at {plain(holding.avgPrice, "INR")}</b></div>{holding.gain != null && <div><span>Your gain</span><b className={`num ${cls(holding.gain)}`}>{signed(holding.gain, "INR")}</b></div>}</div>}
         <p className="mk-foot">Data from NSE. For information only, not investment advice.</p>
-        <div className="ad-bar"><Btn className="primary sheet-go" onClick={() => setBuy(true)}><Icon name="plus" />{holding ? "Bought more" : "I own this"}</Btn>{onEdit && <IconBtn className="sheet-more" icon="pencil" label="Edit holding" onClick={onEdit} />}</div>
+        <div className="nt-bar"><Btn className="primary sheet-go" onClick={() => setBuy(true)}><Icon name="plus" />{holding ? "Bought more" : "I own this"}</Btn>{onEdit && <IconBtn className="sheet-more" icon="pencil" label="Edit holding" onClick={onEdit} />}</div>
       </>}
       {buy && q && <BuySheet symbol={symbol} price={q.last} holding={holding} onClose={() => { setBuy(false); }} />}
     </Sheet>
