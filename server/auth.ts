@@ -15,7 +15,7 @@ export interface User {
   id: number; email: string; name: string; base_currency: string; monthly_budget_minor: number | null;
   alert_threshold: number; last_reviewed_at: string; av_key_enc: string | null; avatar?: string | null; anthropic_key_enc: string | null;
   ingest_token_hash: string | null; ingest_last?: string | null; created_at: string; pass_hash: string; onboarded_at: string | null; tour_step: number;
-  tz?: string | null; email_proved?: number; ingest_wallet_hash?: string | null;
+  tz?: string | null; email_proved?: number; ingest_wallet_hash?: string | null; smart?: number;
   accent: string | null; profile: string | null; market_symbols: string | null; notify: string | null; emergency_goal?: string | null;
 }
 declare global { namespace Express { interface Request { user: User; sessionCreatedAt?: string } } }
@@ -96,6 +96,8 @@ export function publicUser(u: User) {
     alertThreshold: u.alert_threshold, lastReviewedAt: u.last_reviewed_at,
     hasIngestToken: !!(u.ingest_token_hash || u.ingest_wallet_hash), onboarded: !!u.onboarded_at, tourStep: u.tour_step ?? 0,
     accent: u.accent ?? "teal", profile: parseProfile(u.profile), avatar: u.avatar ?? null, news: newsFor(u.created_at, parseProfile(u.profile).newsSeen), notify: notifyPrefs(u.notify),
+    // Reading unknown messages with AI: null when this server has no key for it.
+    smart: process.env.AI_GATEWAY_API_KEY ? !!u.smart : null,
     marketSymbols: ((): string[] => { try { const v = JSON.parse(u.market_symbols ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })(),
   };
 }

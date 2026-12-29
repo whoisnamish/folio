@@ -38,6 +38,8 @@ export interface ParsedSms {
   /** A payment that failed and whose money came back. */
   reversed?: boolean;
   needsReview?: boolean;
+  /** Read by the AI, or from a wording it read before (server/services/smart.ts). */
+  smart?: boolean;
 }
 
 const CCY_WORD = "INR|JPY|USD|EUR|GBP|SGD|AED|AUD|CAD|CNY|KRW|THB|HKD|CHF|MYR|IDR|VND|NZD";
@@ -249,6 +251,13 @@ function findMerchant(text: string, isCredit: boolean): string | undefined {
     for (const x of text.matchAll(new RegExp(re.source, "gi"))) { const m = cleanMerchant(x[1]); if (m) return m; }
   }
   return undefined;
+}
+
+/** What the rules can say of a message they don't understand as a whole: when, which card, which bank. */
+export function facts(raw: string, near?: string) {
+  const d = findDate(raw, near), t = findTime(raw), last4 = findLast4(raw), instrument = findInstrument(raw);
+  const banks = BANKS.filter(([re]) => re.test(raw)).map(([, name]) => name), bank = banks[0] as string | undefined;
+  return { date: d?.date ?? near, time: t?.time, tz: t?.tz, dateInferred: !d, last4, instrument, bank, banks, paymentMethod: [bank, instrument, last4 ? `••${last4}` : undefined].filter(Boolean).join(" ") || undefined };
 }
 
 export function normaliseSms(text: string): string {

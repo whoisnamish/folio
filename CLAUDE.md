@@ -68,6 +68,11 @@ result against every one of them before saying something is done.
     notification (two new things or more). **A change in how a screen looks always gets a film too**: people must see the new look there,
     not only read about it. The 🎉 there is the owner's choice, not an icon.
 
+## AI
+- **The rules read first** (`shared/sms.ts`); AI (`server/services/smart.ts`) only reads what they can't, and only for people who turned it on.
+  It never sees passcodes or full card numbers, it never does a sum, and nothing it says counts unless the message holds it. What it reads is marked to check.
+- What it learns is kept as a wording (`shared/shapes.ts`), so the same kind of message isn't sent twice; a correction corrects the wording.
+
 ## Working
 - **A new look is shown to the owner first**, as drawings in dark and light with a choice of ideas, and only the chosen one is built.
   A picture must explain itself: no clock dials, no bare lines, no page that is only text. The payment page with its card is the model.

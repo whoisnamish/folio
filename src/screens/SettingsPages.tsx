@@ -226,15 +226,16 @@ function Password({ onClose }: { onClose: () => void }) {
 
 /* ---------- Privacy ---------- */
 function Privacy({ onClose, onExport, onDelete }: { onClose: () => void; onExport: () => void; onDelete: () => void }) {
-  const { accounts } = useApp(), [who, setWho] = useState(false);
+  const { accounts, user, setUser } = useApp(), [who, setWho] = useState(false);
   const mine = accounts.find((a) => a.kind === "card" && a.last4), c = mine ?? CARD_B, face = useMemo(() => cardLook(c.theme), [c.theme]);
+  async function setSmart(on: boolean) { haptic("selection"); setUser({ ...user, smart: on }); try { setUser((await api("/me", { method: "PATCH", body: { smart: on } })).user); } catch (e: any) { setUser(user); toast(e.message); } }
   if (who) return (
     <Frame title="Who helps run Folio" onClose={onClose} onBack={() => setWho(false)} ink>
       <div className="list rows2">
         <Row icon="globe" title="Vercel" sub="Runs Folio's server" /><Row icon="layers" title="Supabase" sub="Keeps the database. Every record is tied to your account" />
         <Row icon="swap" title="European Central Bank, NSE" sub="Give exchange rates (through Frankfurter) and share prices. Neither is told who you are" />
         <Row icon="trend" title="TradingView" sub="Draws market charts. It sees your device while a chart is open" />
-        <Row icon="key" title="Google" sub="Only if you sign in with it" /><Row icon="mail" title="Resend" sub="Sends password emails" /><Row icon="bell" title="Apple or Google" sub="Deliver notifications, if you turn them on" />
+        {user.smart != null && <Row icon="spark" title="Vercel AI Gateway, DeepSeek" sub="Reads messages Folio can't, only if you turn it on. It sees the shop, amount and a card's last digits, and goes only to companies that promise to keep nothing" />}<Row icon="key" title="Google" sub="Only if you sign in with it" /><Row icon="mail" title="Resend" sub="Sends password emails" /><Row icon="bell" title="Apple or Google" sub="Deliver notifications, if you turn them on" />
       </div>
     </Frame>
   );
@@ -246,6 +247,7 @@ function Privacy({ onClose, onExport, onDelete }: { onClose: () => void; onExpor
         <Row icon="chat" title="Bank texts are read, then masked" sub="Folio's server reads them and keeps them with the payment, card numbers hidden first" />
         <Row icon="lock" title="Your password is scrambled" sub="Nobody can read it, not even Folio" />
         <Row icon="trend" title="Prices never learn who you are" sub="Folio asks for rates and share prices itself" />
+        {user.smart != null && <div className="r"><span className="ri"><Icon name="spark" /></span><SwitchRow sub="Sends a message Folio can't read, with long numbers hidden" checked={user.smart} onChange={(v) => void setSmart(v)}>AI for new messages</SwitchRow></div>}
       </div>
       <div className="list rows2"><Row icon="info" title="Who helps run Folio" onClick={() => setWho(true)} /><Row icon="download" title="Download my data" onClick={onExport} /></div>
       <div className="sg-mid"><Btn className="btn danger" onClick={onDelete}><Icon name="trash" />Delete my account</Btn></div>

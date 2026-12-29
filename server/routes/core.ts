@@ -11,6 +11,7 @@ import { CURRENCIES, convertMinor, fromMinor, toMinor } from "../../shared/money
 import { identifyMerchant, merchantKey, plainMerchant, rideRoute } from "../../shared/merchants.js";
 import { safeToSpend } from "../services/safe.js";
 import { messagesFromFile, splitMessages, maskCards } from "../../shared/sms.js";
+import { smartLearn } from "../services/smart.js";
 import { categoryByKey, ensureWallet, fingerprint, findDuplicate, importMessages, previewMessages, resolveCategory, type IncomingSms } from "../services/ingest.js";
 import { homeInsights } from "../services/insights.js";
 import { liveRates } from "../services/fxlive.js";
@@ -114,6 +115,7 @@ core.patch("/me", h(async (req, res) => {
     if (list.some((x) => !SYMBOL_RE.test(x))) bad("One of those isn't a valid TradingView symbol.");
     await run("UPDATE users SET market_symbols=? WHERE id=?", JSON.stringify(list), u.id);
   }
+  if (typeof b.smart === "boolean") await run("UPDATE users SET smart=? WHERE id=?", b.smart ? 1 : 0, u.id);
   if (b.accent !== undefined) {
     if (!ACCENTS.some((a) => a.key === b.accent)) bad("Unknown colour.");
     await run("UPDATE users SET accent=? WHERE id=?", b.accent, u.id);
@@ -773,6 +775,7 @@ core.patch("/transactions/:id", h(async (req, res) => {
           f.categoryId, now(), req.user.id, f.key, prev.id, f.type)).changes;
     }
   });
+  await smartLearn(req.user.id, prev, f);
   res.json({ transaction: await oneTxn(prev.id, req.user), alsoUpdated: learned });
 }));
 core.delete("/transactions/:id", h(async (req, res) => {
@@ -784,6 +787,7 @@ core.delete("/transactions/:id", h(async (req, res) => {
     await run("DELETE FROM transactions WHERE id = ?", t.id);
     await moveCash(req.user.id, t, -1);
   });
+  await smartLearn(req.user.id, t, null);
   res.json({ ok: true });
 }));
 /** Record a money-in transaction as received income from one of the user's sources. */
@@ -816,7 +820,7 @@ function incoming(body: any): IncomingSms[] {
   if (msgs.length > 2000) bad("Import up to 2,000 messages at a time.");
   return msgs;
 }
-core.post("/sms/preview", h(async (req, res) => res.json({ items: await previewMessages(req.user.id, incoming(req.body)) })));
+core.post("/sms/preview", h(async (req, res) => res.json({ items: await previewMessages(req.user.id, incoming(req.body), req.body.read === true) })));
 core.post("/sms/import", h(async (req, res) => {
   const r = await importMessages(req.user.id, incoming(req.body));
   await afterImport(req.user, r, false);

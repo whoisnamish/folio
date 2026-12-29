@@ -6,6 +6,7 @@ import { merchantKey } from "../../shared/merchants.js";
 import { DEFAULT_CATEGORIES } from "../../shared/categories.js";
 import { today } from "./summary.js";
 import { moveCash } from "./cash.js";
+import { smartReads, type Smart } from "./smart.js";
 import { DEFAULT_THEME } from "../../shared/cardThemes.js";
 
 export interface IncomingSms { text: string; date?: string }
@@ -14,6 +15,8 @@ export interface PreviewItem {
   status: ItemStatus; reason?: string; parsed: ParsedSms;
   /** The message belongs to an entry typed in by hand, and is kept with it. */
   typed?: boolean;
+  /** Folio doesn't know this wording; asking the AI could settle it. */
+  open?: boolean;
   category?: string; account?: string; duplicateOfId?: number; transactionId?: number; balanceUpdated?: boolean;
 }
 
@@ -118,7 +121,7 @@ async function findTyped(userId: number, p: ParsedSms, accountId: number | undef
   return rows.filter((r) => !used.has(`typed:${r.id}`) && words(r.merchant).some((x) => said.has(x))).sort((a, b) => Number(b.date === p.date) - Number(a.date === p.date))[0];
 }
 interface Known { hashes: Set<string>; fps: Map<string, any[]> }
-async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>, known?: Known): Promise<PreviewItem & { hash: string; fp?: string }> {
+async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>, known?: Known, smart?: Smart): Promise<PreviewItem & { hash: string; fp?: string }> {
   let p = parseSms(msg.text, msg.date ?? today());
   const hash = smsHash(msg.text);
   if (p.reversed) {
@@ -128,7 +131,8 @@ async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>
     if (back.amountMinor && await get("SELECT 1 FROM transactions WHERE user_id = ? AND type = 'expense' AND amount_minor = ? AND currency = ? AND (?::bigint IS NULL OR account_id = ?) AND date BETWEEN ? AND ?",
       userId, back.amountMinor, back.currency!, acct?.id ?? null, acct?.id ?? null, new Date(Date.parse(back.date!) - 14 * 864e5).toISOString().slice(0, 10), back.date!)) p = back;
   }
-  if (p.class !== "transaction" && p.class !== "balance") return { status: "ignored", reason: p.reason, parsed: p, hash };
+  p = smart?.reads.get(hash) ?? p;
+  if (p.class !== "transaction" && p.class !== "balance") return { status: "ignored", reason: p.reason, parsed: p, hash, ...(smart?.open.has(hash) ? { open: true } : {}) };
 
   const account = await findAccount(userId, p);
   const accountLabel = account?.name ?? p.paymentMethod;
@@ -150,7 +154,8 @@ async function evaluate(userId: number, msg: IncomingSms, batchSeen: Set<string>
 /** Identity of a purchase within one paste: same fingerprint, time and balance afterwards. */
 const batchKey = (fp: string, p: ParsedSms) => `${fp}|${p.time ?? ""}|${p.balanceMinor ?? ""}|${p.ref ?? ""}`;
 
-export async function previewMessages(userId: number, msgs: IncomingSms[]): Promise<PreviewItem[]> {
+export async function previewMessages(userId: number, msgs: IncomingSms[], mayAsk = false): Promise<PreviewItem[]> {
+  const smart = await smartReads(userId, msgs, mayAsk);
   return reads.run(new Map(), async () => {
     const [hashRows, fpRows] = await Promise.all([
       all<{ h: string }>("SELECT sms_hash h FROM transactions WHERE user_id = ? AND sms_hash IS NOT NULL UNION ALL SELECT sms_hash FROM seen_sms WHERE user_id = ?", userId, userId),
@@ -161,7 +166,7 @@ export async function previewMessages(userId: number, msgs: IncomingSms[]): Prom
     const seen = new Set<string>();
     const out: PreviewItem[] = [];
     for (const m of msgs) {
-      const { hash, fp, ...item } = await evaluate(userId, m, seen, known);
+      const { hash, fp, ...item } = await evaluate(userId, m, seen, known, smart);
       seen.add(hash);
       if (fp && item.status === "new") seen.add(batchKey(fp, item.parsed));
       out.push(item);
@@ -171,11 +176,12 @@ export async function previewMessages(userId: number, msgs: IncomingSms[]): Prom
 }
 
 export async function importMessages(userId: number, msgs: IncomingSms[], source: "sms" | "ingest" = "sms") {
+  const smart = await smartReads(userId, msgs, true); // may wait for the model, so not inside the transaction below
   return await tx(async () => {
     const seen = new Set<string>();
     const items: PreviewItem[] = [];
     for (const m of msgs) {
-      const { hash, fp, ...item } = await evaluate(userId, m, seen);
+      const { hash, fp, ...item } = await evaluate(userId, m, seen, undefined, smart);
       seen.add(hash);
       const p = item.parsed;
       if (item.status === "balance") {

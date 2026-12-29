@@ -241,6 +241,15 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
     return () => clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, file, mode]);
+  // Messages Folio has never met: once the typing has stopped, they're read with AI, if the person turned that on.
+  const unread = !!items?.some((i) => i.open);
+  useEffect(() => {
+    if (!unread || !payload) return;
+    let gone = false;
+    const wait = setTimeout(() => api("/sms/preview", { body: { ...payload, read: true } }).then((r) => { if (!gone) setItems(r.items.map((i: any) => ({ ...i, open: false }))); }).catch(() => { if (!gone) setItems((x) => x?.map((i) => ({ ...i, open: false })) ?? null); }), 600);
+    return () => { gone = true; clearTimeout(wait); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unread, text, file, mode]);
 
   const fresh = items?.filter((i) => i.status === "new").length ?? 0, balances = items?.filter((i) => i.status === "balance").length ?? 0;
   const example = mode === "paste" && text === SAMPLE_MESSAGES.join("\n");
@@ -285,13 +294,13 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
           <div className="day-head between"><span>{items.length} message{items.length === 1 ? "" : "s"}</span><span>{fresh} new</span></div>
           <div className="panel" style={{ padding: "6px 10px" }}>
             {items.map((it, i) => {
-              const p = it.parsed, [cls, label] = STATUS[it.status], name = p.merchant?.name ?? (p.class === "balance" ? "Balance update" : p.class === "transaction" ? "Unknown shop" : "Not a transaction");
+              const p = it.parsed, [cls, label] = STATUS[it.status], name = p.merchant?.name ?? (p.class === "balance" ? "Balance update" : p.class === "transaction" ? "Unknown shop" : it.open ? "A new kind of message" : "Not a transaction");
               return (
                 <div className="tx" key={i} style={{ opacity: it.status === "new" || it.status === "balance" ? 1 : 0.55 }}>
                   <MerchantLogo merchant={name} className="ic" fallback={<span className="ic"><Icon name={p.class === "transaction" ? (p.type === "transfer" ? "swap" : "bag") : "chat"} /></span>} />
-                  <span className="t"><b>{name}</b><small>{it.reason ?? ([it.category, p.date && fmtDate(p.date), p.type === "transfer" && "not spending"].filter(Boolean).join(" · ") || "Bank message")}</small>
+                  <span className="t"><b>{name}</b><small>{it.open ? "Reading it\u2026" : it.reason ?? ([it.category, p.date && fmtDate(p.date), p.type === "transfer" && "not spending"].filter(Boolean).join(" · ") || "Bank message")}</small>
                     {p.balanceMinor != null && it.status !== "duplicate" && <small>Balance {formatMoney(p.balanceMinor, p.balanceCurrency)}</small>}</span>
-                  <span className="a">{p.amountMinor != null && <b>{formatMoney(p.amountMinor, p.currency)}</b>}<small className={cls === "estimate" ? "pending" : ""}>{label}</small></span>
+                  <span className="a">{p.amountMinor != null && <b>{formatMoney(p.amountMinor, p.currency)}</b>}<small className={cls === "estimate" ? "pending" : ""}>{it.open ? "" : p.smart && it.status === "new" ? "Read by AI" : label}</small></span>
                 </div>
               );
             })}
@@ -300,7 +309,7 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
       )}
       {mode !== "auto" && (
         <div className="nt-bar">
-          <Btn className="primary sheet-go" disabled={busy || example || (!fresh && !balances)} onClick={run}><Icon name="check" />{example ? "Only an example, not saved" : fresh ? `Import ${fresh} transaction${fresh === 1 ? "" : "s"}` : balances ? "Update balance" : items ? "Nothing new to import" : "Import"}</Btn>
+          <Btn className="primary sheet-go" disabled={busy || example || (!fresh && !balances)} onClick={run}><Icon name="check" />{example ? "Only an example, not saved" : fresh ? `Import ${fresh} transaction${fresh === 1 ? "" : "s"}` : balances ? "Update balance" : unread ? "Reading\u2026" : items ? "Nothing new to import" : "Import"}</Btn>
         </div>
       )}
     </Sheet>

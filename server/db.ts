@@ -153,13 +153,19 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS email_proved INTEGER NOT NULL DEFAULT
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ingest_wallet_hash TEXT;
 -- Names one press of Save, so sending it again after a lost reply adds nothing twice.
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS req_id TEXT;
+-- Reading unknown messages with AI: on only if the person says so, and what was learned from it (server/services/smart.ts).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS smart INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS smart_memory (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, key TEXT NOT NULL,
+  value TEXT NOT NULL, created_at TEXT COLLATE "C" NOT NULL, PRIMARY KEY(user_id, kind, key)
+);
 `;
 /**
  * Detects whether the newest schema change is already in place (one query on a warm database).
  * When adding to SCHEMA, write the change idempotently and point this check at it.
  */
-const SCHEMA_CHECK = "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.transactions') AND attname = 'req_id' AND NOT attisdropped) AS t";
-const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue", "password_resets", "plans"];
+const SCHEMA_CHECK = "SELECT to_regclass('public.smart_memory') IS NOT NULL AS t";
+const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue", "password_resets", "plans", "smart_memory"];
 /**
  * Supabase exposes the public schema through its Data API. Row-level security with no policies
  * blocks that API entirely; the app connects as the table owner, which RLS does not restrict.
