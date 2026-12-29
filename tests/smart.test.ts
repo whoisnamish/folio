@@ -53,7 +53,7 @@ test("a new kind of message is read, filed and marked for a check; the next one 
   assert.deepEqual([full.status, full.parsed.amountMinor, full.parsed.smart], ["new", 1250, true]);
   assert.equal((await p("POST", "/sms/import", { text: NEW })).body.imported, 1);
   assert.equal(sent.length, 1, "the import uses the answer it already has");
-  assert.equal(sent[0].providerOptions.gateway.zeroDataRetention, true);
+  assert.equal(sent[0].providerOptions.gateway.zeroDataRetention, true); assert.deepEqual(sent[0].providerOptions.gateway.only, ["vertex", "baseten", "modal"]);
   let t = (await p("GET", "/transactions")).body.transactions[0];
   assert.deepEqual([t.type, t.amountMinor, t.currency, t.date, t.categoryKey, t.needsReview], ["expense", 1250, "USD", "2026-12-03", "food", true]);
   answer = "down";

@@ -94,7 +94,7 @@ For hot reload while you work, run `npm run dev`. Run `npm test` for the tests.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | "Continue with Google". Redirect URI: `https://<your address>/api/auth/google/callback`. Without them the button is hidden. |
 | `DATABASE_CA` | No | The Supabase certificate, to verify the database's TLS |
 | `RESEND_API_KEY`, `MAIL_FROM` | For password reset | Sends reset links through [Resend](https://resend.com). `MAIL_FROM` is an address on a domain you've verified there, e.g. `Folio <hello@yourdomain.com>`. Without them "Forgot your password?" is hidden. |
-| `AI_GATEWAY_API_KEY` | For AI reading | A [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) key with paid credits. People can then switch on AI for messages Folio can't read; without it the switch is hidden. `FOLIO_AI_MODEL` picks another model (default `deepseek/deepseek-v4-flash`). Only providers that keep nothing are used. |
+| `AI_GATEWAY_API_KEY` | For AI reading | A [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) key with paid credits. People can then switch on AI for messages Folio can't read; without it the switch is hidden. `FOLIO_AI_MODEL` picks another model (default `deepseek/deepseek-v4.1-flash`). Only providers that keep nothing are used. |
 | `APP_URL` | No | The address used in emailed links. Defaults to the Vercel production address. |
 
 Folio creates its own tables on first run.

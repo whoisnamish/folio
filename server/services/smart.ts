@@ -16,7 +16,9 @@ import { smsHash, type IncomingSms } from "./ingest.js";
 import { today } from "./summary.js";
 
 const GATEWAY = "https://ai-gateway.vercel.sh/v1/chat/completions";
-const MODEL = () => process.env.FOLIO_AI_MODEL || "deepseek/deepseek-v4-flash";
+const MODEL = () => process.env.FOLIO_AI_MODEL || "deepseek/deepseek-v4.1-flash";
+/** Who may run the model: American companies whose promise to keep nothing is checked by an outside auditor (gateway list, December 2026). */
+const HOSTS = ["vertex", "baseten", "modal"];
 /** Set AI_GATEWAY_API_KEY on the server to offer it at all. */
 export const smartOffered = () => !!process.env.AI_GATEWAY_API_KEY;
 const PER_DAY = 60, AT_ONCE = 8, WAIT_MS = 9000;
@@ -56,11 +58,11 @@ async function ask(message: string): Promise<Answer | null> {
       method: "POST", signal: AbortSignal.timeout(WAIT_MS),
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.AI_GATEWAY_API_KEY}` },
       body: JSON.stringify({
-        model: MODEL(), temperature: 0, max_tokens: 1200, stream: false,
+        model: MODEL(), temperature: 0, max_tokens: 1200, stream: false, reasoning: { enabled: false },
         messages: [{ role: "system", content: PROMPT }, { role: "user", content: message }],
         response_format: { type: "json_schema", json_schema: { name: "payment", strict: true, schema: SCHEMA } },
         // Only companies that keep nothing and train on nothing. If none can take it, the message stays unread.
-        providerOptions: { gateway: { zeroDataRetention: true, disallowPromptTraining: true } },
+        providerOptions: { gateway: { only: HOSTS, zeroDataRetention: true, disallowPromptTraining: true } },
       }),
     });
     if (!res.ok) { console.error("smart reading:", res.status); return null; }
