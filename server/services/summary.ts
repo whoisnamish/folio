@@ -30,7 +30,7 @@ export async function rates(user: User): Promise<Record<string, number>> {
 export interface SpendRow { id: number; type: string; amount_minor: number; currency: string; date: string; merchant: string; merchant_key: string; category_id: number | null; account_id: number | null }
 
 /**
- * Spending for a date range in the base currency. Refunds reduce spending; transfers and money-in
+ * Spending for a date range in the base currency; of a payment shared with friends, only your own part. Refunds reduce spending; transfers and money-in
  * are excluded. Amounts in another currency are converted with the person's own rate when they set
  * one, otherwise with the live ECB reference rate; either way they count as an estimate. Only a
  * currency with no rate at all (the rate service unreachable and nothing cached) is left out.
@@ -38,7 +38,7 @@ export interface SpendRow { id: number; type: string; amount_minor: number; curr
 export async function spending(user: User, from: string, to: string, keep?: (r: SpendRow) => boolean) {
   const fx = await rates(user);
   const all_ = await all<SpendRow>(
-    "SELECT id,type,amount_minor,currency,date,merchant,merchant_key,category_id,account_id FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund')",
+    "SELECT id,type,amount_minor - shared_minor AS amount_minor,currency,date,merchant,merchant_key,category_id,account_id FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund')",
     user.id, from, to);
   const rows = keep ? all_.filter(keep) : all_;
   const missing = [...new Set(rows.map((r) => r.currency))].filter((c) => fx[c] == null);

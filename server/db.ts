@@ -159,13 +159,37 @@ CREATE TABLE IF NOT EXISTS smart_memory (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, key TEXT NOT NULL,
   value TEXT NOT NULL, created_at TEXT COLLATE "C" NOT NULL, PRIMARY KEY(user_id, kind, key)
 );
+-- Payments shared with friends (server/services/splits.ts). A part with no friend is your own; a split with no payer was paid by you.
+CREATE TABLE IF NOT EXISTS friends (
+  id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, slot INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT COLLATE "C" NOT NULL
+);
+CREATE INDEX IF NOT EXISTS friends_user ON friends(user_id);
+CREATE TABLE IF NOT EXISTS splits (
+  id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  txn_id INTEGER UNIQUE REFERENCES transactions(id) ON DELETE CASCADE, name TEXT NOT NULL, merchant_key TEXT,
+  payer_id INTEGER REFERENCES friends(id) ON DELETE CASCADE, total_minor BIGINT NOT NULL, currency TEXT NOT NULL,
+  date TEXT COLLATE "C" NOT NULL, equal INTEGER NOT NULL DEFAULT 1, repeat TEXT NOT NULL DEFAULT 'once', created_at TEXT COLLATE "C" NOT NULL
+);
+CREATE INDEX IF NOT EXISTS splits_user ON splits(user_id, date);
+CREATE TABLE IF NOT EXISTS split_shares (
+  id SERIAL PRIMARY KEY, split_id INTEGER NOT NULL REFERENCES splits(id) ON DELETE CASCADE,
+  friend_id INTEGER REFERENCES friends(id) ON DELETE CASCADE, minor BIGINT NOT NULL, paid_minor BIGINT NOT NULL DEFAULT 0,
+  claimed_at TEXT COLLATE "C", link_hash TEXT UNIQUE, link_enc TEXT
+);
+CREATE INDEX IF NOT EXISTS split_shares_split ON split_shares(split_id);
+CREATE INDEX IF NOT EXISTS split_shares_friend ON split_shares(friend_id);
+-- The part of a payment that friends pay: left out of your own spending.
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS shared_minor BIGINT NOT NULL DEFAULT 0;
+-- How friends can pay you back, in your words ("PayPay: kabir-example").
+ALTER TABLE users ADD COLUMN IF NOT EXISTS pay_to TEXT;
 `;
 /**
  * Detects whether the newest schema change is already in place (one query on a warm database).
  * When adding to SCHEMA, write the change idempotently and point this check at it.
  */
-const SCHEMA_CHECK = "SELECT to_regclass('public.smart_memory') IS NOT NULL AS t";
-const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue", "password_resets", "plans", "smart_memory"];
+const SCHEMA_CHECK = "SELECT (to_regclass('public.smart_memory') IS NOT NULL AND to_regclass('public.split_shares') IS NOT NULL) AS t";
+const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue", "password_resets", "plans", "smart_memory", "friends", "splits", "split_shares"];
 /**
  * Supabase exposes the public schema through its Data API. Row-level security with no policies
  * blocks that API entirely; the app connects as the table owner, which RLS does not restrict.

@@ -15,7 +15,7 @@ export interface User {
   id: number; email: string; name: string; base_currency: string; monthly_budget_minor: number | null;
   alert_threshold: number; last_reviewed_at: string; av_key_enc: string | null; avatar?: string | null; anthropic_key_enc: string | null;
   ingest_token_hash: string | null; ingest_last?: string | null; created_at: string; pass_hash: string; onboarded_at: string | null; tour_step: number;
-  tz?: string | null; email_proved?: number; ingest_wallet_hash?: string | null; smart?: number;
+  tz?: string | null; email_proved?: number; ingest_wallet_hash?: string | null; smart?: number; pay_to?: string | null;
   accent: string | null; profile: string | null; market_symbols: string | null; notify: string | null; emergency_goal?: string | null;
 }
 declare global { namespace Express { interface Request { user: User; sessionCreatedAt?: string } } }

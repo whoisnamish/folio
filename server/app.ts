@@ -11,6 +11,7 @@ import { income } from "./routes/income.js";
 import { portfolio } from "./routes/portfolio.js";
 import { overview } from "./routes/overview.js";
 import { extras } from "./routes/extras.js";
+import { friends, share } from "./routes/friends.js";
 import { nse } from "./routes/nse.js";
 import { importMessages } from "./services/ingest.js";
 
@@ -102,6 +103,8 @@ app.get("/api/cron/notify", h(async (req, res) => {
   res.json(await scheduledRun(req.query.kind === "weekly" ? "weekly" : "daily"));
 }));
 
+app.use("/api", share); // a friend with a link has no account
+
 app.use("/api", requireUser);
 app.use("/api", (req, _res, next) => (req.method === "GET" ? reads.run(new Map(), next) : next()));
 // Every answer below is worked out on the clock of the phone that asked.
@@ -112,7 +115,7 @@ app.use("/api", (req, _res, next) => {
 app.post("/api/me/password", h(changePassword));
 app.get("/api/sessions", h(listSessions));
 app.delete("/api/sessions/:id", h(endSession));
-app.use("/api", core, income, portfolio, overview, extras, nse);
+app.use("/api", core, income, portfolio, overview, extras, friends, nse);
 app.use("/api", (_req, _res, next) => next(new HttpError(404, "Not found.")));
 
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

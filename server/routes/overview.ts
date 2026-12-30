@@ -43,7 +43,7 @@ overview.get("/overview", h(async (req, res) => {
   const point = (date: string, row: string, v: number) => { const k = `${date}|${row}`; points.set(k, (points.get(k) ?? 0) + v); };
 
   const tx = await all<any>(
-    `SELECT t.date, t.type, t.amount_minor, t.currency, t.category_id, t.income_payment_id, a.kind AS account_kind
+    `SELECT t.date, t.type, t.amount_minor - t.shared_minor AS amount_minor, t.currency, t.category_id, t.income_payment_id, a.kind AS account_kind
        FROM transactions t LEFT JOIN accounts a ON a.id = t.account_id
       WHERE t.user_id = ? AND t.date >= ? AND t.date <= ?`, u.id, from, to);
   for (const t of tx) {
