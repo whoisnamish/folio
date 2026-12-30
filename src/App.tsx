@@ -289,7 +289,7 @@ export function App() {
       else if (how?.copy) setAdding({ start: "expense", copy: t });
       else setTxn({ t, edit: !!how?.edit });
     },
-    openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openDesign: () => setDesign(true), openSplit: setSplit, openCard: setCard,
+    openImport: (text?: string) => setImporting({ text }), addExpense: (split?: boolean) => setAdding({ start: "expense", split }), openAccount: setAccount, openDesign: () => setDesign(true), openSplit: setSplit, openCard: setCard,
   }), [user, version, refresh, accounts, categories, go]);
 
   // Opening something over the page (the +, a sheet) doesn't draw the page again: it only listens to what it uses.
@@ -381,7 +381,7 @@ export function App() {
       <Suspense fallback={null}>
       {card && <CardSheet account={accounts.find((a) => a.id === card.id) ?? card} onClose={() => setCard(null)} />}
       {txn && <TxnSheet key={txn.t.id} txn={txn.t} edit={txn.edit} onClose={() => setTxn(null)} />}
-      {adding && !phone && <AddSheet start={adding.start} copy={adding.copy} onClose={() => setAdding(null)} />}
+      {adding && !phone && <AddSheet start={adding.start} copy={adding.copy} split={adding.split} onClose={() => setAdding(null)} />}
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
       {design && <CardDesign onClose={() => setDesign(false)} />}
       {split && <Split of={split} onClose={() => setSplit(null)} />}

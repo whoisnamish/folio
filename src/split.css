@@ -47,3 +47,6 @@ html[data-split] .app { opacity: 0; pointer-events: none; } .app { transition: o
 @media (forced-colors: active) { .fr-mark, .co-pane, .fr-line, .co-list { border: 1px solid ButtonBorder; } }
 .fr-in { width: 100%; border: 0; outline: none; background: none; padding: 0; font: 560 16px/1.4 var(--font); color: var(--ink); caret-color: var(--accent); } .fr-in::placeholder { color: var(--ink-3); font-weight: 450; } .fr-part { text-align: center; color: var(--ink-2); margin: 2px 0 18px; }
 html[data-split] .toast { bottom: calc(env(safe-area-inset-bottom) + 232px); }
+
+.fr-go { margin-top: 16px; } .cs-top .fr-pick { margin: 0; font: 600 18px/1.25 var(--font); letter-spacing: -0.015em; } .cs-top .fr-pick + span { width: 44px; } .fr-picks { margin-top: 10px; }
+.fr-ic.mlogo { overflow: hidden; background: #fff; } .fr-ic.mlogo img { width: 100%; height: 100%; object-fit: cover; } .fr-ic.mlogo.icon img, .fr-ic.mlogo.mark img { object-fit: contain; } .fr-ic.mark { color: var(--tint); background: color-mix(in srgb, var(--tint) 18%, transparent); }

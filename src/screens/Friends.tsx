@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { equalParts } from "../../shared/split.ts";
 import { fromMinor, toMinor } from "../../shared/money.ts";
-import { api } from "../api.ts";
+import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
 import { fit, fmtShort, formatMoney, symbolOf, todayIso } from "../format.ts";
 import { PageArt } from "../ui/CardArt.tsx";
@@ -11,6 +11,7 @@ import { BigNumber, DatePill, FormDelete, FormTop, PillInput } from "../ui/Form.
 import { FriendMark, leftOf, linkOf, real, send, words, type FriendRow, type FriendsData, type SplitOut } from "../ui/Friend.tsx";
 import { haptic } from "../ui/haptics.ts";
 import { Icon } from "../ui/Icon.tsx";
+import { TxnMark } from "../ui/parts.tsx";
 import { confirmAction, Sheet, Skeleton, toast, useLoad, useSheetClose } from "../ui/kit.tsx";
 import { PillSelect } from "../ui/Pills.tsx";
 
@@ -19,7 +20,7 @@ const between = (s: SplitOut, id: number) => { const p = s.payerId == null ? s.p
 const mineOpen = (s: SplitOut) => s.parts.filter((p) => (s.payerId == null) === (p.friendId != null)).reduce((n, p) => n + leftOf(p), 0);
 
 export function Friends() {
-  const { version, go, openSplit } = useApp();
+  const { version, go, openSplit, addExpense } = useApp(), [picking, setPicking] = useState(false);
   const { data: d, error } = useLoad(() => api<FriendsData>("/friends"), [version], { saved: "/friends" });
   const [who, setWho] = useState<number | null>(null), [paid, setPaid] = useState<SplitOut | "new" | null>(null), [more, setMore] = useState(false);
   const open = d?.friends.filter((f) => f.net.length) ?? [], square = d?.friends.filter((f) => !f.net.length) ?? [], friend = d?.friends.find((f) => f.id === who);
@@ -36,13 +37,14 @@ export function Friends() {
         {!all.length ? <section className="fr-none">
           <img className="fr-coin" src="/coin/split.webp" width={320} height={271} alt="" draggable={false} />
           <h2 className="art-say">Share a dinner, or the rent</h2>
-          <p>Open any payment and tap Split it. Each friend gets a message with their part.</p>
-          <Btn className="btn primary" onClick={() => go("activity")}>Pick a payment</Btn>
+          <p>Pick a payment and drop your friends on it. Each gets a message with their part.</p>
+          <Btn className="btn primary" onClick={() => setPicking(true)}>Split a payment</Btn>
         </section> : <section className="art-top inc" aria-label="Between you and your friends">
           <div className="big-num num" style={{ ["--fit" as string]: fit(formatMoney(big, d.currency), 9) }}>{open.length ? formatMoney(big, d.currency) : "All square"}</div>
           <b className="art-say">{!open.length ? "nobody owes anybody" : d.owedMinor ? "on its way back to you" : "you owe"}</b>
           {(d.owedMinor > 0 && d.oweMinor > 0) && <small className="num">and you owe {formatMoney(d.oweMinor, d.currency)}</small>}
           {(d.estimated || d.unconverted) && <small>{d.unconverted ? "Some of it is in money with no known rate" : "Other currencies at today's rate"}</small>}
+          <Btn className="btn small fr-go" onClick={() => setPicking(true)}><Icon name="split" />Split a payment</Btn>
         </section>}
 
         {open.length > 0 && <section className="plane rise" aria-label="Open">
@@ -67,9 +69,28 @@ export function Friends() {
           <PayTo value={d.payTo} />
         </section>}
       </>}
+      {picking && <PickPayment onNew={() => addExpense(true)} onPick={(txn) => openSplit({ txn })} onClose={() => setPicking(false)} />}
       {friend && d && <FriendSheet key={friend.id} f={friend} splits={all.filter((s) => between(s, friend.id))} onSplit={tap} onClose={() => setWho(null)} />}
       {paid && d && <FriendPaid was={paid === "new" ? null : paid} friends={d.friends} currency={d.currency} onClose={() => setPaid(null)} />}
     </div>
+  );
+}
+
+/** What to split: a payment from the last while, or one Folio doesn't have yet. */
+function PickPayment({ onNew, onPick, onClose }: { onNew: () => void; onPick: (t: Txn) => void; onClose: () => void }) {
+  const sheet = useSheetClose(onClose), { data, error } = useLoad(() => api<{ transactions: Txn[] }>("/transactions?type=expense"), []);
+  const list = data?.transactions.filter((t) => t.type === "expense" && !t.splitId).slice(0, 5);
+  /** The sheet leaves first, so nothing opens in the frames it moves in. */
+  const then = (f: () => void) => { haptic("selection"); sheet.dismiss(); setTimeout(f, 300); };
+  return (
+    <Sheet closeRef={sheet.ref} title="Split a payment" onClose={onClose} variant="plain">
+      <div className="cs-top"><IconBtn icon="x" label="Close" onClick={() => sheet.dismiss()} /><h2 className="fr-pick">What are you splitting?</h2><span /></div>
+      <div className="fr-picks">
+        <button className="fr-row" onClick={() => then(onNew)}><span className="fr-ic"><Icon name="plus" /></span><span><b>A new payment</b><small>Type the amount first</small></span></button>
+        {error ? <p className="error">{error}</p> : !list ? <Skeleton h={180} /> : list.map((t) => <button key={t.id} className="fr-row" onClick={() => then(() => onPick(t))}>
+          <TxnMark t={t} className="fr-ic" /><span><b>{t.merchant}</b><small>{fmtShort(t.date)}</small></span><em>{formatMoney(t.amountMinor, t.currency)}</em></button>)}
+      </div>
+    </Sheet>
   );
 }
 

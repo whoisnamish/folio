@@ -20,11 +20,11 @@ import { takeHandoff } from "../ui/prefs.ts";
 import { addDay } from "./sheets.tsx";
 import { ReceiptPhoto, type Photo } from "./ReceiptPhoto.tsx";
 
-export type Adding = { start: "expense" | "income" | "transfer"; copy?: Txn };
+export type Adding = { start: "expense" | "income" | "transfer"; copy?: Txn; /** Goes on to the coin once it is saved. */ split?: boolean };
 /** Slides up as a small card and can be pulled down or tapped away, like every other sheet. */
-export function AddSheet({ start, copy, onClose }: Adding & { onClose: () => void }) {
+export function AddSheet({ start, copy, split, onClose }: Adding & { onClose: () => void }) {
   const sheet = useSheetClose(onClose);
-  return <Sheet closeRef={sheet.ref} title="New transaction" onClose={onClose} variant="plain" layer="add"><AddForm start={start} copy={copy} done={() => sheet.dismiss()} /></Sheet>;
+  return <Sheet closeRef={sheet.ref} title="New transaction" onClose={onClose} variant="plain" layer="add"><AddForm start={start} copy={copy} split={split} done={() => sheet.dismiss()} /></Sheet>;
 }
 
 /**
@@ -101,7 +101,7 @@ export default function AddPopover({ adding, setAdding }: { adding: Adding | nul
       <div ref={win} data-glass-skip="" className={`add-pop ${open ? "open" : ""} ${open && settled ? "settled" : ""}`} role="dialog" aria-modal="true" aria-label="New transaction" tabIndex={-1} inert={!open}
         onTransitionEnd={(e) => { if (open && e.target === e.currentTarget && e.propertyName === "transform") setSettled(true); }}
         onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}>
-        {ready && <AddForm key={`${user.id}-${gen}-${last.current.start}-${last.current.copy?.id ?? ""}`} {...last.current} on={open} done={() => setAdding(null)} />}
+        {ready && <AddForm key={`${user.id}-${gen}-${last.current.start}-${last.current.copy?.id ?? ""}-${last.current.split ? "split" : ""}`} {...last.current} on={open} done={() => setAdding(null)} />}
       </div>
     </>, document.body)}
   </>);
@@ -115,9 +115,10 @@ function guardTaps(ms = 450) {
   setTimeout(() => { for (const k of kinds) removeEventListener(k, eat, true); }, ms);
 }
 
-function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; on?: boolean }) {
+function AddForm({ start, copy, split, done, on = true }: Adding & { done: () => void; on?: boolean }) {
   const sheet = { dismiss: done };
-  const { user, version, accounts, categories, refresh, openImport } = useApp();
+  const { user, version, accounts, categories, refresh, openImport, openSplit } = useApp();
+  const [share, setShare] = useState(!!split);
   const quick = useLoad(() => api<{ accountId: number | null }>("/quick"), [version]);
   const handed = useRef<string | null | undefined>(undefined);
   if (handed.current === undefined) handed.current = on ? takeHandoff("txn-account") : null;
@@ -193,7 +194,7 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
   const sum = (s: string) => formatMoney(toMinor(s, read!.currency)!, read!.currency).replace(/\.00$/, "");
 
   const cash = f.type === "withdrawal", spend = f.type === "expense" || f.type === "refund", dec = decimals(f.currency);
-  const amountOk = Number(f.amount) > 0;
+  const amountOk = Number(f.amount) > 0, sharing = share && f.type === "expense";
   const symbol = symbolOf(f.currency);
   const [whole, frac] = (f.amount || "0").split(".");
   const shown = Number(whole || 0).toLocaleString(f.currency === "INR" ? "en-IN" : "en-US") + (frac !== undefined ? `.${frac}` : "");
@@ -234,6 +235,7 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
     try {
       const { transaction: t } = await api("/transactions", { method: "POST", body });
       markAdded(t.id); haptic("success"); guardTaps(); refresh(); sheet.dismiss();
+      if (sharing) { setTimeout(() => openSplit({ txn: t }), 300); return; }
       toast(`${t.categoryKey === "cash" ? "Cash withdrawal" : t.merchant} · ${formatMoney(t.amountMinor, t.currency)} added`,
         { label: "Undo", onClick: () => { api(`/transactions/${t.id}`, { method: "DELETE" }).then(refresh).catch((e) => toast(e.message)); } }, 5000);
     } catch (e: any) {
@@ -289,6 +291,7 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
       {!rest ? <div className="nt-line" aria-hidden="true" /> : <div className={`nt-line nt-meta nt-in ${f.type === "transfer" ? "two" : ""}`} data-no-pull>
         {!photo && <button type="button" className="xp-pill" aria-label="Paste a message" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" />Paste</button>}
         {!paperUp && !copy && (f.type === "expense" || photo) && <button type="button" className="xp-pill" onClick={() => { if (photo) { setKeys(false); return; } void import("../receipt/index.ts").then((m) => m.getReady()).catch(() => {}); camera.current?.click(); }}><Icon name="camera" />{photo ? "See the photo" : "Receipt photo"}</button>}
+        {f.type === "expense" && <button type="button" className="xp-pill" aria-label="Split with friends" aria-pressed={share} onClick={() => { haptic("selection"); setShare(!share); }}><Icon name="users" />Split</button>}
         {mixed && f.type !== "transfer" && currency}
         <PillSelect icon={f.type === "transfer" ? "swap" : "card"} label="Account" value={f.accountId} onChange={(accountId) => { chose.current = true; setF({ ...f, accountId }); }}
           options={[{ value: "", label: f.type === "transfer" ? "From…" : f.type === "income" || f.type === "refund" ? "Into…" : "No card" }, ...acct]} />
@@ -306,7 +309,7 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
       </div>}
       {error && <p className="error" role="alert" style={{ textAlign: "center" }}>{error}</p>}
       {dup ? <Btn className="btn primary block" onClick={() => save(dup, true)}>Add it anyway</Btn>
-        : <Btn className="btn primary block" disabled={!amountOk || busy} onClick={() => save()}>{amountOk ? `Save ${symbol}${shown}` : "Save"}</Btn>}
+        : <Btn className="btn primary block" disabled={!amountOk || busy} onClick={() => save()}>{amountOk ? `${sharing ? "Split" : "Save"} ${symbol}${shown}` : sharing ? "Split" : "Save"}</Btn>}
       </>}
     </div>
   );

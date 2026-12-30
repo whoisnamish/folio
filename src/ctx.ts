@@ -17,7 +17,7 @@ export interface AppCtx {
   openCard: (a: Account) => void;
   openImport: (text?: string) => void;
   /** The add screen: amount first, everything on one page. */
-  addExpense: () => void;
+  addExpense: (split?: boolean) => void;
   openAccount: (a: Account | "new") => void;
   openDesign: () => void;
   /** The coin: share a payment out, or see who has paid. */

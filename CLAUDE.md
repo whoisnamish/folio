@@ -44,6 +44,7 @@ result against every one of them before saying something is done.
      nothing about how it looks. The window (`src/screens/Split.tsx`) has no page: the app steps aside and the coin lies on Home's sky. Paid is gold and nothing
      else is; friends have the cards' matte colours (`colours.ts`). Amounts are decided in `shares.ts` and always add up. A friend's link opens
      `src/screens/Shared.tsx`: no account, only their own part. Without 3D there is a plain list (`flat.ts`), which the UI tests use.
+     The ways in: Home's line (always there), "Split a payment" on Friends, the Split pill in the + window, and "Split it" on a payment.
    - **A payment** shows the card it was paid with (`CardArt.tsx`), the shop, the amount, then plain lines.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.

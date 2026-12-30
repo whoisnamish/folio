@@ -95,7 +95,7 @@ function OverviewScreen() {
       <div className="hello-actions">
         <PillSelect className="ccy-glass" align="end" label="Show amounts in" value={d.display} onChange={d.setShown} options={d.ccys.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}`, disabled: c !== user.baseCurrency && !d.rates?.rates[c] }))} face={<><Flag ccy={d.display} size={26} />{d.display}<Icon name="chevDown" /></>} />
         <Btn className="btn gray" onClick={() => openTxn("new-income")}><Icon name="in" />Add Income</Btn>
-        <Btn className="btn primary" onClick={addExpense}><Icon name="plus" />Add Expense</Btn>
+        <Btn className="btn primary" onClick={() => addExpense()}><Icon name="plus" />Add Expense</Btn>
       </div>
     </div>
   );
@@ -125,7 +125,7 @@ function OverviewScreen() {
     <div className="screen ov-grid">
       {hello}
       {data.safe && <SafeCard safe={data.safe} hide={d.hide} className="g12" />}
-      {data.friends && <FriendsLine of={data.friends} hide={d.hide} className="g12" />}
+      <FriendsLine of={data.friends ?? null} hide={d.hide} className="g12" />
       {user.profile?.focus && <SetupProgress hasCard={cards.length > 0} hasBudget={data.summary.budget != null} hasTxn={data.recent.length > 0} className="g12" />}
 
       <section className="panel g4 cards-panel rise d1" aria-label="Your cards" data-tour="cards">
@@ -377,7 +377,7 @@ function Cash() {
       {(data.recent.length === 0 || user.profile?.focus) && <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn={data.recent.length > 0} />}
 
       {data.safe && <SafeCard safe={data.safe} hide={d.hide} />}
-      {data.friends && <FriendsLine of={data.friends} hide={d.hide} />}
+      <FriendsLine of={data.friends ?? null} hide={d.hide} />
 
       <button className="budget-card rise d2" onClick={() => go("plan")} data-tour="budget">
         {s.budget != null ? <>
@@ -445,7 +445,7 @@ function SetupProgress({ hasCard, hasBudget, hasTxn, className = "" }: { hasCard
   const auto = pay === "apple" || pay === "text";
   const more = useLoad(async () => (focus ? { linked: auto ? await api("/automation").then((r) => r.sms.count + r.wallet.count > 0) : true, saved: focus === "save" ? await api("/goal").then((r) => (r.goal?.savedMinor ?? 0) > 0) : true, owns: focus === "invest" ? await api("/portfolio?quick=1").then((r) => (r.holdings ?? []).length > 0) : true } : null), [version, focus, auto]).data;
   if (push === null || (focus && !more)) return null;
-  const card = { done: hasCard, icon: "card", label: "Add your card", run: () => openAccount("new") }, txn = { done: hasTxn, icon: "plus", label: "Add your first payment", run: addExpense },
+  const card = { done: hasCard, icon: "card", label: "Add your card", run: () => openAccount("new") }, txn = { done: hasTxn, icon: "plus", label: "Add your first payment", run: () => addExpense() },
     budget = { done: hasBudget, icon: "pie", label: "Set a monthly budget", run: () => go("plan") }, bell = { done: push, icon: "bell", label: "Turn on notifications", run: () => { handOff("settings", "notify"); go("settings"); } };
   const link = { done: !!more?.linked, icon: pay === "text" ? "chat" : "phone", label: pay === "text" ? "Connect your bank texts" : "Connect Apple Pay", run: () => { handOff("settings", "automation"); go("settings"); } };
   const steps = !focus ? [card, txn, budget, bell]
