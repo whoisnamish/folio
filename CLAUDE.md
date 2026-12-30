@@ -37,7 +37,13 @@ result against every one of them before saying something is done.
      answers the question, then the rest. Budget, Income and Activity have a card's picture, moving a little and soft behind the words, behind the number (`PageArt` in `CardArt.tsx`), one plain bar
      under it, and spending as round icons with a ring for each kind. Lists have no box (`.plane`, a quiet pane over the light sky).
      Activity has the month as shop logos (`MonthLogos.tsx`); a tapped day turns the top into that day.
+     Days ahead (`src/screens/Ahead.tsx`, opened by Safe to spend and nowhere else on Home) answers with a day, then the coming weeks as a calendar:
+     covered, tight or not covered, bills as logos on their days. The sums are in `server/services/safe.ts`, for Home's line and the page alike.
      The owner turned down: receipts, wavy lines, a clock dial, a line for each day, a pocket, stacks of cards, shop bubbles.
+   - **Split with friends** is one engraved coin (`src/coin/`, three.js, loaded only when it's opened): the owner chose it and called it perfect, so change
+     nothing about how it looks. The window (`src/screens/Split.tsx`) has no page: the app steps aside and the coin lies on Home's sky. Paid is gold and nothing
+     else is; friends have the cards' matte colours (`colours.ts`). Amounts are decided in `shares.ts` and always add up. A friend's link opens
+     `src/screens/Shared.tsx`: no account, only their own part. Without 3D there is a plain list (`flat.ts`), which the UI tests use.
    - **A payment** shows the card it was paid with (`CardArt.tsx`), the shop, the amount, then plain lines.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.
@@ -72,6 +78,9 @@ result against every one of them before saying something is done.
 - **The rules read first** (`shared/sms.ts`); AI (`server/services/smart.ts`) only reads what they can't, and only for people who turned it on.
   It never sees passcodes or full card numbers, it never does a sum, and nothing it says counts unless the message holds it. What it reads is marked to check.
 - What it learns is kept as a wording (`shared/shapes.ts`), so the same kind of message isn't sent twice; a correction corrects the wording.
+
+- **Receipt photos need no AI** (`src/receipt/`, `shared/receipt.ts`): two small models find and read the lines on the device, in a worker,
+  and rules pick out the shop, the date and the total. The picture is never sent or kept. A total nothing on the paper confirms is marked to check.
 
 ## Working
 - **A new look is shown to the owner first**, as drawings in dark and light with a choice of ideas, and only the chosen one is built.

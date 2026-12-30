@@ -61,4 +61,5 @@ export interface Txn {
   merchant: string; rawDescriptor: string | null; categoryId: number | null; categoryKey: string | null; categoryName: string | null; categoryIcon: string | null; categorySlot: number | null; subcategory: string | null;
   accountId: number | null; accountName: string | null; last4: string | null; accountCurrency?: string | null; transferCurrency?: string | null; /** A foreign amount in the money of the account it left, or reached; null when no rate is known. */ accountMinor?: number | null; transferMinor?: number | null; transferAccountId: number | null; transferName: string | null; paymentMethod: string | null;
   note: string | null; source: string; needsReview: boolean; createdAt: string; isNew: boolean; recurring: boolean; rawSms: string | null; incomeLinked: boolean;
+  /** Shared with friends: the split, and how much of the amount is theirs. */ splitId?: number | null; sharedMinor?: number;
 }

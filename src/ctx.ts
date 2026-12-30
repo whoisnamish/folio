@@ -1,7 +1,8 @@
 import { createContext, useContext } from "react";
 import type { Account, Category, Txn, User } from "./api.ts";
+import type { SplitOf } from "./screens/Split.tsx";
 
-export type Tab = "home" | "activity" | "plan" | "invest" | "statements" | "cards" | "settings" | "market";
+export type Tab = "home" | "activity" | "plan" | "invest" | "statements" | "cards" | "settings" | "market" | "ahead" | "friends";
 export interface AppCtx {
   user: User; setUser: (u: User | null) => void;
   /** Bumped after any change so screens reload their data. */
@@ -19,6 +20,8 @@ export interface AppCtx {
   addExpense: () => void;
   openAccount: (a: Account | "new") => void;
   openDesign: () => void;
+  /** The coin: share a payment out, or see who has paid. */
+  openSplit: (s: SplitOf) => void;
 }
 export const Ctx = createContext<AppCtx>(null as any);
 export const useApp = () => useContext(Ctx);

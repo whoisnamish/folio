@@ -102,8 +102,8 @@ export const PAGE_LOOKS = {
   pay: { lines: "waves", press: "glow", colour: "forest", foil: "gold", seed: 410 },
   spent: { lines: "rosette", press: "dunes", colour: "navy", foil: "pearl", seed: 5527 },
 } satisfies Record<string, CardLook>;
-export type ArtPage = "budget" | "income" | "activity";
+export type ArtPage = "budget" | "income" | "activity" | "ahead";
 export function PageArt({ of }: { of: ArtPage }) {
-  const dark = useDark(), look = of === "income" ? PAGE_LOOKS.pay : of === "activity" ? PAGE_LOOKS.spent : dark ? PAGE_LOOKS.gold : PAGE_LOOKS.sand;
+  const dark = useDark(), look = of === "income" || of === "ahead" ? PAGE_LOOKS.pay : of === "activity" ? PAGE_LOOKS.spent : dark ? PAGE_LOOKS.gold : PAGE_LOOKS.sand;
   return <MovingArt key={of} look={look} seed={look.seed} className={`page-art ${of}`} y={of === "activity" ? 175 : 205} tall={of === "activity" ? 170 : 190} />;
 }

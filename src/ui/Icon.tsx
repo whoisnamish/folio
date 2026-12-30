@@ -4,7 +4,7 @@
  */
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Add01Icon, LaptopIcon, UmbrellaIcon, Wifi01Icon, Layers01Icon, Link01Icon, AiMagicIcon, Airplane01Icon, Alert02Icon, ArrowDataTransferHorizontalIcon, ArrowDown01Icon, ArrowDown02Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp01Icon, ArrowUp02Icon, ArrowUpRight01Icon, BankIcon, Book02Icon, Briefcase01Icon, BubbleChatIcon, Bus01Icon, Calendar03Icon, Camera01Icon, Cancel01Icon, Car01Icon, Cash01Icon, ChartIncreaseIcon, CheckmarkCircle02Icon, Clock01Icon, Coffee01Icon, Coins01Icon, Copy01Icon, CreditCardIcon, DashboardSquare01Icon, Delete02Icon, DollarCircleIcon, Download04Icon, EuroCircleIcon, FavouriteIcon, File02Icon, GiftIcon, Globe02Icon, HandIcon, HelpCircleIcon, Home03Icon, HourglassIcon, Image01Icon, InboxDownloadIcon, InboxIcon, InformationCircleIcon, Invoice01Icon, Key01Icon, LeftToRightListBulletIcon, Logout03Icon, Mail01Icon, MoneyBag02Icon, MoneyReceive01Icon, MoneySend01Icon, Moon02Icon, MoreHorizontalIcon, Mortarboard02Icon, NewsIcon, Note01Icon, Notification03Icon, PencilEdit02Icon, PercentIcon, PieChartIcon, Plant02Icon, PoundCircleIcon, PreferenceHorizontalIcon, RefreshIcon, RepeatIcon, Restaurant01Icon, Rocket01Icon, RupeeCircleIcon, Search01Icon, SecurityCheckIcon, SentIcon, Settings01Icon, Share03Icon, ShoppingBag02Icon, ShoppingBasket03Icon, SidebarLeftIcon, SmartPhone01Icon, SnowIcon, SparklesIcon, SquareLock02Icon, StarIcon, Store01Icon, Sun03Icon, TShirtIcon, Tag01Icon, Target02Icon, Tick02Icon, Train01Icon, Tv01Icon, PlayIcon, Undo02Icon, UserIcon, ViewIcon, ViewOffIcon, Wallet03Icon, YenCircleIcon, ZapIcon,
+  Add01Icon, UserGroupIcon, UserAdd01Icon, PieChart08Icon, LaptopIcon, UmbrellaIcon, Wifi01Icon, Layers01Icon, Link01Icon, AiMagicIcon, Airplane01Icon, Alert02Icon, ArrowDataTransferHorizontalIcon, ArrowDown01Icon, ArrowDown02Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp01Icon, ArrowUp02Icon, ArrowUpRight01Icon, BankIcon, Book02Icon, Briefcase01Icon, BubbleChatIcon, Bus01Icon, Calendar03Icon, Camera01Icon, Cancel01Icon, Car01Icon, Cash01Icon, ChartIncreaseIcon, CheckmarkCircle02Icon, Clock01Icon, Coffee01Icon, Coins01Icon, Copy01Icon, CreditCardIcon, DashboardSquare01Icon, Delete02Icon, DollarCircleIcon, Download04Icon, EuroCircleIcon, FavouriteIcon, File02Icon, GiftIcon, Globe02Icon, HandIcon, HelpCircleIcon, Home03Icon, HourglassIcon, Image01Icon, InboxDownloadIcon, InboxIcon, InformationCircleIcon, Invoice01Icon, Key01Icon, LeftToRightListBulletIcon, Logout03Icon, Mail01Icon, MoneyBag02Icon, MoneyReceive01Icon, MoneySend01Icon, Moon02Icon, MoreHorizontalIcon, Mortarboard02Icon, NewsIcon, Note01Icon, Notification03Icon, PencilEdit02Icon, PercentIcon, PieChartIcon, Plant02Icon, PoundCircleIcon, PreferenceHorizontalIcon, RefreshIcon, RepeatIcon, Restaurant01Icon, Rocket01Icon, RupeeCircleIcon, Search01Icon, SecurityCheckIcon, SentIcon, Settings01Icon, Share03Icon, ShoppingBag02Icon, ShoppingBasket03Icon, SidebarLeftIcon, SmartPhone01Icon, SnowIcon, SparklesIcon, SquareLock02Icon, StarIcon, Store01Icon, Sun03Icon, TShirtIcon, Tag01Icon, Target02Icon, Tick02Icon, Train01Icon, Tv01Icon, PlayIcon, Undo02Icon, UserIcon, ViewIcon, ViewOffIcon, Wallet03Icon, YenCircleIcon, ZapIcon,
 } from "@hugeicons/core-free-icons";
 
 const ICONS: Record<string, any> = {
@@ -20,6 +20,9 @@ const ICONS: Record<string, any> = {
   eye: ViewIcon,
   eyeOff: ViewOffIcon,
   user: UserIcon,
+  users: UserGroupIcon,
+  userAdd: UserAdd01Icon,
+  split: PieChart08Icon,
   lock: SquareLock02Icon,
   gift: GiftIcon,
   mail: Mail01Icon,

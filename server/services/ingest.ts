@@ -5,6 +5,7 @@ import { parseSms, normaliseSms, type ParsedSms } from "../../shared/sms.js";
 import { merchantKey } from "../../shared/merchants.js";
 import { DEFAULT_CATEGORIES } from "../../shared/categories.js";
 import { today } from "./summary.js";
+import { shareNewOnes } from "./splits.js";
 import { moveCash } from "./cash.js";
 import { smartReads, type Smart } from "./smart.js";
 import { DEFAULT_THEME } from "../../shared/cardThemes.js";
@@ -210,6 +211,7 @@ export async function importMessages(userId: number, msgs: IncomingSms[], source
       }
       items.push(item);
     }
+    if (items.some((i) => i.status === "new")) await shareNewOnes(userId);
     const recategorised = await rematchUncategorised(userId);
     const count = (s: ItemStatus) => items.filter((i) => i.status === s).length;
     return { items, imported: count("new"), duplicates: count("duplicate"), ignored: count("ignored"), balances: count("balance"), recategorised };

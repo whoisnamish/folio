@@ -52,6 +52,9 @@ before(async () => {
 // npx starts the server as a child of its own, so stop the whole group, not just npx.
 after(async () => { await browser?.close(); try { if (server?.pid) process.kill(-server.pid, "SIGTERM"); } catch { server?.kill(); } });
 
+/** Each test signs in from an address of its own, or the guard against too many tries would stop the later ones. */
+let visits = 0;
+const address = () => `10.7.8.${++visits}`;
 async function signedIn(width: number, height: number): Promise<{ page: Page; errors: string[] }> {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: "dark" });
   const page = await ctx.newPage();
@@ -59,7 +62,7 @@ async function signedIn(width: number, height: number): Promise<{ page: Page; er
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/GL Driver|WebGL|status of [45]\d\d/.test(m.text())) errors.push(m.text()); });
   await page.goto(BASE + "/");
-  await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": "10.7.7.8" }, data: LOGIN });
+  await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": address() }, data: LOGIN });
   await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
   return { page, errors };
 }
@@ -67,7 +70,7 @@ async function signedIn(width: number, height: number): Promise<{ page: Page; er
 for (const [label, w, h] of [["phone", 390, 844], ["small phone", 320, 640]] as const) {
   test(`every tab renders cleanly on a ${label}`, async () => {
     const { page, errors } = await signedIn(w, h);
-    for (const tab of ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market"]) {
+    for (const tab of ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market", "ahead"]) {
       errors.length = 0;
       await page.goto(`${BASE}/#${tab}`); await page.reload();
       await page.waitForSelector(".screen", { timeout: 15000 });
@@ -96,15 +99,19 @@ test("Home's budget card shows the real overspend, not ¥0", async () => {
   await page.context().close();
 });
 
-test("Safe to spend says one number, shows its sum in a small window, and Back closes that", async () => {
+test("Safe to spend says one number and opens the days ahead; a day tapped says what's left; its sum opens small, and Back closes that", async () => {
   const { page, errors } = await signedIn(390, 844);
   await page.goto(`${BASE}/#home`); await page.reload();
   const card = page.locator(".safe-card"); await card.waitFor({ timeout: 15000 });
   assert.match(await card.innerText(), /¥0\s+a day[\s\S]*budget is used up/, "far over budget, whatever the balance");
+  await card.click(); const top = page.locator(".ah-top"); await top.waitFor(); assert.equal(await page.evaluate(() => location.hash), "#ahead");
+  const days = page.locator("button.ah-d"), n = await days.count(); assert.ok(n >= 21 && n <= 35, `${n} days`);
+  await days.nth(3).click(); assert.match(await top.innerText(), /(left|short) on \d+ \w+/); await days.nth(3).click(); assert.match(await top.innerText(), /runs out|the least you'll have/);
   const how = page.locator("button.safe-how"); await how.waitFor({ timeout: 15000 }); await how.click();
   const pop = page.locator(".safe-pop"); await pop.getByText("In your accounts").waitFor(); await page.waitForTimeout(700);
   const box = (await pop.boundingBox())!; assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.height < 500, JSON.stringify(box));
-  await page.goBack(); await page.waitForTimeout(700); assert.equal(await page.locator(".safe-pop:visible").count(), 0);
+  await page.goBack(); await page.waitForTimeout(700); assert.equal(await page.locator(".safe-pop:visible").count(), 0); assert.equal(await top.count(), 1);
+  await page.getByRole("button", { name: "Back to Home" }).click(); await card.waitFor();
   assert.deepEqual(errors, []); await page.context().close();
 });
 
@@ -117,7 +124,7 @@ async function phone(tab: string) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark", hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   await page.goto(BASE + "/");
-  await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": "10.7.7.9" }, data: LOGIN });
+  await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": address() }, data: LOGIN });
   await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
   await page.goto(`${BASE}/#${tab}`); await page.reload(); await page.waitForSelector(".tx, .screen", { timeout: 15000 }); await sleep(2000);
   await page.evaluate(() => { (window as any).taps = 0; addEventListener("click", (e) => { if (e.isTrusted && !(e.target as Element).closest(".nt-keys")) (window as any).taps++; }, true); });
@@ -178,6 +185,30 @@ test("pasting a bank message is in sight on the add screen, with nothing to scro
   await paste.click(); await sleep(900);
   assert.equal(await taps(), 2);
   assert.ok(await page.locator("textarea").first().isVisible(), "somewhere to paste");
+  await ctx.close();
+});
+
+test("a photo of a receipt fills in the shop, the date and the total, lights them up on the paper, and saves", async () => {
+  const { page, ctx } = await phone("home");
+  // A made-up receipt, photographed a little askew.
+  const day = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10), shot = await ctx.newPage(); await shot.setViewportSize({ width: 800, height: 900 });
+  await shot.setContent(`<body style="margin:0;background:#4a3a2c;display:grid;place-items:center;height:900px;font:24px monospace"><div style="background:#f3f0e6;padding:30px;width:420px;transform:rotate(-4deg)"><h2 style="text-align:center">SAMPLE NOODLES</h2><p>${day} 12:31</p><p>Ramen set <span style="float:right">980</span></p><p>Dumplings <span style="float:right">460</span></p><h3>TOTAL <span style="float:right">JPY 1,440</span></h3><p>Cash <span style="float:right">2,000</span></p><p>Change <span style="float:right">560</span></p></div>`);
+  const picture = await shot.screenshot({ type: "jpeg", quality: 80 }); await shot.close();
+  const out: string[] = []; page.on("request", (r) => { if (r.method() !== "GET") out.push(r.url()); });
+  await page.getByRole("button", { name: "Add a transaction" }).click(); await page.getByRole("button", { name: "Receipt photo" }).waitFor();
+  await page.locator('.add-pop input[type="file"]').setInputFiles({ name: "receipt.jpg", mimeType: "image/jpeg", buffer: picture });
+  await page.locator(".rc-view.on").waitFor({ timeout: 40000 }); await sleep(900);
+  assert.deepEqual(out, [], "the picture is sent nowhere");
+  assert.equal(await page.locator(".rc-lit.on").count(), 3); assert.equal(await page.locator(".rc-found").innerText(), "Matches ¥2,000 paid, ¥560 change");
+  assert.match(await page.locator(".add-pop .xp-name").inputValue(), /SAMPLE NOODLES/i);
+  await page.getByRole("button", { name: "Save ¥1,440" }).click(); await page.getByText("¥1,440 added").first().waitFor();
+  const t = await page.evaluate(async () => (await (await fetch("/api/transactions")).json()).transactions.find((x: any) => x.amountMinor === 1440));
+  assert.deepEqual([t.date, t.time?.slice(0, 5), t.categoryKey, t.currency], [day, "12:31", "food", "JPY"]);
+  // One that isn't a receipt: said plainly, and the keypad is there.
+  await sleep(700); // a second tap on Save is ignored for a moment, and so would this one be
+  await page.getByRole("button", { name: "Add a transaction" }).click(); await sleep(700);
+  await page.locator('.add-pop input[type="file"]').setInputFiles("public/icons/" + (await import("node:fs")).readdirSync("public/icons").find((f) => f.endsWith(".png"))!);
+  await page.getByText(/couldn't/).waitFor({ timeout: 20000 }); assert.ok(await page.locator(".nt-keys").isVisible());
   await ctx.close();
 });
 
@@ -356,7 +387,7 @@ test("starting: shares ask nothing about payments; a goal and a budget are set f
 
 test("two people on one phone never see each other's cards, and an offline delete finishes later", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  const a = await ctx.newPage(), H = { "X-Folio": "1" }, call = (m: "post" | "patch" | "get", u: string, data?: unknown) => a.request[m](`${BASE}/api${u}`, { headers: H, data }).then((r) => r.json());
+  const a = await ctx.newPage(), H = { "X-Folio": "1", "X-Forwarded-For": address() }, call = (m: "post" | "patch" | "get", u: string, data?: unknown) => a.request[m](`${BASE}/api${u}`, { headers: H, data }).then((r) => r.json());
   await a.goto(BASE);
   const join = async (name: string) => { await call("post", "/auth/register", { email: `${name}@example.com`, name, password: "correct horse battery", baseCurrency: "JPY" }); await call("patch", "/me", { onboarded: true, profile: { setupDone: true, gesturesSeen: true } }); };
   await join("Second"); await call("post", "/auth/logout");
@@ -458,8 +489,8 @@ test("a pop-up darkens the page, holds it still, moves by scale and opacity, and
   const { page, ctx } = await phone("home"); await sleep(1500);
   const cdp = await ctx.newCDPSession(page), veil = () => page.evaluate(() => Number(getComputedStyle(document.querySelector(".pp-veil") ?? document.createElement("i")).opacity) || 0);
   const drag = async () => { const at = await page.evaluate(() => scrollY); await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 200, y: 700 }] }); for (let y = 680; y > 380; y -= 30) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 200, y }] }); await sleep(16); } await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(400); return (await page.evaluate(() => scrollY)) - at; };
-  for (const [open, role, min] of [[page.getByRole("button", { name: "See how", exact: true }), "dialog", 0.5], [page.getByRole("button", { name: /^Show balance in/ }), "menu", 0.2]] as const) {
-    await page.evaluate(() => scrollTo(0, 0)); await open.click(); const pane = page.locator(`.pp[role="${role}"]`); await pane.waitFor(); await sleep(500);
+  for (const [at, open, role, min] of [["ahead", page.getByRole("button", { name: "See how", exact: true }), "dialog", 0.5], ["home", page.getByRole("button", { name: /^Show balance in/ }), "menu", 0.2]] as const) {
+    await page.evaluate((t) => { location.hash = t; }, at); await open.waitFor(); await sleep(900); await page.evaluate(() => scrollTo(0, 0)); await open.click(); const pane = page.locator(`.pp[role="${role}"]`); await pane.waitFor(); await sleep(500);
     assert.ok((await veil()) >= min, `${role}: the page goes dark`);
     assert.deepEqual((await pane.evaluate((e) => getComputedStyle(e).transitionProperty)).split(", ").filter((p) => !["scale", "opacity"].includes(p)), []);
     assert.equal(await drag(), 0, `${role}: the page holds still`);
@@ -633,5 +664,28 @@ test("the month of logos: a tapped day turns the top and the list into that day,
   await page.waitForFunction(() => document.querySelectorAll(".page-art .pa.near").length === 2);
   const moves = () => page.evaluate(() => document.querySelector(".page-art")!.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
   assert.ok(await moves() >= 3, "the picture moves"); await page.evaluate(() => scrollTo(0, 700)); await sleep(500); assert.equal(await moves(), 0, "and rests out of sight");
+  await ctx.close();
+});
+
+test("split with friends: share a payment, send it, a friend says it's paid, and it all comes back", async () => {
+  const { page, ctx } = await phone("activity");
+  await page.locator(".tx").first().click(); await page.getByRole("button", { name: "Split it" }).click();
+  const win = page.getByRole("dialog", { name: /^Split / }); await win.waitFor();
+  for (const name of ["Mei", "Aarav"]) { await win.getByRole("button", { name: "Add", exact: true }).click(); await win.getByLabel("Your friend's name").fill(name); await win.getByRole("button", { name: "Done", exact: true }).click(); await win.locator("li", { hasText: name }).waitFor(); }
+  assert.equal(await win.locator("li").count(), 3);
+  await win.getByRole("button", { name: "Split with 2 friends" }).click();
+  // The message for each friend holds a link that opens only their own part, with no account.
+  await win.getByText(/^Hi Mei/).waitFor(); await win.getByRole("button", { name: "Not now" }).click(); await win.getByText(/^Hi Aarav/).waitFor(); await win.getByRole("button", { name: "Not now" }).click();
+  await win.getByRole("button", { name: "Mei paid me" }).waitFor();
+  const made = await page.evaluate(async () => { const s = (await (await fetch("/api/friends")).json()).splits[0], p = s.parts.find((x: any) => x.name === "Aarav"); const r = await fetch(`/api/splits/${s.id}/parts/${p.id}/link`, { method: "POST", headers: { "X-Folio": "1", "Content-Type": "application/json" }, body: "{}" }); return JSON.stringify(await r.json()); });
+  const token = made.match(/\/s\/([\w-]{24})/)?.[1] ?? made.match(/"token":"([\w-]{24})"/)?.[1]; assert.ok(token, made);
+  const other = await browser.newContext({ viewport: { width: 390, height: 844 } }), friend = await other.newPage(); await friend.goto(`${BASE}/s/${token}`);
+  await friend.getByText(/your part of/).waitFor(); assert.doesNotMatch(await friend.locator("body").innerText(), /Mei/);
+  await friend.getByRole("button", { name: /paid/ }).first().click(); await friend.getByText(/^paid, and/).waitFor(); await other.close();
+  // Paid, taken back, and paid again.
+  await win.getByRole("button", { name: "Mei paid me" }).click(); await page.getByRole("button", { name: "Undo" }).click(); await win.locator("li", { hasText: "Mei" }).getByText("not paid yet").waitFor();
+  await win.locator("li", { hasText: "Mei" }).getByRole("button").click(); await win.getByRole("button", { name: "Mei paid me" }).click(); await win.getByRole("button", { name: "Aarav paid me" }).click();
+  await win.getByText("all back with you").waitFor(); await win.getByRole("button", { name: "Done", exact: true }).click(); await win.waitFor({ state: "detached" });
+  await page.goto(`${BASE}/#friends`); await page.getByText("nobody owes anybody").waitFor(); assert.doesNotMatch(await page.locator(".screen").innerText(), /NaN|undefined/);
   await ctx.close();
 });

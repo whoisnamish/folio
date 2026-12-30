@@ -23,6 +23,8 @@ export function Search({ onClose }: { onClose: () => void }) {
     add: { label: "Add an expense", icon: "plus", keywords: ["new", "spent"], run: () => openTxn("new") }, income: { label: "Add income", icon: "in", keywords: ["salary", "money in"], run: () => openTxn("new-income") },
     paste: { label: "Paste a bank message", icon: "chat", keywords: ["import", "sms"], run: () => openImport() }, statements: { label: "Statements", icon: "doc", keywords: ["pdf", "download"], run: to("statements") },
     cards: { label: "All cards", icon: "card", keywords: ["accounts", "wallets"], run: to("cards") }, market: { label: "Market", icon: "trend", keywords: ["nifty", "nse", "stocks"], run: to("market") },
+    ahead: { label: "Days ahead", icon: "calendar", keywords: ["bills", "rent", "forecast", "safe to spend", "upcoming"], run: to("ahead") },
+    friends: { label: "Friends", icon: "users", keywords: ["split", "owe", "owes", "shared", "settle", "rent"], run: to("friends") },
     newcard: { label: "Add a card or account", icon: "wallet", keywords: ["bank"], run: () => openAccount("new") }, settings: { label: "Settings", icon: "gear", keywords: ["profile", "password", "theme", "dark"], run: to("settings") },
   };
   const layers = useMemo<GlassSearchLayer[]>(() => [

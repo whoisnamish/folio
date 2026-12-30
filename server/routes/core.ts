@@ -11,10 +11,13 @@ import { CURRENCIES, convertMinor, fromMinor, toMinor } from "../../shared/money
 import { identifyMerchant, merchantKey, plainMerchant, rideRoute } from "../../shared/merchants.js";
 import { safeToSpend } from "../services/safe.js";
 import { messagesFromFile, splitMessages, maskCards } from "../../shared/sms.js";
+import { DEFAULT_CATEGORIES } from "../../shared/categories.js";
 import { smartLearn } from "../services/smart.js";
 import { categoryByKey, ensureWallet, fingerprint, findDuplicate, importMessages, previewMessages, resolveCategory, type IncomingSms } from "../services/ingest.js";
 import { homeInsights } from "../services/insights.js";
 import { liveRates } from "../services/fxlive.js";
+import { friendsLine } from "../services/friends.js";
+import { followTxn, shareNewOnes } from "../services/splits.js";
 import { moveCash } from "../services/cash.js";
 import { tapTime } from "../zone.js";
 import { afterTransactions, isPushAddress, testPush, vapidKeys } from "../services/notify.js";
@@ -24,7 +27,7 @@ import { incomeSummary, monthComparison, monthIncome, monthSummary, rates, recur
 export const h = (fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response, next: NextFunction) =>
   Promise.resolve().then(() => fn(req, res)).catch(next);
 export const bad = (msg: string): never => { throw new HttpError(400, msg); };
-const ccy = (v: unknown) => (CURRENCIES.includes(String(v)) ? String(v) : bad("Unsupported currency."));
+export const ccy = (v: unknown) => (CURRENCIES.includes(String(v)) ? String(v) : bad("Unsupported currency."));
 /** A real calendar date (no 30 February), from 2000 up to a year ahead. */
 export const dateOk = (v: unknown) => {
   const s = String(v ?? "");
@@ -38,7 +41,7 @@ export const dateOk = (v: unknown) => {
 /** The date if it is a real one in range, or nothing: a bad date on a message is dropped, not saved. */
 const realDate = (v: unknown) => { try { return dateOk(String(v ?? "").slice(0, 10)); } catch { return undefined; } };
 const monthOf = (v: unknown) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(v ?? "")) ? String(v) : thisMonth());
-const amount = (v: unknown, currency: string) => {
+export const amount = (v: unknown, currency: string) => {
   // Only a number or a string: String([1]) would otherwise read an array as "1".
   if (typeof v !== "string" && typeof v !== "number") bad("Enter an amount greater than zero.");
   const m = toMinor(String(v), currency);
@@ -58,7 +61,7 @@ export const idOf = (v: unknown): number => {
   return Number(s) <= 2147483647 ? Number(s) : 0; // past what a row can be numbered: matches none
 };
 /** Row must belong to the signed-in user; anything else is reported as missing. */
-async function owned<T = any>(table: string, id: unknown, userId: number): Promise<T> {
+export async function owned<T = any>(table: string, id: unknown, userId: number): Promise<T> {
   const row = await get<T>(`SELECT * FROM ${table} WHERE id = ? AND user_id = ?`, idOf(id), userId);
   if (!row) throw new HttpError(404, "Not found.");
   return row;
@@ -363,6 +366,7 @@ core.get("/export", h(async (req, res) => {
   res.json({
     exportedAt: now(), user: publicUser(req.user), accounts: await t("accounts"), categories: await t("categories"), merchantRules: await t("merchant_rules"),
     transactions: await t("transactions"), fxRates: await t("fx_rates"), incomeSources: await t("income_sources"), incomePayments: await t("income_payments"), holdings: await t("holdings"), plans: await t("plans"),
+    friends: await t("friends"), splits: await t("splits"), splitShares: await all("SELECT p.id, p.split_id, p.friend_id, p.minor, p.paid_minor, p.claimed_at FROM split_shares p JOIN splits s ON s.id = p.split_id WHERE s.user_id = ?", id),
     emergencyGoal: readGoal(req.user.emergency_goal),
   });
 }));
@@ -518,11 +522,12 @@ core.delete("/fx/:currency", h(async (req, res) => { await run("DELETE FROM fx_r
 // ---------- transactions ----------
 const TXN_SELECT = `
   SELECT t.*, c.key AS category_key, c.name AS category_name, c.icon AS category_icon, c.slot AS category_slot,
-         a.name AS account_name, a.last4 AS account_last4, a.currency AS account_currency, w.name AS transfer_name, w.currency AS transfer_currency
+         a.name AS account_name, a.last4 AS account_last4, a.currency AS account_currency, w.name AS transfer_name, w.currency AS transfer_currency, sp.id AS split_id
   FROM transactions t
   LEFT JOIN categories c ON c.id = t.category_id
   LEFT JOIN accounts a ON a.id = t.account_id
-  LEFT JOIN accounts w ON w.id = t.transfer_account_id`;
+  LEFT JOIN accounts w ON w.id = t.transfer_account_id
+  LEFT JOIN splits sp ON sp.txn_id = t.id`;
 export function txnOut(t: any, user: User, recurringKeys: Set<string>) {
   return {
     id: t.id, type: t.type, amountMinor: t.amount_minor, currency: t.currency, date: t.date, time: t.time, tz: t.tz, dateInferred: !!t.date_inferred,
@@ -531,6 +536,8 @@ export function txnOut(t: any, user: User, recurringKeys: Set<string>) {
     transferAccountId: t.transfer_account_id, transferName: t.transfer_name, accountCurrency: t.account_currency ?? null, transferCurrency: t.transfer_currency ?? null, paymentMethod: t.payment_method, note: t.note, source: t.source,
     needsReview: !!t.needs_review, createdAt: t.created_at, isNew: t.created_at > user.last_reviewed_at, recurring: recurringKeys.has(t.merchant_key),
     rawSms: t.raw_sms, incomeLinked: !!t.income_payment_id,
+    /** Shared with friends: the split, and the part of the amount that is theirs. */
+    splitId: t.split_id ?? null, sharedMinor: t.shared_minor ?? 0,
   };
 }
 export async function queryTransactions(user: User, q: Record<string, unknown>, limit = 500) {
@@ -566,6 +573,8 @@ core.get("/transactions", h(async (req, res) => res.json({ transactions: await q
 
 /** A new name without the trimmings; SHOUTING becomes Title Case, anything typed with care is left alone. */
 const tidyName = (raw: string) => { const p = plainMerchant(raw); return p.length > 3 && p === p.toUpperCase() && /[A-Z]/.test(p) ? p.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, c) => a + c.toUpperCase()) : p; };
+/** What a receipt says a shop is (`guess`), for shops Folio doesn't know. What the person taught it still comes first. */
+const FILED = new Set(DEFAULT_CATEGORIES.filter((c) => c.kind === "expense").map((c) => c.key));
 async function txnFields(req: Request, prev?: any) {
   const b = req.body, uid = req.user.id;
   // A cash withdrawal moves money from the card into the Cash wallet; it is not spending.
@@ -589,7 +598,7 @@ async function txnFields(req: Request, prev?: any) {
   if (b.categoryId !== undefined) { categoryId = b.categoryId ? (await owned("categories", b.categoryId, uid)).id : null; if (categoryId !== prev?.category_id) subcategory = null; }
   else if (!prev || (prev.type === "income" && type !== "income")) {
     if (type === "income") categoryId = null;
-    else { const c = await resolveCategory(uid, key, type === "transfer" ? (ident.kind === "topup" ? "topup" : "transfer") : ident.category); categoryId = c.id; subcategory = c.learned ? null : ident.subcategory ?? null; }
+    else { const c = await resolveCategory(uid, key, type === "transfer" ? (ident.kind === "topup" ? "topup" : "transfer") : !ident.known && FILED.has(b.guess) ? b.guess : ident.category); categoryId = c.id; subcategory = c.learned ? null : ident.subcategory ?? null; }
   }
   if (b.subcategory !== undefined) subcategory = text(b.subcategory, 50) || null;
   let toId = transferId;
@@ -624,6 +633,7 @@ export async function addTransaction(user: User, body: any, source: "manual" | "
     user.id, f.accountId, f.transferId, f.type, f.amountMinor, f.currency, f.date, f.time, f.merchant, f.key, f.categoryId, f.subcategory, f.note, source, f.fp, raw, t, t, reqId);
   await moveCash(user.id, { type: f.type, amount_minor: f.amountMinor, currency: f.currency, date: f.date, account_id: f.accountId, transfer_account_id: f.transferId, created_at: t }, 1);
   if (body.descriptor && source === "wallet") await run("UPDATE transactions SET raw_descriptor = ? WHERE id = ?", text(body.descriptor, 120), id);
+  if (f.type === "expense") await shareNewOnes(user.id);
   const out = await oneTxn(id, user);
   // Tell every device on the account (and run the budget check) that something was added.
   await afterTransactions((await userRow(user.id))!, [{ merchant: out.merchant, merchantKey: f.key, amountMinor: f.amountMinor, currency: f.currency, type: f.type, date: f.date,
@@ -763,6 +773,7 @@ core.patch("/transactions/:id", h(async (req, res) => {
       else await run("UPDATE income_payments SET received_minor = ?, received_date = ?, expected_minor = CASE WHEN note = ? THEN ? ELSE expected_minor END, expected_date = CASE WHEN note = ? THEN ? ELSE expected_date END, updated_at = ? WHERE id = ? AND user_id = ?",
         f.amountMinor, f.date, FROM_TXN, f.amountMinor, FROM_TXN, f.date, now(), prev.income_payment_id, req.user.id);
     }
+    await followTxn(req.user.id, { id: prev.id, type: f.type, amount: f.amountMinor, currency: f.currency, date: f.date, name: f.merchant, key: f.key });
     await moveCash(req.user.id, prev, -1);
     await moveCash(req.user.id, { type: f.type, amount_minor: f.amountMinor, currency: f.currency, date: f.date, account_id: f.accountId, transfer_account_id: f.transferId, created_at: prev.created_at }, 1);
     // Learn from a category correction so the same merchant is filed correctly next time.
@@ -880,8 +891,8 @@ core.get("/home", h(async (req, res) => {
     rates(u),
     listAccounts(u.id),
     all<{ currency: string }>("SELECT DISTINCT currency FROM transactions WHERE user_id = ?", u.id),
-    all<any>("SELECT date, type, amount_minor, currency FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund','income')", u.id, flowFrom, today()),
-    all<any>("SELECT t.date, t.type, t.amount_minor, t.currency, COALESCE(c.slot, 0) slot FROM transactions t LEFT JOIN categories c ON c.id = t.category_id WHERE t.user_id = ? AND t.date >= ? AND t.date <= ? AND t.type IN ('expense','refund')", u.id, new Date(Date.parse(`${today()}T00:00:00Z`) - 6 * 864e5).toISOString().slice(0, 10), today()),
+    all<any>("SELECT date, type, amount_minor - shared_minor AS amount_minor, currency FROM transactions WHERE user_id = ? AND date >= ? AND date <= ? AND type IN ('expense','refund','income')", u.id, flowFrom, today()),
+    all<any>("SELECT t.date, t.type, t.amount_minor - t.shared_minor AS amount_minor, t.currency, COALESCE(c.slot, 0) slot FROM transactions t LEFT JOIN categories c ON c.id = t.category_id WHERE t.user_id = ? AND t.date >= ? AND t.date <= ? AND t.type IN ('expense','refund')", u.id, new Date(Date.parse(`${today()}T00:00:00Z`) - 6 * 864e5).toISOString().slice(0, 10), today()),
     get<{ n: number }>("SELECT COUNT(*) n FROM transactions WHERE user_id = ?", u.id),
     queryTransactions(u, { to: today() }, 8), // a payment dated ahead waits in Activity, under Upcoming
   ]);
@@ -934,13 +945,14 @@ core.get("/home", h(async (req, res) => {
     balanceMinor += v; counted++;
   }
   const balance = { minor: balanceMinor, currency: u.base_currency, counted, skipped, rateDate: live.date };
+  const owed = await friendsLine(u);
   const safe = await safeToSpend(u, accounts as any[], income, summary.remaining, toBase);
   const totalTxns = countRow!.n;
   // Something typed in today for last month isn't news from "since your last visit".
   const lately = new Date(Date.parse(u.last_reviewed_at) - 2 * 864e5).toISOString().slice(0, 10);
   const insights = await homeInsights(u, { today: today(), summary, fresh: fresh.filter((t) => t.date >= lately && t.date <= today()), income, totalTxns });
   res.json({
-    user: publicUser(u), accounts, summary, week, insights, flow, balance, safe,
+    user: publicUser(u), accounts, summary, week, insights, flow, balance, safe, friends: owed,
     sinceLastVisit: { since: u.last_reviewed_at, count: fresh.length, totals: [...totals.values()], transactions: fresh, changes },
     recent, needsReview: review, incomeTotals: income.totals,
     // Each income source (scholarships first) with what has come in and the next payment still owed.
