@@ -77,6 +77,9 @@ result against every one of them before saying something is done.
   It never sees passcodes or full card numbers, it never does a sum, and nothing it says counts unless the message holds it. What it reads is marked to check.
 - What it learns is kept as a wording (`shared/shapes.ts`), so the same kind of message isn't sent twice; a correction corrects the wording.
 
+- **Receipt photos need no AI** (`src/receipt/`, `shared/receipt.ts`): two small models find and read the lines on the device, in a worker,
+  and rules pick out the shop, the date and the total. The picture is never sent or kept. A total nothing on the paper confirms is marked to check.
+
 ## Working
 - **A new look is shown to the owner first**, as drawings in dark and light with a choice of ideas, and only the chosen one is built.
   A picture must explain itself: no clock dials, no bare lines, no page that is only text. The payment page with its card is the model.

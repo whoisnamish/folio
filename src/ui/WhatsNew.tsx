@@ -42,6 +42,12 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
     <div className="nw-pill"><Icon name="chat" />Paste a message</div><i className="nw-ring" />
     <div className="nw-big"><Logo name="starbucks.svg" /><b>{l.coffee}</b><span><Icon name="check" />Starbucks, saved</span></div>
   </div>,
+  /** The paper is read, what matters on it lights up, and it's filled in below. */
+  receipt: (l) => <div className="nw-sc nw-rc">
+    <div className="nw-rc-paper"><b className="lit" style={{ ["--n" as string]: 0 }}>LAWSON</b>{[70, 84, 58, 76].map((w, i) => <span key={i}><i style={{ width: `${w - 22}%` }} /><i style={{ width: "16%" }} /></span>)}
+      <p>Total<b className="lit" style={{ ["--n" as string]: 1 }}>{l.coffee}</b></p><span><i style={{ width: "38%" }} /><i style={{ width: "20%" }} /></span><em /></div>
+    <div className="nw-land"><Logo name="lawson.png" /><span><b>Lawson</b><small>Paid with cash</small></span><em>−{l.coffee}</em><i className="nw-tick"><Icon name="check" /></i></div>
+  </div>,
   /** The card swings in, it is tapped to pay, and the payment lands on it. */
   card: (l) => <div className="nw-sc nw-s2">
     <i className="nw-wave" /><i className="nw-wave w2" /><i className="nw-wave w3" />
@@ -81,6 +87,12 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
   activity: (l) => <Mini art={<Art look={PAGE_LOOKS.spent} seed={PAGE_LOOKS.spent.seed} className="nw-art" />}>
     <b className="nw-num month">{l.all}</b><small className="nw-say">spent this month</small>
     <div className="nw-month">{["", "lawson.png", "", "starbucks.svg", "uniqlo.png", "", "netflix.svg", "amazon.png", "", "sushiro.png", "spotify.svg", "mcdonalds.svg", "starbucks.svg", "", "lawson.png"].map((f, i) => <span key={i} style={{ ["--n" as string]: i }}>{f ? <img src={`/logos/${f}`} alt="" /> : i + 1}</span>)}</div>
+  </Mini>,
+  /** The coming days light up one by one, bills on theirs, until the money doesn't reach. */
+  ahead: () => <Mini art={<Art look={PAGE_LOOKS.pay} seed={PAGE_LOOKS.pay.seed} className="nw-art" />}>
+    <b className="nw-num month">20 January</b><small className="nw-say">is when money runs out</small>
+    <div className="nw-month nw-ah">{Array.from({ length: 15 }, (_, i) => { const n = i + 9, face = ({ 11: "netflix.svg", 16: "spotify.svg" } as Record<number, string>)[n], icon = ({ 9: "home", 14: "bolt", 23: "cap" } as Record<number, string>)[n];
+      return <span key={i} className={icon ? "mark" : n >= 20 ? "no" : n >= 17 ? "low" : "ok"} style={{ ["--n" as string]: i }}>{face ? <img src={`/logos/${face}`} alt="" /> : icon ? <Icon name={icon} /> : n}</span>; })}</div>
   </Mini>,
   /** The bill is cut into slices, two are sent off, and it comes back whole and gold. */
   split: () => <div className="nw-sc nw-co">
@@ -152,7 +164,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   const next = () => setAt((i) => Math.min(pages.length - 1, i + 1));
   const lastStep = step === steps;
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
-  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2, split: 3 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
+  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2, receipt: 3, ahead: 1, split: 3 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
     <div ref={dim} className="nw-dim" onClick={() => close()} />
     <div ref={box} className={`nw-card ${held ? "held" : ""}`} role="dialog" aria-modal="true" aria-label="What's new" tabIndex={-1}>
