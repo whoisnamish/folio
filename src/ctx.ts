@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import type { Account, Category, Txn, User } from "./api.ts";
 import type { SplitOf } from "./screens/Split.tsx";
 
-export type Tab = "home" | "activity" | "plan" | "invest" | "statements" | "cards" | "settings" | "market" | "friends";
+export type Tab = "home" | "activity" | "plan" | "invest" | "statements" | "cards" | "settings" | "market" | "ahead" | "friends";
 export interface AppCtx {
   user: User; setUser: (u: User | null) => void;
   /** Bumped after any change so screens reload their data. */

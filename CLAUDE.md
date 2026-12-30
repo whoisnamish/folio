@@ -37,6 +37,8 @@ result against every one of them before saying something is done.
      answers the question, then the rest. Budget, Income and Activity have a card's picture, moving a little and soft behind the words, behind the number (`PageArt` in `CardArt.tsx`), one plain bar
      under it, and spending as round icons with a ring for each kind. Lists have no box (`.plane`, a quiet pane over the light sky).
      Activity has the month as shop logos (`MonthLogos.tsx`); a tapped day turns the top into that day.
+     Days ahead (`src/screens/Ahead.tsx`, opened by Safe to spend and nowhere else on Home) answers with a day, then the coming weeks as a calendar:
+     covered, tight or not covered, bills as logos on their days. The sums are in `server/services/safe.ts`, for Home's line and the page alike.
      The owner turned down: receipts, wavy lines, a clock dial, a line for each day, a pocket, stacks of cards, shop bubbles.
    - **Split with friends** is one engraved coin (`src/coin/`, three.js, loaded only when it's opened): the owner chose it and called it perfect, so change
      nothing about how it looks. The window (`src/screens/Split.tsx`) has no page: the app steps aside and the coin lies on Home's sky. Paid is gold and nothing

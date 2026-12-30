@@ -48,6 +48,7 @@ const ImportSheet = later(() => import("./screens/sheets.tsx").then((m) => m.Imp
 const AddSheet = later(() => import("./screens/AddSheet.tsx").then((m) => m.AddSheet));
 const Lesson = withMotion(() => import("./screens/Lesson.tsx").then((m) => m.Lesson));
 const WhatsNew = later(() => import("./ui/WhatsNew.tsx").then((m) => m.default));
+const Ahead = later(() => import("./screens/Ahead.tsx").then((m) => m.Ahead));
 import type { SplitOf } from "./screens/Split.tsx";
 const Friends = later(() => import("./screens/Friends.tsx").then((m) => m.Friends));
 const Split = later(() => import("./screens/Split.tsx").then((m) => m.Split));
@@ -67,7 +68,7 @@ const preloadScreens = async () => {
   for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/AddSheet.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx"), () => import("./screens/Search.tsx"), () => import("./ui/TxnPopups.tsx"), () => import("./screens/Market.tsx"), () => import("./screens/Friends.tsx"), () => import("./screens/Split.tsx"), () => import("./ui/GlassTabs.tsx"), () => import("./screens/Bell.tsx"), () => import("./ui/PillMenu.tsx"), () => import("./ui/MotionScope.tsx")]) { await f().catch(() => {}); await quiet(); }
 };
 
-const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market", "friends"];
+const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market", "ahead", "friends"];
 const tabFromHash = (): Tab => (ORDER.includes(location.hash.slice(1) as Tab) ? (location.hash.slice(1) as Tab) : "home");
 
 /** Website sidebar, "Main" group (reference: Cash, Cards, Invest, Rewards, Transfers, Statements). */
@@ -83,13 +84,13 @@ const MAIN: { id: string; label: string; icon: string; tab: Tab; type?: string }
 const PILLS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Overview", icon: "home" }, { id: "activity", label: "Activity", icon: "doc" }, { id: "cards", label: "Wallets", icon: "card" }, { id: "settings", label: "Settings", icon: "gear" },
 ];
-const SCREENS = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings, market: Market, friends: Friends };
+const SCREENS = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings, market: Market, ahead: Ahead, friends: Friends };
 /** Phone tab bar, most used first. Icons only; each is named for screen readers. Cards open from Home, Profile is the avatar there, and adding is the + beside the bar. */
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "home" }, { id: "activity", label: "Activity", icon: "list" }, { id: "plan", label: "Budget", icon: "pie" }, { id: "invest", label: "Invest", icon: "trend" },
 ];
 /** Screens reached from a tab keep that tab lit. */
-const UNDER: Partial<Record<Tab, Tab>> = { statements: "activity", market: "invest", settings: "home", cards: "home", friends: "home" };
+const UNDER: Partial<Record<Tab, Tab>> = { statements: "activity", market: "invest", settings: "home", cards: "home", ahead: "home", friends: "home" };
 
 /** Signing in is the one moment the whole page turns: a green glass wave carries Home in. Anywhere it can't play, Home just appears. */
 async function enter(change: () => void) {
