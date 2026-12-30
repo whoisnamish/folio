@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { Account, Category, Txn, User } from "./api.ts";
 
-export type Tab = "home" | "activity" | "plan" | "invest" | "statements" | "cards" | "settings" | "market";
+export type Tab = "home" | "activity" | "plan" | "invest" | "statements" | "cards" | "settings" | "market" | "ahead";
 export interface AppCtx {
   user: User; setUser: (u: User | null) => void;
   /** Bumped after any change so screens reload their data. */

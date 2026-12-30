@@ -52,6 +52,9 @@ before(async () => {
 // npx starts the server as a child of its own, so stop the whole group, not just npx.
 after(async () => { await browser?.close(); try { if (server?.pid) process.kill(-server.pid, "SIGTERM"); } catch { server?.kill(); } });
 
+/** Each test signs in from an address of its own, or the guard against too many tries would stop the later ones. */
+let visits = 0;
+const address = () => `10.7.8.${++visits}`;
 async function signedIn(width: number, height: number): Promise<{ page: Page; errors: string[] }> {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: "dark" });
   const page = await ctx.newPage();
@@ -59,7 +62,7 @@ async function signedIn(width: number, height: number): Promise<{ page: Page; er
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/GL Driver|WebGL|status of [45]\d\d/.test(m.text())) errors.push(m.text()); });
   await page.goto(BASE + "/");
-  await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": "10.7.7.8" }, data: LOGIN });
+  await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": address() }, data: LOGIN });
   await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
   return { page, errors };
 }
@@ -67,7 +70,7 @@ async function signedIn(width: number, height: number): Promise<{ page: Page; er
 for (const [label, w, h] of [["phone", 390, 844], ["small phone", 320, 640]] as const) {
   test(`every tab renders cleanly on a ${label}`, async () => {
     const { page, errors } = await signedIn(w, h);
-    for (const tab of ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market"]) {
+    for (const tab of ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market", "ahead"]) {
       errors.length = 0;
       await page.goto(`${BASE}/#${tab}`); await page.reload();
       await page.waitForSelector(".screen", { timeout: 15000 });
@@ -96,15 +99,19 @@ test("Home's budget card shows the real overspend, not ¥0", async () => {
   await page.context().close();
 });
 
-test("Safe to spend says one number, shows its sum in a small window, and Back closes that", async () => {
+test("Safe to spend says one number and opens the days ahead; a day tapped says what's left; its sum opens small, and Back closes that", async () => {
   const { page, errors } = await signedIn(390, 844);
   await page.goto(`${BASE}/#home`); await page.reload();
   const card = page.locator(".safe-card"); await card.waitFor({ timeout: 15000 });
   assert.match(await card.innerText(), /¥0\s+a day[\s\S]*budget is used up/, "far over budget, whatever the balance");
+  await card.click(); const top = page.locator(".ah-top"); await top.waitFor(); assert.equal(await page.evaluate(() => location.hash), "#ahead");
+  const days = page.locator("button.ah-d"), n = await days.count(); assert.ok(n >= 21 && n <= 35, `${n} days`);
+  await days.nth(3).click(); assert.match(await top.innerText(), /(left|short) on \d+ \w+/); await days.nth(3).click(); assert.match(await top.innerText(), /runs out|the least you'll have/);
   const how = page.locator("button.safe-how"); await how.waitFor({ timeout: 15000 }); await how.click();
   const pop = page.locator(".safe-pop"); await pop.getByText("In your accounts").waitFor(); await page.waitForTimeout(700);
   const box = (await pop.boundingBox())!; assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.height < 500, JSON.stringify(box));
-  await page.goBack(); await page.waitForTimeout(700); assert.equal(await page.locator(".safe-pop:visible").count(), 0);
+  await page.goBack(); await page.waitForTimeout(700); assert.equal(await page.locator(".safe-pop:visible").count(), 0); assert.equal(await top.count(), 1);
+  await page.getByRole("button", { name: "Back to Home" }).click(); await card.waitFor();
   assert.deepEqual(errors, []); await page.context().close();
 });
 
@@ -117,7 +124,7 @@ async function phone(tab: string) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark", hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   await page.goto(BASE + "/");
-  await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": "10.7.7.9" }, data: LOGIN });
+  await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": address() }, data: LOGIN });
   await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
   await page.goto(`${BASE}/#${tab}`); await page.reload(); await page.waitForSelector(".tx, .screen", { timeout: 15000 }); await sleep(2000);
   await page.evaluate(() => { (window as any).taps = 0; addEventListener("click", (e) => { if (e.isTrusted && !(e.target as Element).closest(".nt-keys")) (window as any).taps++; }, true); });
@@ -356,7 +363,7 @@ test("starting: shares ask nothing about payments; a goal and a budget are set f
 
 test("two people on one phone never see each other's cards, and an offline delete finishes later", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  const a = await ctx.newPage(), H = { "X-Folio": "1" }, call = (m: "post" | "patch" | "get", u: string, data?: unknown) => a.request[m](`${BASE}/api${u}`, { headers: H, data }).then((r) => r.json());
+  const a = await ctx.newPage(), H = { "X-Folio": "1", "X-Forwarded-For": address() }, call = (m: "post" | "patch" | "get", u: string, data?: unknown) => a.request[m](`${BASE}/api${u}`, { headers: H, data }).then((r) => r.json());
   await a.goto(BASE);
   const join = async (name: string) => { await call("post", "/auth/register", { email: `${name}@example.com`, name, password: "correct horse battery", baseCurrency: "JPY" }); await call("patch", "/me", { onboarded: true, profile: { setupDone: true, gesturesSeen: true } }); };
   await join("Second"); await call("post", "/auth/logout");
@@ -458,8 +465,8 @@ test("a pop-up darkens the page, holds it still, moves by scale and opacity, and
   const { page, ctx } = await phone("home"); await sleep(1500);
   const cdp = await ctx.newCDPSession(page), veil = () => page.evaluate(() => Number(getComputedStyle(document.querySelector(".pp-veil") ?? document.createElement("i")).opacity) || 0);
   const drag = async () => { const at = await page.evaluate(() => scrollY); await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 200, y: 700 }] }); for (let y = 680; y > 380; y -= 30) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 200, y }] }); await sleep(16); } await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(400); return (await page.evaluate(() => scrollY)) - at; };
-  for (const [open, role, min] of [[page.getByRole("button", { name: "See how", exact: true }), "dialog", 0.5], [page.getByRole("button", { name: /^Show balance in/ }), "menu", 0.2]] as const) {
-    await page.evaluate(() => scrollTo(0, 0)); await open.click(); const pane = page.locator(`.pp[role="${role}"]`); await pane.waitFor(); await sleep(500);
+  for (const [at, open, role, min] of [["ahead", page.getByRole("button", { name: "See how", exact: true }), "dialog", 0.5], ["home", page.getByRole("button", { name: /^Show balance in/ }), "menu", 0.2]] as const) {
+    await page.evaluate((t) => { location.hash = t; }, at); await open.waitFor(); await sleep(900); await page.evaluate(() => scrollTo(0, 0)); await open.click(); const pane = page.locator(`.pp[role="${role}"]`); await pane.waitFor(); await sleep(500);
     assert.ok((await veil()) >= min, `${role}: the page goes dark`);
     assert.deepEqual((await pane.evaluate((e) => getComputedStyle(e).transitionProperty)).split(", ").filter((p) => !["scale", "opacity"].includes(p)), []);
     assert.equal(await drag(), 0, `${role}: the page holds still`);

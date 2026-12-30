@@ -91,3 +91,35 @@ test("a tighter budget wins, and an emergency fund in an account is left alone",
   assert.equal(s.budgetHolds, true); assert.equal(s.perDayMinor, Math.floor(3000 / left) * 100);
   await P.spend("Coat", "5000", day(), bank); assert.equal((await P.safe()).perDayMinor, 0, "budget used up");
 });
+
+test("days ahead: each day takes a usual day and its bills, money coming in adds, and the first day not covered is named", async () => {
+  const P = await person(), bank = await P.account("Bank", "30000");
+  for (const m of [3, 2, 1]) await P.spend("Rent", "15000", back(4, m), bank);
+  for (let i = 1; i <= 60; i++) await P.spend("Swiggy", "1000", day(-i), bank);
+  await P.spend("Sofa", "40000", day(-9), bank); // one big thing doesn't make every day dear
+  await P.call("POST", "/income/sources", { kind: "scholarship", name: "Scholarship", currency: "INR", recurrence: "monthly", amount: "50000", firstDate: day(20), occurrences: "3" });
+  const s = await P.safe(), a = s.ahead, at = (o: number) => a.days.find((d: any) => d.date === day(o)).leftMinor;
+  assert.equal(a.usualMinor, 100000);
+  assert.equal(a.days[0].date, day()); assert.equal(a.days.length, 35); assert.equal(at(0), 2900000);
+  const rent = a.events.find((e: any) => e.name === "Rent"), n = a.days.findIndex((d: any) => d.date === rent.date);
+  assert.equal(rent.leftMinor, 3000000 - (n + 1) * 100000 - 1500000, "as the day ends, like the calendar");
+  assert.equal(a.out, day(15)); assert.equal(a.tight, day(8), "under a usual week left"); assert.deepEqual(a.lowest, { date: day(19), minor: -500000 });
+  assert.equal(at(20) - at(19), 4900000, "the scholarship comes in");
+  assert.equal(3000000 - 20 * s.perDayMinor - 1500000 >= 0, true, "Safe to spend's number does last until then");
+});
+
+test("days ahead: money both planned and found from its habit counts once; card debt goes on its due day", async () => {
+  const P = await person(), bank = await P.account("Bank", "20000"), due = Number(day(6).slice(8));
+  await P.account("Card", "4000", { ...credit, statementDay: 1, dueDay: due });
+  for (const m of [3, 2, 1]) await P.spend("Acme Ltd", "45000", back(9, m), bank, { type: "income" });
+  assert.equal((await P.safe()).ahead.events.filter((e: any) => e.kind === "income").length >= 1, true);
+  await P.call("POST", "/income/sources", { kind: "part-time", name: "My job", currency: "INR", recurrence: "monthly", amount: "45000", firstDate: day(9), occurrences: "3" });
+  const a = (await P.safe()).ahead, soon = a.events.filter((e: any) => e.kind === "income" && e.date <= day(20));
+  assert.deepEqual(soon.map((e: any) => e.name), ["My job"]);
+  const card = a.events.find((e: any) => e.kind === "card"); assert.equal(card.date, day(6)); assert.equal(a.days[5].leftMinor - a.days[6].leftMinor, 400000);
+});
+
+test("days ahead: with few records only bills are counted, and nothing is called tight", async () => {
+  const P = await person(), bank = await P.account("Bank", "9000"); await P.spend("Tea", "50", day(-2), bank); await P.spend("Exam fee", "2000", day(6), bank);
+  const a = (await P.safe()).ahead; assert.deepEqual([a.usualMinor, a.out, a.tight, a.lowest.minor], [null, null, null, 700000]);
+});

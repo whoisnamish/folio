@@ -6,12 +6,18 @@
  * A big new thing is a feature with a `film`, the short animation that shows it (FILMS in WhatsNew.tsx), and a `brief`, how a
  * notification says it. Everything else new is a line of text in `lines`. Fixes are said as what works now, in plain words.
  */
-export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio" | "start" | "settings";
+export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio" | "start" | "settings" | "ahead";
 export interface Feature { film: Film; title: string; line: string; brief: string }
 export interface Release { id: string; at: string; features?: Feature[]; lines?: string[]; fixes: string[] }
 export interface News { id: string; features: Feature[]; lines: string[]; fixes: string[] }
 
 export const RELEASES: Release[] = [
+  {
+    id: "2026-12-30a", at: "2026-12-30T11:42:00.000Z",
+    features: [{ film: "ahead", title: "Days ahead", line: "Your rent, bills and next pay, and the day money runs out. Tap Safe to spend.", brief: "see the days ahead" }],
+    lines: ["Tap a day to see what you'd have left"],
+    fixes: [],
+  },
   {
     id: "2026-12-28a", at: "2026-12-28T16:20:00.000Z",
     fixes: ["Paste a message, and a few other buttons, no longer vanish when you use an ad blocker"],
