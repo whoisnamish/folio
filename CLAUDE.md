@@ -74,6 +74,7 @@ result against every one of them before saying something is done.
     words. It goes to everyone, and whoever missed earlier ones sees all of them together, never only the latest. It also feeds the
     notification (two new things or more). **A change in how a screen looks always gets a film too**: people must see the new look there,
     not only read about it. The 🎉 there is the owner's choice, not an icon.
+    The owner likes a film to be a recording of the real app being used (`Recorded` in `WhatsNew.tsx`, `public/films/`): example data only.
 
 ## AI
 - **The rules read first** (`shared/sms.ts`); AI (`server/services/smart.ts`) only reads what they can't, and only for people who turned it on.
