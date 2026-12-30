@@ -4,7 +4,7 @@
  * What it says comes from shared/releases.ts. Everything moves by transform and opacity.
  */
 import "../news.css";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Account } from "../api.ts";
 import { Ctx } from "../ctx.ts";
@@ -32,6 +32,16 @@ const Logo = ({ name }: { name: string }) => <img className="nw-logo" src={`/log
 /** A small copy of a page, so the new look is seen and not only read about. */
 const Mini = ({ art, children }: { art: React.ReactNode; children: React.ReactNode }) => <div className="nw-sc"><div className="nw-mini">{art}<div className="nw-mini-in">{children}</div></div></div>;
 const Dots = () => <div className="nw-dots3">{([["home", "#9aa7a6"], ["bag", "#ea78a6"], ["bus", "#5b8fe0"]] as const).map(([icon, c], i) => <span key={icon} style={{ ["--c" as string]: c, ["--n" as string]: i }}><Icon name={icon} /></span>)}</div>;
+
+/** How long each recording runs: its step on top fills up over the same time. */
+const RUNS: Partial<Record<Film, number>> = { split: 16700 };
+/** A recording of Folio itself, as it looks on a phone. A phone saving its battery doesn't start it: then a tap does. */
+function Recorded({ name }: { name: string }) {
+  const el = useRef<HTMLVideoElement>(null), { held, onRun } = useContext(Run);
+  useEffect(() => { const v = el.current!; if (held) v.pause(); else if (!v.ended && !(reducedMotion() && !v.currentTime)) v.play().catch(() => {}); }, [held]);
+  return <div className="nw-sc"><div className="nw-mini nw-rec"><video ref={el} src={`/films/${name}.mp4`} poster={`/films/${name}.webp`} muted playsInline preload="auto" disablePictureInPicture onPlaying={() => onRun(true)} onWaiting={() => onRun(false)} onClick={() => { void el.current!.play().catch(() => {}); }} /></div></div>;
+}
+const Run = createContext<{ held: boolean; onRun: (on: boolean) => void }>({ held: false, onRun: () => {} });
 
 const PAGES = [["Automation", "bolt", "Scales"], ["Security", "lock", "Rosette"], ["Notifications", "bell", "Dunes"]] as const;
 const STUDIO = ["Rosette", "Bloom", "Lagoon", "Night"];
@@ -94,11 +104,8 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
     <div className="nw-month nw-ah">{Array.from({ length: 15 }, (_, i) => { const n = i + 9, face = ({ 11: "netflix.svg", 16: "spotify.svg" } as Record<number, string>)[n], icon = ({ 9: "home", 14: "bolt", 23: "cap" } as Record<number, string>)[n];
       return <span key={i} className={icon ? "mark" : n >= 20 ? "no" : n >= 17 ? "low" : "ok"} style={{ ["--n" as string]: i }}>{face ? <img src={`/logos/${face}`} alt="" /> : icon ? <Icon name={icon} /> : n}</span>; })}</div>
   </Mini>,
-  /** The bill is cut into slices, two are sent off, and it comes back whole and gold. */
-  split: () => <div className="nw-sc nw-co">
-    <img className="a" src="/coin/whole.webp" alt="" /><img className="b" src="/coin/split.webp" alt="" /><img className="c" src="/coin/wait.webp" alt="" />
-    <img className="s one" src="/coin/slice1.webp" alt="" /><img className="s two" src="/coin/slice0.webp" alt="" /><img className="g" src="/coin/gold.webp" alt="" />
-  </div>,
+  /** The real thing, recorded: from Home to the coin, and the money coming back. */
+  split: () => <Recorded name="split" />,
   income: (l) => <Mini art={<Art look={PAGE_LOOKS.pay} seed={PAGE_LOOKS.pay.seed} className="nw-art" />}>
     <span className="nw-drop work"><Icon name="briefcase" /></span><b className="nw-num">{l.all}</b><small className="nw-say">came in from work</small><div className="nw-bar kept"><i /></div><small className="nw-say late">You kept a third of it</small>
   </Mini>,
@@ -122,7 +129,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   const features = news.features.filter((f) => f.film in FILMS), n = features.length;
   const lines = news.lines ?? [], cover = n > 0 ? 1 : 0; // without a film there is no cover either: straight to the lines
   const pages: Page[] = [...(cover ? [{ kind: "cover" as const }] : []), ...features.map((f) => ({ kind: "film" as const, f })), ...linePages(lines, news.fixes), { kind: "set" }];
-  const [at, setAt] = useState(0), [held, setHeld] = useState(false);
+  const [at, setAt] = useState(0), [held, setHeld] = useState(false), [running, setRunning] = useState(false);
   const page = pages[at], steps = pages.length - 1 - cover, step = at + 1 - cover; // the cover and the end aren't steps
   const box = useRef<HTMLDivElement>(null), dim = useRef<HTMLDivElement>(null), leaving = useRef(false);
 
@@ -162,7 +169,8 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   useEffect(() => { if (page.kind !== "set") return; haptic("success"); const t = setTimeout(() => close(true), 1700); return () => clearTimeout(t); }, [page.kind]);
 
   const next = () => setAt((i) => Math.min(pages.length - 1, i + 1));
-  const lastStep = step === steps;
+  const lastStep = step === steps, ms = page.kind === "film" ? RUNS[page.f.film] : undefined;
+  useEffect(() => setRunning(false), [at]);
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
   const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2, receipt: 3, ahead: 1, split: 3 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
@@ -176,9 +184,9 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
         <footer><Btn className="btn primary block" onClick={next}>Show me</Btn></footer>
       </div>}
       {(page.kind === "film" || page.kind === "lines") && <div className="nw-face" key="steps">
-        <div className="nw-segs" aria-hidden="true">{steps > 1 && Array.from({ length: steps }, (_, i) => <span key={i} className={i + 1 < step ? "done" : ""}>{i + 1 === step && <i key={at} onAnimationEnd={() => !lastStep && next()} />}</span>)}</div>
+        <div className="nw-segs" aria-hidden="true">{steps > 1 && Array.from({ length: steps }, (_, i) => <span key={i} className={i + 1 < step ? "done" : ""}>{i + 1 === step && <i key={at} style={ms ? { animationDuration: `${ms}ms`, animationPlayState: running && !held ? "running" : "paused" } : undefined} onAnimationEnd={() => !lastStep && next()} />}</span>)}</div>
         {page.kind === "film" ? <>
-          <div className="nw-stage" key={at} aria-hidden="true" {...hold}>{FILMS[page.f.film](look)}</div>
+          <div className="nw-stage" key={at} aria-hidden="true" {...hold}><Run.Provider value={{ held, onRun: setRunning }}>{FILMS[page.f.film](look)}</Run.Provider></div>
           <div className="nw-cap" key={`c${at}`} aria-live="polite"><h2>{page.f.title}</h2><small>{page.f.line}</small></div>
         </> : <div className="nw-fixes" key={at} {...hold}><h2>{page.title}</h2><ul>{page.items.map((x, i) => <li key={x.text} style={{ ["--n" as any]: i }}><span><i><Icon name={x.icon} /></i>{x.text}</span></li>)}</ul></div>}
         <footer>{at > 0 && <IconBtn icon="back" label="Back" onClick={() => setAt(at - 1)} />}<Btn className="btn primary block" onClick={next}>{lastStep ? "Done" : "Next"}</Btn></footer>
