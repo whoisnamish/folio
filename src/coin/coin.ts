@@ -157,8 +157,8 @@ export function makeCoin(o: CoinOptions) {
   function size() {
     const r = o.stage.getBoundingClientRect(), css = getComputedStyle(o.stage), top = parseFloat(css.paddingTop) || 0, low = parseFloat(css.paddingBottom) || 0;
     if (!r.width || !r.height) return;
-    K = Math.min(r.width / 390, r.height / 600); W = r.width / K; H = r.height / K; small = H - (top + low) / K < 720;
-    U = small ? 118 : 158; CY = (small ? 268 : 334) + (top / K) * 0.7; TY = H - (small ? 134 : 158) - low / K;
+    K = Math.min(r.width / 390, r.height / 600, 1.1); W = r.width / K; H = r.height / K; small = H - (top + low) / K < 720;
+    U = small ? 118 : 158; CY = (small ? 268 : 334) + (top / K) * 0.7; TY = H - (small ? 134 : 158) / Math.max(1, K) - low / K;
     if (!small && H > 860) { CY += (H - 860) * 0.35; TY -= (H - 860) * 0.1; }
     cam.aspect = W / H; const D = H / (2 * U * Math.tan((12 * PI) / 180)); cam.position.set(0, 0, D); cam.near = D - 6; cam.far = D + 8; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     gl.setPixelRatio(Math.min(cap, devicePixelRatio || 1)); gl.setSize(r.width, r.height, false);

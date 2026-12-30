@@ -635,3 +635,26 @@ test("the month of logos: a tapped day turns the top and the list into that day,
   assert.ok(await moves() >= 3, "the picture moves"); await page.evaluate(() => scrollTo(0, 700)); await sleep(500); assert.equal(await moves(), 0, "and rests out of sight");
   await ctx.close();
 });
+
+test("split with friends: share a payment, send it, a friend says it's paid, and it all comes back", async () => {
+  const { page, ctx } = await phone("activity");
+  await page.locator(".tx").first().click(); await page.getByRole("button", { name: "Split it" }).click();
+  const win = page.getByRole("dialog", { name: /^Split / }); await win.waitFor();
+  for (const name of ["Mei", "Aarav"]) { await win.getByRole("button", { name: "Add", exact: true }).click(); await win.getByLabel("Your friend's name").fill(name); await win.getByRole("button", { name: "Done", exact: true }).click(); await win.locator("li", { hasText: name }).waitFor(); }
+  assert.equal(await win.locator("li").count(), 3);
+  await win.getByRole("button", { name: "Split with 2 friends" }).click();
+  // The message for each friend holds a link that opens only their own part, with no account.
+  await win.getByText(/^Hi Mei/).waitFor(); await win.getByRole("button", { name: "Not now" }).click(); await win.getByText(/^Hi Aarav/).waitFor(); await win.getByRole("button", { name: "Not now" }).click();
+  await win.getByRole("button", { name: "Mei paid me" }).waitFor();
+  const made = await page.evaluate(async () => { const s = (await (await fetch("/api/friends")).json()).splits[0], p = s.parts.find((x: any) => x.name === "Aarav"); const r = await fetch(`/api/splits/${s.id}/parts/${p.id}/link`, { method: "POST", headers: { "X-Folio": "1", "Content-Type": "application/json" }, body: "{}" }); return JSON.stringify(await r.json()); });
+  const token = made.match(/\/s\/([\w-]{24})/)?.[1] ?? made.match(/"token":"([\w-]{24})"/)?.[1]; assert.ok(token, made);
+  const other = await browser.newContext({ viewport: { width: 390, height: 844 } }), friend = await other.newPage(); await friend.goto(`${BASE}/s/${token}`);
+  await friend.getByText(/your part of/).waitFor(); assert.doesNotMatch(await friend.locator("body").innerText(), /Mei/);
+  await friend.getByRole("button", { name: /paid/ }).first().click(); await friend.getByText(/^paid, and/).waitFor(); await other.close();
+  // Paid, taken back, and paid again.
+  await win.getByRole("button", { name: "Mei paid me" }).click(); await page.getByRole("button", { name: "Undo" }).click(); await win.locator("li", { hasText: "Mei" }).getByText("not paid yet").waitFor();
+  await win.locator("li", { hasText: "Mei" }).getByRole("button").click(); await win.getByRole("button", { name: "Mei paid me" }).click(); await win.getByRole("button", { name: "Aarav paid me" }).click();
+  await win.getByText("all back with you").waitFor(); await win.getByRole("button", { name: "Done", exact: true }).click(); await win.waitFor({ state: "detached" });
+  await page.goto(`${BASE}/#friends`); await page.getByText("nobody owes anybody").waitFor(); assert.doesNotMatch(await page.locator(".screen").innerText(), /NaN|undefined/);
+  await ctx.close();
+});

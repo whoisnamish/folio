@@ -142,7 +142,7 @@ export function Split({ of, onClose }: { of: SplitOf; onClose: () => void }) {
   const num = held ? held.amt : step === "split" ? (inn.length < 2 || custom ? total : inn[0].amt) : done ? parts.reduce((n, p) => n + p.minor, 0) : open.reduce((n, p) => n + leftOf(p), 0);
   const sub = held ? `for ${held.name}` : step === "split" ? (inn.length < 2 ? "you paid all of it" : custom ? "shared your way" : "each") : done ? "all back with you" : "on its way back to you";
   const hint = step === "split" ? (!ready ? "" : flat ? (inn.length < 2 ? "Who was there?" : "") : inn.length < 2 ? (out.length ? "Who was there? Drop them on the bill" : "Who was there? Add a friend") : custom || touched ? "" : "Slide a bead, or tap a slice to type an amount")
-    : step === "wait" && !done && part ? (part.claimed && leftOf(part) > 0 ? `${part.name} says it's paid. Did it arrive?` : open.length > 1 && !flat ? "Tap a slice to choose a friend" : "The slice comes back as gold when it's paid") : "";
+    : step === "wait" && !done && part ? (part.claimed && leftOf(part) > 0 ? `${part.name} says it's paid. Did it arrive?` : open.length > 1 && !flat ? "Tap a slice to choose a friend" : flat ? "" : "The slice comes back as gold when it's paid") : "";
   const canRepeat = !!(split ? split.txnId : t) && (monthly || split?.repeat === "monthly" || t?.recurring || MONTHLY.includes(t?.categoryKey ?? ""));
   const editing = edit?.kind === "amount" ? inn.find((p) => p.id === edit.id) : null;
 
