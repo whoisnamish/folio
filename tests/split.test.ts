@@ -2,7 +2,8 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
-import { carryParts, equalParts } from "../shared/split.ts";
+import { carryParts, equalParts, payWay } from "../shared/split.ts";
+import { Shares, stepFor } from "../src/coin/shares.ts";
 process.env.FOLIO_DB = ":memory:"; process.env.FOLIO_SECRET = "split-test";
 let server: Server, base = "", n = 0;
 before(async () => { const { app } = await import("../server/app.js"); server = app.listen(0); await new Promise((r) => server.once("listening", r)); base = `http://127.0.0.1:${(server.address() as any).port}/api`; });
@@ -29,6 +30,27 @@ test("parts always add up", () => {
   assert.deepEqual(carryParts([{ friend: false, minor: 60 }, { friend: true, minor: 40 }], 110, false), [70, 40], "a friend's agreed amount stays");
   const less = carryParts([{ friend: false, minor: 10 }, { friend: true, minor: 90 }], 50, false);
   assert.deepEqual(less, [5, 45]);
+});
+
+test("sharing on the coin: joining, sliding, typing and leaving never lose a yen", () => {
+  assert.equal(stepFor(12600), 50); assert.equal(stepFor(90), 1); assert.equal(stepFor(8000000), 20000);
+  const people = [0, 1, 2, 3].map((id) => ({ id, amt: 0 })), [me, a, b, c] = people, S = new Shares<(typeof people)[0]>(12601), sum = () => S.inn.reduce((n, p) => n + p.amt, 0);
+  S.join(me); S.join(a); S.join(b); assert.deepEqual(S.inn.map((p) => p.amt), [4201, 4200, 4200]); assert.equal(S.custom, false);
+  S.pair(a, b, 6137); assert.equal(a.amt, 6150); assert.equal(b.amt, 2250); assert.equal(S.custom, true);
+  assert.equal(S.pair(a, b, 4230), true, "half and half is easy to find"); assert.equal(S.custom, false);
+  S.type(a, 5000); assert.equal(a.amt, 5000); assert.equal(sum(), 12601);
+  S.join(c); assert.equal(sum(), 12601); assert.ok(c.amt > 0);
+  S.type(b, 99999); assert.equal(b.amt, 12601); assert.equal(sum(), 12601); S.type(b, 1); assert.equal(sum(), 12601);
+  S.leave(b); assert.equal(sum(), 12601); S.leave(c); S.leave(a); assert.deepEqual(S.inn.map((p) => p.amt), [12601]); assert.equal(S.custom, false);
+  for (let i = 0; i < 400; i++) { const p = people[1 + (i % 3)], q = S.inn[(i * 7) % S.inn.length]; if (i % 5 === 0 && S.has(p)) S.leave(p); else if (!S.has(p)) S.join(p, i % (S.inn.length + 1)); else if (i % 2 && q !== p) S.pair(p, q, (i * 977) % 12601); else S.type(p, (i * 613) % 13000); assert.equal(sum(), 12601, `step ${i}`); assert.ok(S.inn.every((x) => x.amt >= 0 && Number.isInteger(x.amt)), `step ${i}`); }
+});
+
+test("what's written under 'How friends pay you' becomes something to tap or copy", () => {
+  assert.equal(payWay("  ", "4200", "JPY", "Test"), null);
+  assert.deepEqual(payWay("PayPay: test-id", "4200", "JPY", "Test"), { kind: "note", text: "PayPay: test-id" });
+  assert.deepEqual(payWay("https://www.example.com/me", "42", "USD", "Test"), { kind: "link", text: "https://www.example.com/me", url: "https://www.example.com/me", to: "example.com" });
+  assert.equal(payWay("UPI: test.person@okbank", "42.50", "INR", "Test P")!.url, "upi://pay?pa=test.person%40okbank&pn=Test%20P&am=42.50&cu=INR");
+  assert.equal(payWay("test@example.com", "42", "INR", "T")!.kind, "note", "an email address isn't a UPI ID"); assert.equal(payWay("javascript:alert(1)", "1", "INR", "T")!.kind, "note");
 });
 
 test("a dinner: only your own part counts as spending, and paying back closes it", async () => {
@@ -99,7 +121,7 @@ test("the link shows one part, takes 'I've paid', and nobody else's Folio is rea
   const path = (await A("POST", `/splits/${s.id}/parts/${part}/link`)).body.path;
   assert.equal((await A("POST", `/splits/${s.id}/parts/${part}/link`)).body.path, path, "the same link again");
   const seen = (await out("GET", `/share/${path.slice(3)}`)).body;
-  assert.deepEqual(seen, { owner: "Test", friend: "Aarav", name: "Torikizoku", date: today(), totalMinor: 4000, people: 2, currency: "JPY", minor: 2000, leftMinor: 2000, claimed: false, payTo: "PayPay: test-id" });
+  assert.deepEqual(seen, { owner: "Test", friend: "Aarav", slot: 1, name: "Torikizoku", date: today(), totalMinor: 4000, people: 2, currency: "JPY", minor: 2000, leftMinor: 2000, claimed: false, payTo: "PayPay: test-id" });
   assert.equal((await out("GET", "/share/AAAAAAAAAAAAAAAAAAAAAAAA")).status, 404);
   assert.equal((await out("POST", `/share/${path.slice(3)}/paid`, {})).body.claimed, true);
   const v = (await A("GET", "/friends")).body; assert.equal(who(v, "Aarav").claimed, true); assert.equal(who(v, "Aarav").netMinor, 2000, "still yours to confirm");

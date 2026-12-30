@@ -38,6 +38,10 @@ result against every one of them before saying something is done.
      under it, and spending as round icons with a ring for each kind. Lists have no box (`.plane`, a quiet pane over the light sky).
      Activity has the month as shop logos (`MonthLogos.tsx`); a tapped day turns the top into that day.
      The owner turned down: receipts, wavy lines, a clock dial, a line for each day, a pocket, stacks of cards, shop bubbles.
+   - **Split with friends** is one engraved coin (`src/coin/`, three.js, loaded only when it's opened): the owner chose it and called it perfect, so change
+     nothing about how it looks. The window (`src/screens/Split.tsx`) has no page: the app steps aside and the coin lies on Home's sky. Paid is gold and nothing
+     else is; friends have the cards' matte colours (`colours.ts`). Amounts are decided in `shares.ts` and always add up. A friend's link opens
+     `src/screens/Shared.tsx`: no account, only their own part. Without 3D there is a plain list (`flat.ts`), which the UI tests use.
    - **A payment** shows the card it was paid with (`CardArt.tsx`), the shop, the amount, then plain lines.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.

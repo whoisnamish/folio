@@ -14,6 +14,7 @@ import { pushState } from "../ui/push.ts";
 import { handOff, useHideAmounts, usePref } from "../ui/prefs.ts";
 import { Bell } from "../App.tsx";
 import { SafeCard } from "./Safe.tsx";
+import { FriendsLine } from "../ui/Friend.tsx";
 import { keepTrying } from "../ui/later.ts";
 import { Avatar, Btn, IconBtn } from "../ui/controls.tsx";
 import { flushSync } from "react-dom";
@@ -124,6 +125,7 @@ function OverviewScreen() {
     <div className="screen ov-grid">
       {hello}
       {data.safe && <SafeCard safe={data.safe} hide={d.hide} className="g12" />}
+      {data.friends && <FriendsLine of={data.friends} hide={d.hide} className="g12" />}
       {user.profile?.focus && <SetupProgress hasCard={cards.length > 0} hasBudget={data.summary.budget != null} hasTxn={data.recent.length > 0} className="g12" />}
 
       <section className="panel g4 cards-panel rise d1" aria-label="Your cards" data-tour="cards">
@@ -375,6 +377,7 @@ function Cash() {
       {(data.recent.length === 0 || user.profile?.focus) && <SetupProgress hasCard={cards.length > 0} hasBudget={s.budget != null} hasTxn={data.recent.length > 0} />}
 
       {data.safe && <SafeCard safe={data.safe} hide={d.hide} />}
+      {data.friends && <FriendsLine of={data.friends} hide={d.hide} />}
 
       <button className="budget-card rise d2" onClick={() => go("plan")} data-tour="budget">
         {s.budget != null ? <>

@@ -8,13 +8,14 @@ export default function GlassNews() {
   const [offset, setOffset] = useState(28);
   useEffect(() => {
     // Above the dock on a phone; near the bottom of the window otherwise.
-    const place = () => { const d = document.querySelector(".dock")?.getBoundingClientRect(); setOffset(d?.height ? Math.round(innerHeight - d.top + 10) : 28); };
+    const place = () => { if ("split" in document.documentElement.dataset) return setOffset(232); /* clear of the coin's buttons */ const d = document.querySelector(".dock")?.getBoundingClientRect(); setOffset(d?.height ? Math.round(innerHeight - d.top + 10) : 28); };
     place(); addEventListener("resize", place);
+    const watch = new MutationObserver(place); watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-split"] });
     setGlassToaster((text, action, ms, kind) => {
       glassToast.dismiss(); // the newest message replaces the last, so Undo always belongs to what's written
       (kind === "delete" ? glassToast.error : glassToast)(text, { duration: ms ?? (action ? 5000 : 3000), ...(action ? { action: { label: action.label, onAction: action.onClick } } : {}) });
     });
-    return () => { removeEventListener("resize", place); setGlassToaster(null); };
+    return () => { watch.disconnect(); removeEventListener("resize", place); setGlassToaster(null); };
   }, []);
   // The page stays still: these come often, and a page that leans in every time would be noise.
   return (

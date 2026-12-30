@@ -92,7 +92,7 @@ export async function linkFor(share: { id: number; link_enc: string | null }) {
   return token;
 }
 export const byLink = async (token: string) => (/^[\w-]{24}$/.test(token) ? get<any>(
-  `SELECT p.id, p.minor, p.paid_minor, p.claimed_at, f.name friend, s.id split_id, s.name, s.date, s.total_minor, s.currency, s.user_id, u.name owner, u.pay_to,
+  `SELECT p.id, p.minor, p.paid_minor, p.claimed_at, f.name friend, f.slot, s.id split_id, s.name, s.date, s.total_minor, s.currency, s.user_id, u.name owner, u.pay_to,
      (SELECT COUNT(*) FROM split_shares x WHERE x.split_id = s.id) people
      FROM split_shares p JOIN splits s ON s.id = p.split_id JOIN friends f ON f.id = p.friend_id JOIN users u ON u.id = s.user_id
     WHERE p.link_hash = ? AND s.payer_id IS NULL`, sha256(token)) : undefined);

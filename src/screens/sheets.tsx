@@ -28,7 +28,7 @@ const isCash = (t: Txn | null) => !!t && t.type === "transfer" && t.categoryKey 
 /** A transaction's details, and editing it. New ones start in AddSheet. */
 export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: boolean; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
-  const { accounts, categories, refresh, openTxn } = useApp();
+  const { accounts, categories, refresh, openTxn, openSplit } = useApp();
   const [mode, setMode] = useState<"view" | "edit">(edit ? "edit" : "view");
   const [showSms, setShowSms] = useState(false);
   const [f, setF] = useState({
@@ -79,6 +79,7 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
   }
   /** Deleting is undoable for five seconds, so it needs no confirmation (alerts.md: no alerts for undoable actions). */
   function remove() { sheet.dismiss(); deleteTxn(t, refresh); }
+  const toSplit = () => { void import("./Split.tsx"); void import("../coin/coin.ts").catch(() => {}); sheet.dismiss(); setTimeout(() => openSplit({ txn: t }), 320); };
   async function linkIncome() {
     try { await api(`/transactions/${t.id}/link-income`, { body: { sourceId: Number(sourceId) } }); toast("Recorded as income"); refresh(); sheet.dismiss(); }
     catch (e: any) { setError(e.message); }
@@ -121,6 +122,7 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
             : <div className="td-kv"><span>Category</span><b><span className="truncate">{txnCategory(t)}</span></b></div>)}
           {paid && <div className="td-kv"><span>{t.type === "transfer" ? "Moved" : inflow ? "Into" : "Paid with"}</span><b className="num"><span className="truncate">{paid}</span>{t.type !== "transfer" && t.last4 ? <span>•• {t.last4}</span> : null}</b></div>}
           {t.type === "expense" && <div className="td-kv"><span>{t.date.slice(0, 7) === todayIso().slice(0, 7) ? "This month" : fmtDate(t.date, { month: "long" })}</span><b className="num">{visits.length ? `${visits.length} ${visits.length === 1 ? "visit" : "visits"}, ${formatMoney(visits.reduce((n, x) => n + x.amountMinor, 0), t.currency)}` : ""}</b></div>}
+          {t.type === "expense" && t.splitId && <button className="td-kv" onClick={toSplit}><span>Your part</span><b className="num"><span>{formatMoney(t.amountMinor - (t.sharedMinor ?? 0), t.currency)}</span><Icon name="chevron" className="chev" /></b></button>}
           {descriptor && <div className="td-kv"><span>On the bank's list</span><b className="td-mono"><span className="truncate">{descriptor}</span></b></div>}
           {t.note && <div className="td-kv wrap"><span>Note</span><b>{t.note}</b></div>}
           {t.rawSms ? (
@@ -146,6 +148,7 @@ export function TxnSheet({ txn: t, edit = false, onClose }: { txn: Txn; edit?: b
         )}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="td-acts">
+          {t.type === "expense" && !t.splitId && <Btn className="btn small" onClick={toSplit}><Icon name="split" />Split it</Btn>}
           <Btn className="btn small" onClick={() => { sheet.dismiss(); setTimeout(() => openTxn(t, { copy: true }), 320); }}><Icon name="repeat" />Add it again</Btn>
           <Btn className="btn small danger" aria-label="Delete transaction" onClick={remove}><Icon name="trash" />Delete</Btn>
         </div>

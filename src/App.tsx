@@ -48,6 +48,9 @@ const ImportSheet = later(() => import("./screens/sheets.tsx").then((m) => m.Imp
 const AddSheet = later(() => import("./screens/AddSheet.tsx").then((m) => m.AddSheet));
 const Lesson = withMotion(() => import("./screens/Lesson.tsx").then((m) => m.Lesson));
 const WhatsNew = later(() => import("./ui/WhatsNew.tsx").then((m) => m.default));
+import type { SplitOf } from "./screens/Split.tsx";
+const Friends = later(() => import("./screens/Friends.tsx").then((m) => m.Friends));
+const Split = later(() => import("./screens/Split.tsx").then((m) => m.Split));
 const Market = later(() => import("./screens/Market.tsx").then((m) => m.Market));
 const GlassTabs = lazyGlass(() => import("./ui/GlassTabs.tsx").then((m) => m.default));
 export const Bell = lazyGlass(() => import("./screens/Bell.tsx").then((m) => m.default));
@@ -61,10 +64,10 @@ const CardSheet = later(() => import("./screens/CardSheet.tsx").then((m) => m.Ca
 const preloadScreens = async () => {
   const quiet = () => new Promise<void>((r) => { const idle = (window as any).requestIdleCallback; if (idle) idle(() => r(), { timeout: 1500 }); else setTimeout(r, 120); });
   // One at a time, in the gaps, so a tap in the first seconds never waits behind them.
-  for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/AddSheet.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx"), () => import("./screens/Search.tsx"), () => import("./ui/TxnPopups.tsx"), () => import("./screens/Market.tsx"), () => import("./ui/GlassTabs.tsx"), () => import("./screens/Bell.tsx"), () => import("./ui/PillMenu.tsx"), () => import("./ui/MotionScope.tsx")]) { await f().catch(() => {}); await quiet(); }
+  for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/AddSheet.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx"), () => import("./screens/Search.tsx"), () => import("./ui/TxnPopups.tsx"), () => import("./screens/Market.tsx"), () => import("./screens/Friends.tsx"), () => import("./screens/Split.tsx"), () => import("./ui/GlassTabs.tsx"), () => import("./screens/Bell.tsx"), () => import("./ui/PillMenu.tsx"), () => import("./ui/MotionScope.tsx")]) { await f().catch(() => {}); await quiet(); }
 };
 
-const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market"];
+const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market", "friends"];
 const tabFromHash = (): Tab => (ORDER.includes(location.hash.slice(1) as Tab) ? (location.hash.slice(1) as Tab) : "home");
 
 /** Website sidebar, "Main" group (reference: Cash, Cards, Invest, Rewards, Transfers, Statements). */
@@ -80,13 +83,13 @@ const MAIN: { id: string; label: string; icon: string; tab: Tab; type?: string }
 const PILLS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Overview", icon: "home" }, { id: "activity", label: "Activity", icon: "doc" }, { id: "cards", label: "Wallets", icon: "card" }, { id: "settings", label: "Settings", icon: "gear" },
 ];
-const SCREENS = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings, market: Market };
+const SCREENS = { home: Home, activity: Activity, plan: Plan, invest: Invest, statements: Statements, cards: Cards, settings: Settings, market: Market, friends: Friends };
 /** Phone tab bar, most used first. Icons only; each is named for screen readers. Cards open from Home, Profile is the avatar there, and adding is the + beside the bar. */
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "home" }, { id: "activity", label: "Activity", icon: "list" }, { id: "plan", label: "Budget", icon: "pie" }, { id: "invest", label: "Invest", icon: "trend" },
 ];
 /** Screens reached from a tab keep that tab lit. */
-const UNDER: Partial<Record<Tab, Tab>> = { statements: "activity", market: "invest", settings: "home", cards: "home" };
+const UNDER: Partial<Record<Tab, Tab>> = { statements: "activity", market: "invest", settings: "home", cards: "home", friends: "home" };
 
 /** Signing in is the one moment the whole page turns: a green glass wave carries Home in. Anywhere it can't play, Home just appears. */
 async function enter(change: () => void) {
@@ -131,6 +134,7 @@ export function App() {
   const [importing, setImporting] = useState<{ text?: string } | null>(null);
   const [account, setAccount] = useState<Account | "new" | null>(null);
   const [design, setDesign] = useState(false);
+  const [split, setSplit] = useState<SplitOf | null>(null);
   const [wallets, setWallets] = useState(false);
   const [collapsed, setCollapsed] = usePref<"0" | "1">("folio-side", "0");
   const [acctOpen, setAcctOpen] = usePref<"0" | "1">("folio-side-accts", "1");
@@ -191,7 +195,7 @@ export function App() {
   }, []);
   const [news, setNews] = useState<News | null>(null);
   // The three gestures, once, on a phone: after setup and the tour, when nothing else is open.
-  const busy = !!(setup || tour || txn || adding || importing || account || design || card);
+  const busy = !!(setup || tour || txn || adding || importing || account || design || card || split);
   useEffect(() => {
     if (!user?.onboarded || newHere.current || user.profile?.gesturesSeen || busy || news || !matchMedia("(pointer: coarse) and (max-width: 899px)").matches) return;
     const t = setTimeout(() => setLesson(true), 1400);
@@ -284,7 +288,7 @@ export function App() {
       else if (how?.copy) setAdding({ start: "expense", copy: t });
       else setTxn({ t, edit: !!how?.edit });
     },
-    openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openDesign: () => setDesign(true), openCard: setCard,
+    openImport: (text?: string) => setImporting({ text }), addExpense: () => setAdding({ start: "expense" }), openAccount: setAccount, openDesign: () => setDesign(true), openSplit: setSplit, openCard: setCard,
   }), [user, version, refresh, accounts, categories, go]);
 
   // Opening something over the page (the +, a sheet) doesn't draw the page again: it only listens to what it uses.
@@ -379,6 +383,7 @@ export function App() {
       {adding && !phone && <AddSheet start={adding.start} copy={adding.copy} onClose={() => setAdding(null)} />}
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}
       {design && <CardDesign onClose={() => setDesign(false)} />}
+      {split && <Split of={split} onClose={() => setSplit(null)} />}
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
       {tour && <Tour tab={tab} mode={tour.mode} start={tour.start} aside={!!(adding || txn || importing || account)} onClose={() => setTour(null)} />}
       {setup && <Onboarding app={{ user, accounts, setUser, refresh, onLand: landing, onFinish: landed }} />}

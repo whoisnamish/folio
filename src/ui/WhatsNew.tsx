@@ -82,6 +82,11 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
     <b className="nw-num month">{l.all}</b><small className="nw-say">spent this month</small>
     <div className="nw-month">{["", "lawson.png", "", "starbucks.svg", "uniqlo.png", "", "netflix.svg", "amazon.png", "", "sushiro.png", "spotify.svg", "mcdonalds.svg", "starbucks.svg", "", "lawson.png"].map((f, i) => <span key={i} style={{ ["--n" as string]: i }}>{f ? <img src={`/logos/${f}`} alt="" /> : i + 1}</span>)}</div>
   </Mini>,
+  /** The bill is cut into slices, two are sent off, and it comes back whole and gold. */
+  split: () => <div className="nw-sc nw-co">
+    <img className="a" src="/coin/whole.webp" alt="" /><img className="b" src="/coin/split.webp" alt="" /><img className="c" src="/coin/wait.webp" alt="" />
+    <img className="s one" src="/coin/slice1.webp" alt="" /><img className="s two" src="/coin/slice0.webp" alt="" /><img className="g" src="/coin/gold.webp" alt="" />
+  </div>,
   income: (l) => <Mini art={<Art look={PAGE_LOOKS.pay} seed={PAGE_LOOKS.pay.seed} className="nw-art" />}>
     <span className="nw-drop work"><Icon name="briefcase" /></span><b className="nw-num">{l.all}</b><small className="nw-say">came in from work</small><div className="nw-bar kept"><i /></div><small className="nw-say late">You kept a third of it</small>
   </Mini>,
@@ -147,7 +152,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   const next = () => setAt((i) => Math.min(pages.length - 1, i + 1));
   const lastStep = step === steps;
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
-  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
+  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2, split: 3 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
     <div ref={dim} className="nw-dim" onClick={() => close()} />
     <div ref={box} className={`nw-card ${held ? "held" : ""}`} role="dialog" aria-modal="true" aria-label="What's new" tabIndex={-1}>
