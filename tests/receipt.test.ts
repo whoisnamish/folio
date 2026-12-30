@@ -25,6 +25,7 @@ test("a total cut off from its amount, a count beside it, and tax already inside
   assert.equal(read("見本食堂\n2026/12/20 12:15\n合計  3点\n￥1,890\n(内消費税等 ￥171)\n現金  ￥2,000\nおつり  ￥110").amount, "1890");
   assert.equal(read("見本食堂\n合計 3点  ￥1,890\n(内消費税等 ￥171)\nクレジット  ￥1,890").amount, "1890");
   assert.equal(read("見本食堂\n合計(税込)  1,890円").amount, "1890");
+  assert.equal(read("SAMPLE NOODLES\nTOTAL  JPY1,440").amount, "1440");
   assert.equal(read("SHOP TEST\nTotal Items 4\nTotal Qty 6\nTotal Savings Rs. 45.00\nTotal  Rs. 1,20,450.00\nTotal GST 18.00", "INR").amount, "120450.00");
 });
 test("the era's year, a two digit year, and a date that can't be", () => {
@@ -45,4 +46,11 @@ test("nothing on it is money: nothing is made up", () => {
 });
 test("a yen amount with decimals, or a phone number, is never the total", () => {
   const r = read("見本店\nTEL 03-0000-0000\n合計 ¥1,200\n登録番号 T1234567890123"); assert.equal(r.amount, "1200"); assert.deepEqual(r.others, []);
+});
+test("it says where each thing stands, and what proves the total", () => {
+  const r = read("見本食堂\n2026/12/20 12:15\n醤油ラーメン  980\n合計  ￥980\n現金  ￥1,000\nおつり  ￥20");
+  assert.deepEqual(r.at, { shop: 0, date: 1, amount: 3 }); assert.deepEqual(r.proof, { paid: "1000", change: "20" }); assert.equal(r.category, "food");
+});
+test("the same sum beside how it was paid proves the total", () => {
+  const r = read("SAMPLE STORES\n18/12/2026 10:15\nItem  1,500.00\nItem  1,543.00\nTotal  ₹3,043.00\nUPI  3043.00"); assert.deepEqual(pick(r, "amount", "sure", "paid"), ["3043.00", true, "card"]);
 });

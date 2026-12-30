@@ -4,7 +4,10 @@
  * Works on plain pixels, so it runs in a worker (worker.ts) and in tests.
  */
 export interface Pixels { data: Uint8ClampedArray | Uint8Array; width: number; height: number }
-export interface Word { text: string; score: number; x: number; y: number; w: number; h: number }
+export interface Word { text: string; score: number; x: number; y: number; w: number; h: number; /** Its middle and its lean, in the picture. */ cx: number; cy: number; a: number }
+/** Something on the paper, as parts of the picture's width and height, leaning by `a`. */
+export interface Spot { x: number; y: number; w: number; h: number; a: number; text: string }
+export interface Page { /** The paper, upright, with a little of what's around it. */ picture: Pixels; rows: { text: string; spots: Spot[] }[] }
 export interface Models {
   /** One float for each pixel: how much it looks like text. */
   find(input: Float32Array, w: number, h: number): Promise<Float32Array>;
@@ -63,9 +66,12 @@ async function lines(p: Pixels, m: Models): Promise<Line[]> {
   return out;
 }
 
-/** One line cut out straight, 48 high. */
+/**
+ * One line cut out straight, 48 high. A short one gets empty room after it, up to 320, the width the model learned on:
+ * without it "2,000" can come back as "2,00" and "1,000" as "7,000".
+ */
 function cut(p: Pixels, l: Line): { input: Float32Array; w: number } {
-  const w = Math.max(24, Math.min(1600, Math.round((48 * l.w) / l.h))), W = Math.ceil(Math.max(w, 48) / 8) * 8, input = new Float32Array(W * 48 * 3), c = Math.cos(l.a), t = Math.sin(l.a), k = l.w / w, kv = l.h / 48;
+  const w = Math.max(24, Math.min(1600, Math.round((48 * l.w) / l.h))), W = Math.ceil(Math.max(w, 320) / 8) * 8, input = new Float32Array(W * 48 * 3), c = Math.cos(l.a), t = Math.sin(l.a), k = l.w / w, kv = l.h / 48;
   const n = Math.max(1, Math.min(3, Math.round(kv)));
   for (let y = 0; y < 48; y++) for (let x = 0; x < w; x++) {
     let r = 0, g = 0, b = 0;
@@ -96,7 +102,7 @@ async function word(p: Pixels, l: Line, m: Models): Promise<Word | null> {
     last = best;
   }
   const c = Math.cos(l.a), t = Math.sin(l.a);
-  return n ? { text: text.trim(), score: sum / n, x: l.cx * c + l.cy * t - l.w / 2, y: -l.cx * t + l.cy * c - l.h / 2, w: l.w, h: l.h } : null;
+  return n ? { text: text.trim(), score: sum / n, x: l.cx * c + l.cy * t - l.w / 2, y: -l.cx * t + l.cy * c - l.h / 2, w: l.w, h: l.h, cx: l.cx, cy: l.cy, a: l.a } : null;
 }
 /** How sure the reading is of a few of the longest lines: upside down or sideways, it's guessing. */
 async function upright(p: Pixels, ls: Line[], m: Models) {
@@ -105,26 +111,37 @@ async function upright(p: Pixels, ls: Line[], m: Models) {
   return n > 5 ? sum / n : 0;
 }
 
-/** Every line of the receipt from top to bottom, what stands side by side joined with two spaces. */
-export async function readPicture(whole: Pixels, m: Models, say?: (done: number) => void): Promise<string[]> {
+/** The paper, and every line on it from top to bottom, what stands side by side joined with two spaces. */
+export async function readPicture(whole: Pixels, m: Models, say?: (done: number) => void): Promise<Page> {
   let p = fit(whole, 3200), small = fit(p, 960), found = scaled(await lines(small, m), p.width / small.width);
-  if (!found.length) return [];
+  if (!found.length) return { picture: fit(p, 1200), rows: [] };
   // The paper is only a part of the picture: look again at that part, larger.
   let x0 = p.width, y0 = p.height, x1 = 0, y1 = 0;
   for (const l of found) { const r = Math.hypot(l.w, l.h) / 2, dx = Math.min(r, Math.abs(l.w * Math.cos(l.a)) / 2 + l.h), dy = Math.min(r, Math.abs(l.w * Math.sin(l.a)) / 2 + l.h); x0 = Math.min(x0, l.cx - dx); x1 = Math.max(x1, l.cx + dx); y0 = Math.min(y0, l.cy - dy); y1 = Math.max(y1, l.cy + dy); }
+  const room = 0.05 * Math.max(x1 - x0, y1 - y0); x0 -= room; y0 -= room; x1 += room; y1 += room;
+  // At least as tall as it is wide, where the picture allows: that is the shape of the window it's shown in.
+  const short = (x1 - x0 - (y1 - y0)) / 2; if (short > 0) { y0 -= short; y1 += short; }
   x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(p.width, Math.ceil(x1)); y1 = Math.min(p.height, Math.ceil(y1));
   const tall = found.map((l) => l.h).sort((a, b) => a - b)[found.length >> 1] * (small.width / p.width);
-  if (tall < 26 && x1 - x0 > 32 && y1 - y0 > 32) {
-    p = crop(p, x0, y0, x1 - x0, y1 - y0);
-    const k = Math.min(1440 / Math.max(p.width, p.height), (30 / tall) * (small.width / fit(whole, 3200).width)), again = shrink(p, Math.round(p.width * k), Math.round(p.height * k)), more = await lines(again, m);
-    found = more.length ? scaled(more, p.width / again.width) : found.map((l) => ({ ...l, cx: l.cx - x0, cy: l.cy - y0 }));
+  const was = p.width;
+  if (x1 - x0 > 32 && y1 - y0 > 32) { p = crop(p, x0, y0, x1 - x0, y1 - y0); found = found.map((l) => ({ ...l, cx: l.cx - x0, cy: l.cy - y0 })); }
+  if (tall < 26 && p.width < was * 1.01) {
+    const k = Math.min(1440 / Math.max(p.width, p.height), (30 / tall) * (small.width / was)), again = shrink(p, Math.round(p.width * k), Math.round(p.height * k)), more = await lines(again, m);
+    found = more.length ? scaled(more, p.width / again.width) : found;
   }
   // Lying on its side or upside down: turned until the words make sense.
   let best = { p, found, sure: await upright(p, found, m) };
   for (let i = 0; i < 3 && best.sure < 0.88; i++) { p = turn(p); const s = fit(p, 960), f = scaled(await lines(s, m), p.width / s.width), sure = await upright(p, f, m); if (sure > best.sure) best = { p, found: f, sure }; }
   const words: Word[] = []; let done = 0;
   for (const l of best.found.slice(0, 160)) { const w = await word(best.p, l, m); say?.(++done / best.found.length); if (w && w.score > 0.5) words.push(w); }
-  return rows(words).map((r) => r.map((w) => w.text).join("  ")).filter(Boolean);
+  // Lines side by side are found along one lean for the whole paper: each word's own is a little off, and that adds up across it.
+  const by = [...words].sort((a, b) => a.a - b.a); let half = by.reduce((n, w) => n + w.w, 0) / 2, lean = 0; for (const w of by) { lean = w.a; if ((half -= w.w) <= 0) break; }
+  for (const w of words) { const c = Math.cos(lean), t = Math.sin(lean); w.x = w.cx * c + w.cy * t - w.w / 2; w.y = -w.cx * t + w.cy * c - w.h / 2; }
+  const W = best.p.width, H = best.p.height, k = Math.min(1, 1000 / W, 3000 / H);
+  return {
+    picture: k < 1 ? shrink(best.p, Math.round(W * k), Math.round(H * k)) : best.p,
+    rows: rows(words).map((r) => ({ text: r.map((w) => w.text).join("  "), spots: r.map((w) => ({ x: w.cx / W, y: w.cy / H, w: w.w / W, h: w.h / H, a: w.a, text: w.text })) })).filter((r) => r.text),
+  };
 }
 export function rows(words: Word[]): Word[][] {
   const out: Word[][] = [];

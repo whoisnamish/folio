@@ -9,4 +9,5 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: { port: 5173, proxy: { "/api": "http://localhost:8787" } },
   build: { outDir: "dist" },
+  worker: { format: "es" },
 });

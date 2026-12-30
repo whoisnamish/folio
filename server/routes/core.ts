@@ -11,6 +11,7 @@ import { CURRENCIES, convertMinor, fromMinor, toMinor } from "../../shared/money
 import { identifyMerchant, merchantKey, plainMerchant, rideRoute } from "../../shared/merchants.js";
 import { safeToSpend } from "../services/safe.js";
 import { messagesFromFile, splitMessages, maskCards } from "../../shared/sms.js";
+import { DEFAULT_CATEGORIES } from "../../shared/categories.js";
 import { smartLearn } from "../services/smart.js";
 import { categoryByKey, ensureWallet, fingerprint, findDuplicate, importMessages, previewMessages, resolveCategory, type IncomingSms } from "../services/ingest.js";
 import { homeInsights } from "../services/insights.js";
@@ -566,6 +567,8 @@ core.get("/transactions", h(async (req, res) => res.json({ transactions: await q
 
 /** A new name without the trimmings; SHOUTING becomes Title Case, anything typed with care is left alone. */
 const tidyName = (raw: string) => { const p = plainMerchant(raw); return p.length > 3 && p === p.toUpperCase() && /[A-Z]/.test(p) ? p.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, c) => a + c.toUpperCase()) : p; };
+/** What a receipt says a shop is (`guess`), for shops Folio doesn't know. What the person taught it still comes first. */
+const FILED = new Set(DEFAULT_CATEGORIES.filter((c) => c.kind === "expense").map((c) => c.key));
 async function txnFields(req: Request, prev?: any) {
   const b = req.body, uid = req.user.id;
   // A cash withdrawal moves money from the card into the Cash wallet; it is not spending.
@@ -589,7 +592,7 @@ async function txnFields(req: Request, prev?: any) {
   if (b.categoryId !== undefined) { categoryId = b.categoryId ? (await owned("categories", b.categoryId, uid)).id : null; if (categoryId !== prev?.category_id) subcategory = null; }
   else if (!prev || (prev.type === "income" && type !== "income")) {
     if (type === "income") categoryId = null;
-    else { const c = await resolveCategory(uid, key, type === "transfer" ? (ident.kind === "topup" ? "topup" : "transfer") : ident.category); categoryId = c.id; subcategory = c.learned ? null : ident.subcategory ?? null; }
+    else { const c = await resolveCategory(uid, key, type === "transfer" ? (ident.kind === "topup" ? "topup" : "transfer") : !ident.known && FILED.has(b.guess) ? b.guess : ident.category); categoryId = c.id; subcategory = c.learned ? null : ident.subcategory ?? null; }
   }
   if (b.subcategory !== undefined) subcategory = text(b.subcategory, 50) || null;
   let toId = transferId;

@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { CURRENCIES, decimals, fromMinor } from "../../shared/money.ts";
+import { CURRENCIES, decimals, fromMinor, toMinor } from "../../shared/money.ts";
 import { fmtDate, formatMoney, symbolOf, todayIso } from "../format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { haptic } from "../ui/haptics.ts";
@@ -18,6 +18,7 @@ import { MerchantLogo } from "../ui/MerchantLogo.tsx";
 import { markAdded, Odometer } from "../ui/parts.tsx";
 import { takeHandoff } from "../ui/prefs.ts";
 import { addDay } from "./sheets.tsx";
+import { ReceiptPhoto, type Photo } from "./ReceiptPhoto.tsx";
 
 export type Adding = { start: "expense" | "income" | "transfer"; copy?: Txn };
 /** Slides up as a small card and can be pulled down or tapped away, like every other sheet. */
@@ -86,7 +87,7 @@ export default function AddPopover({ adding, setAdding }: { adding: Adding | nul
 
   // Pulled down past a third of its height, or flicked, it goes, as a sheet would. It follows the finger by transform alone.
   const pull = useRef<{ y: number; t: number; d: number } | null>(null);
-  const start = (e: React.TouchEvent) => { pull.current = win.current?.hasAttribute("data-tall") || (e.target as Element).closest(".nt-keys, .nt-line, input") ? null : { y: e.touches[0].clientY, t: performance.now(), d: 0 }; };
+  const start = (e: React.TouchEvent) => { pull.current = win.current?.hasAttribute("data-tall") || (e.target as Element).closest(".nt-keys, .nt-line, .rc-view, input") ? null : { y: e.touches[0].clientY, t: performance.now(), d: 0 }; };
   const move = (e: React.TouchEvent) => { const g = pull.current, el = win.current; if (!g || !el) return; g.d = Math.max(0, e.touches[0].clientY - g.y); if (g.d > 8) { el.style.transition = "none"; el.style.transform = `translate3d(0, ${g.d * 0.5}px, 0)`; } };
   const end = () => {
     const g = pull.current, el = win.current; pull.current = null; if (!g || !el) return;
@@ -154,6 +155,43 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
     if (!chose.current && id && accounts.some((a) => a.id === id)) setF((p) => (p.accountId ? p : { ...p, accountId: String(id) }));
   }, [quick.data, accounts]);
 
+  // ---------- a photo of a receipt ----------
+  const [photo, setPhoto] = useState<Photo | null>(null), [keys, setKeys] = useState(false); // `keys`: the keypad is back, to put the total right
+  const camera = useRef<HTMLInputElement>(null), stop = useRef<AbortController | null>(null), urls = useRef<string[]>([]);
+  const guess = useRef<string | undefined>(undefined);
+  const forget = () => { stop.current?.abort(); stop.current = null; for (const u of urls.current.splice(0)) URL.revokeObjectURL(u); guess.current = undefined; };
+  useEffect(() => forget, []);
+  const dropPhoto = () => { forget(); setPhoto(null); setKeys(false); setF((p) => ({ ...p, amount: "", merchant: "", date: todayIso(), time: "" })); };
+  async function readPhoto(file: File) {
+    forget(); setError(""); setDup(null); setKeys(false);
+    const link = (b: Blob) => { const u = URL.createObjectURL(b); urls.current.push(u); return u; };
+    const halt = (stop.current = new AbortController()), mine = () => stop.current === halt;
+    setPhoto({ file, url: link(file), step: null });
+    try {
+      const { readReceipt } = await import("../receipt/index.ts");
+      const r = await readReceipt(file, { today: todayIso(), base: user.baseCurrency, mine: accounts.map((a) => a.currency) }, (step) => { if (mine()) setPhoto((p) => p && { ...p, step }); }, halt.signal);
+      if (!mine()) return;
+      guess.current = r.category;
+      const same = (a: (typeof accounts)[number]) => a.currency === r.currency;
+      const from = r.paid === "cash" ? accounts.find((a) => a.kind === "cash" && same(a)) ?? null : r.last4 ? accounts.find((a) => a.last4 === r.last4) : undefined;
+      if (from !== undefined) chose.current = true;
+      setF((p) => ({ ...p, type: "expense", amount: r.amount ?? "", currency: r.currency, merchant: r.shop ?? "", date: r.date ?? todayIso(), time: r.date ? r.time ?? "" : "", categoryId: 0, accountId: from === undefined ? p.accountId : from ? String(from.id) : "" }));
+      if (!r.amount) { setPhoto(null); haptic("error"); setError(r.shop || r.date ? "Folio couldn't find the total. Type it here." : "Folio couldn't read that. Try again closer, in good light."); return; }
+      haptic("success"); setPhoto({ file, url: urls.current[0], step: null, read: r, paper: link(r.picture) });
+      // The bank may have told Folio already.
+      const day = r.date ?? todayIso(), { transactions } = await api<{ transactions: Txn[] }>(`/transactions?type=expense&from=${addDay(day, -1)}&to=${addDay(day, 1)}`);
+      const twin = transactions.find((t) => t.currency === r.currency && fromMinor(t.amountMinor, t.currency) === Number(r.amount));
+      if (twin && mine()) setPhoto((p) => p && { ...p, twin: `${twin.merchant}, ${fmtDate(twin.date, { day: "numeric", month: "short" })}` });
+    } catch (e: any) {
+      if (!mine() || e?.name === "AbortError") return;
+      if (e instanceof ApiError) return; // it was read; only the look for a twin failed
+      setPhoto(null); haptic("error");
+      setError(e?.why === "download" ? "The receipt reader couldn't be fetched. Check your connection and try again." : e?.why === "picture" ? "That picture couldn't be opened. Try another one." : "Folio couldn't read that. Try again closer, in good light.");
+    }
+  }
+  const paperUp = !!photo && !keys, read = photo?.read, asRead = !!read && f.amount === read.amount;
+  const sum = (s: string) => formatMoney(toMinor(s, read!.currency)!, read!.currency).replace(/\.00$/, "");
+
   const cash = f.type === "withdrawal", spend = f.type === "expense" || f.type === "refund", dec = decimals(f.currency);
   const amountOk = Number(f.amount) > 0;
   const symbol = symbolOf(f.currency);
@@ -162,6 +200,8 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
   const cats = categories.filter((c) => (f.type === "transfer" ? c.kind === "transfer" : c.kind === "expense"));
 
   function key(k: string) {
+    if (photo && !photo.read) return; // still reading
+    if (paperUp) setKeys(true);
     haptic("selection");
     setError("");
     setF((p) => {
@@ -184,6 +224,7 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
     else {
       if (v.type === "transfer") body.transferAccountId = v.transferAccountId ? Number(v.transferAccountId) : null;
       if (v.type !== "income" && v.categoryId) body.categoryId = v.categoryId;
+      else if (v.type === "expense" && guess.current) body.guess = guess.current;
     }
     if (force) body.force = true;
     // The same entry sent again after a lost reply carries the same mark, so it is saved once.
@@ -226,37 +267,47 @@ function AddForm({ start, copy, done, on = true }: Adding & { done: () => void; 
   const mixed = new Set(accounts.map((a) => a.currency)).size > 1;
   const currency = <PillSelect icon="globe" label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency, amount: decimals(currency) ? f.amount : f.amount.split(".")[0] })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />;
   return (
-    <div className={`nt ${typing && touch ? "typing" : ""}`}>
-      <Segmented label="Type" value={f.type} onChange={pickType} options={kinds} />
-      <div className="xp-hero">
-        <div className="xp-amount num" role="status" aria-label={`Amount ${symbol}${shown}`}><span aria-hidden="true">{symbol}</span><i className={f.amount ? "" : "none"}><Odometer text={shown} /></i></div>
+    <div className={`nt ${typing && touch ? "typing" : ""} ${paperUp ? "photo" : ""}`}>
+      {paperUp ? <ReceiptPhoto photo={photo} onClose={dropPhoto} /> : <Segmented label="Type" value={f.type} onChange={pickType} options={kinds} />}
+      <input ref={camera} type="file" accept="image/*" hidden aria-label="Photo of a receipt" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void readPhoto(file); }} />
+      {!(paperUp && !read) && <><div className="xp-hero" key={paperUp ? "photo" : "keys"}>
+        <div className={`xp-amount num ${paperUp ? "rc-amount" : ""}`} title={paperUp ? "Change the amount" : undefined} onClick={paperUp ? () => { haptic("selection"); setKeys(true); } : undefined} role="status" aria-label={`Amount ${symbol}${shown}`}><span aria-hidden="true">{symbol}</span><i className={f.amount ? "" : "none"}><Odometer text={shown} /></i></div>
         <input className="xp-name" value={f.merchant} maxLength={80} onChange={(e) => setF({ ...f, merchant: e.target.value })} onFocus={focusIn} onBlur={focusOut} onKeyDown={blur} enterKeyHint="done"
           aria-label={f.type === "income" ? "From" : f.type === "transfer" || cash ? "Description" : "Merchant"} placeholder={f.type === "refund" ? "Who gave it back?" : cash ? "Cash withdrawal" : f.type === "transfer" ? "What for?" : f.type === "income" ? "Who paid you?" : "Where?"} />
+        {read && asRead && (photo.twin ? <div className="rc-found look"><Icon name="warn" />Already in Folio? {photo.twin}</div>
+          : read.sure ? <div className="rc-found"><Icon name="check" />{read.proof ? `Matches ${sum(read.proof.paid)} paid, ${sum(read.proof.change)} change` : "Adds up with the rest of the receipt"}</div>
+          : <div className="rc-found look"><Icon name="warn" />Check this is the total</div>)}
       </div>
+      {/* Not sure of the total: the other sums on the paper are one tap away. */}
+      {paperUp && read && !read.sure && read.others.length > 0 && <div className="nt-line rc-others" role="group" aria-label="Other amounts on the receipt" data-no-pull>
+        {[...new Set([read.amount!, ...read.others])].slice(0, 5).map((a) => <button key={a} type="button" className="xp-pill" aria-pressed={f.amount === a} onClick={() => { haptic("selection"); setF({ ...f, amount: a }); }}>{sum(a)}</button>)}
+      </div>}
       {/* The places they said they go to: one tap instead of typing. */}
-      {f.type === "expense" && !!user.profile?.places?.length && <div className="nt-line nt-places" role="group" aria-label="Your places" data-no-pull>
+      {!photo && f.type === "expense" && !!user.profile?.places?.length && <div className="nt-line nt-places" role="group" aria-label="Your places" data-no-pull>
         {user.profile.places.map((p) => <button key={p} type="button" className="xp-pill" aria-pressed={f.merchant === p} onClick={() => { haptic("selection"); setF({ ...f, merchant: f.merchant === p ? "" : p }); }}><MerchantLogo merchant={p} fallback={null} />{p}</button>)}
       </div>}
       {!rest ? <div className="nt-line" aria-hidden="true" /> : <div className={`nt-line nt-meta nt-in ${f.type === "transfer" ? "two" : ""}`} data-no-pull>
-        <button type="button" className="xp-pill" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" />Paste a message</button>
+        {!photo && <button type="button" className="xp-pill" aria-label="Paste a message" onClick={() => { sheet.dismiss(); setTimeout(() => openImport(), 260); }}><Icon name="chat" />Paste</button>}
+        {!paperUp && !copy && (f.type === "expense" || photo) && <button type="button" className="xp-pill" onClick={() => { if (photo) { setKeys(false); return; } void import("../receipt/index.ts").then((m) => m.getReady()).catch(() => {}); camera.current?.click(); }}><Icon name="camera" />{photo ? "See the photo" : "Receipt photo"}</button>}
         {mixed && f.type !== "transfer" && currency}
         <PillSelect icon={f.type === "transfer" ? "swap" : "card"} label="Account" value={f.accountId} onChange={(accountId) => { chose.current = true; setF({ ...f, accountId }); }}
           options={[{ value: "", label: f.type === "transfer" ? "From…" : f.type === "income" || f.type === "refund" ? "Into…" : "No card" }, ...acct]} />
         {f.type === "transfer" && <PillSelect icon="wallet" label="To" value={f.transferAccountId} onChange={(transferAccountId) => setF({ ...f, transferAccountId })} options={[{ value: "", label: "To…" }, ...acct.filter((a) => a.value !== f.accountId)]} />}
-        {spend && <PillSelect icon={cats.find((c) => c.id === f.categoryId)?.icon ?? "grid"} label="Category" value={String(f.categoryId || "")} onChange={(v) => setF({ ...f, categoryId: Number(v) || 0 })} options={[{ value: "", label: "Automatic" }, ...cats.filter((c) => c.key !== "uncategorised").map((c) => ({ value: String(c.id), label: c.name.split(" / ")[0] }))]} />}
+        {spend && <PillSelect icon={(cats.find((c) => c.id === f.categoryId) ?? (read && cats.find((c) => c.key === guess.current)))?.icon ?? "grid"} label="Category" value={String(f.categoryId || "")} onChange={(v) => setF({ ...f, categoryId: Number(v) || 0 })} options={[{ value: "", label: (read && categories.find((c) => c.key === guess.current)?.name.split(" / ")[0]) || "Automatic" }, ...cats.filter((c) => c.key !== "uncategorised").map((c) => ({ value: String(c.id), label: c.name.split(" / ")[0] }))]} />}
         <Pill icon="calendar" label={dayLabel}><input type="date" className="xp-date" value={f.date} aria-label="Date" onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} /></Pill>
         {(!mixed || f.type === "transfer") && currency}
         <button type="button" className="xp-pill" aria-expanded={note} onClick={() => setNote(!note)}><Icon name="note" />Note</button>
       </div>}
       {note && <input className="xp-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} onFocus={focusIn} onBlur={focusOut} onKeyDown={blur} enterKeyHint="done" placeholder="Add a note" aria-label="Note" maxLength={300} />}
-      <div className="nt-keys" role="group" aria-label="Amount keypad">
+      {!paperUp && <div className="nt-keys" role="group" aria-label="Amount keypad">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map((k) => (
           <button type="button" key={k} onClick={() => key(k)} aria-label={k === "del" ? "Delete" : k} disabled={k === "." && !dec}>{k === "del" ? <Icon name="back" /> : k}</button>
         ))}
-      </div>
+      </div>}
       {error && <p className="error" role="alert" style={{ textAlign: "center" }}>{error}</p>}
       {dup ? <Btn className="btn primary block" onClick={() => save(dup, true)}>Add it anyway</Btn>
         : <Btn className="btn primary block" disabled={!amountOk || busy} onClick={() => save()}>{amountOk ? `Save ${symbol}${shown}` : "Save"}</Btn>}
+      </>}
     </div>
   );
 }

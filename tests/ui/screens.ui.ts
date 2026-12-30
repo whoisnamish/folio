@@ -181,6 +181,30 @@ test("pasting a bank message is in sight on the add screen, with nothing to scro
   await ctx.close();
 });
 
+test("a photo of a receipt fills in the shop, the date and the total, lights them up on the paper, and saves", async () => {
+  const { page, ctx } = await phone("home");
+  // A made-up receipt, photographed a little askew.
+  const day = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10), shot = await ctx.newPage(); await shot.setViewportSize({ width: 800, height: 900 });
+  await shot.setContent(`<body style="margin:0;background:#4a3a2c;display:grid;place-items:center;height:900px;font:24px monospace"><div style="background:#f3f0e6;padding:30px;width:420px;transform:rotate(-4deg)"><h2 style="text-align:center">SAMPLE NOODLES</h2><p>${day} 12:31</p><p>Ramen set <span style="float:right">980</span></p><p>Dumplings <span style="float:right">460</span></p><h3>TOTAL <span style="float:right">JPY 1,440</span></h3><p>Cash <span style="float:right">2,000</span></p><p>Change <span style="float:right">560</span></p></div>`);
+  const picture = await shot.screenshot({ type: "jpeg", quality: 80 }); await shot.close();
+  const out: string[] = []; page.on("request", (r) => { if (r.method() !== "GET") out.push(r.url()); });
+  await page.getByRole("button", { name: "Add a transaction" }).click(); await page.getByRole("button", { name: "Receipt photo" }).waitFor();
+  await page.locator('.add-pop input[type="file"]').setInputFiles({ name: "receipt.jpg", mimeType: "image/jpeg", buffer: picture });
+  await page.locator(".rc-view.on").waitFor({ timeout: 40000 }); await sleep(900);
+  assert.deepEqual(out, [], "the picture is sent nowhere");
+  assert.equal(await page.locator(".rc-lit.on").count(), 3); assert.equal(await page.locator(".rc-found").innerText(), "Matches ¥2,000 paid, ¥560 change");
+  assert.match(await page.locator(".add-pop .xp-name").inputValue(), /SAMPLE NOODLES/i);
+  await page.getByRole("button", { name: "Save ¥1,440" }).click(); await page.getByText("¥1,440 added").first().waitFor();
+  const t = await page.evaluate(async () => (await (await fetch("/api/transactions")).json()).transactions.find((x: any) => x.amountMinor === 1440));
+  assert.deepEqual([t.date, t.time?.slice(0, 5), t.categoryKey, t.currency], [day, "12:31", "food", "JPY"]);
+  // One that isn't a receipt: said plainly, and the keypad is there.
+  await sleep(700); // a second tap on Save is ignored for a moment, and so would this one be
+  await page.getByRole("button", { name: "Add a transaction" }).click(); await sleep(700);
+  await page.locator('.add-pop input[type="file"]').setInputFiles("public/icons/" + (await import("node:fs")).readdirSync("public/icons").find((f) => f.endsWith(".png"))!);
+  await page.getByText(/couldn't/).waitFor({ timeout: 20000 }); assert.ok(await page.locator(".nt-keys").isVisible());
+  await ctx.close();
+});
+
 test("a long swipe left deletes, Undo keeps it, and leaving the app doesn't lose the delete", async () => {
   const { page, ctx, row, swipe, taps } = await phone("activity");
   const before = (await txns(page)).length;

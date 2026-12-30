@@ -42,6 +42,12 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
     <div className="nw-pill"><Icon name="chat" />Paste a message</div><i className="nw-ring" />
     <div className="nw-big"><Logo name="starbucks.svg" /><b>{l.coffee}</b><span><Icon name="check" />Starbucks, saved</span></div>
   </div>,
+  /** The paper is read, what matters on it lights up, and it's filled in below. */
+  receipt: (l) => <div className="nw-sc nw-rc">
+    <div className="nw-rc-paper"><b className="lit" style={{ ["--n" as string]: 0 }}>LAWSON</b>{[70, 84, 58, 76].map((w, i) => <span key={i}><i style={{ width: `${w - 22}%` }} /><i style={{ width: "16%" }} /></span>)}
+      <p>Total<b className="lit" style={{ ["--n" as string]: 1 }}>{l.coffee}</b></p><span><i style={{ width: "38%" }} /><i style={{ width: "20%" }} /></span><em /></div>
+    <div className="nw-land"><Logo name="lawson.png" /><span><b>Lawson</b><small>Paid with cash</small></span><em>−{l.coffee}</em><i className="nw-tick"><Icon name="check" /></i></div>
+  </div>,
   /** The card swings in, it is tapped to pay, and the payment lands on it. */
   card: (l) => <div className="nw-sc nw-s2">
     <i className="nw-wave" /><i className="nw-wave w2" /><i className="nw-wave w3" />
@@ -147,7 +153,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   const next = () => setAt((i) => Math.min(pages.length - 1, i + 1));
   const lastStep = step === steps;
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
-  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
+  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2, receipt: 3 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
     <div ref={dim} className="nw-dim" onClick={() => close()} />
     <div ref={box} className={`nw-card ${held ? "held" : ""}`} role="dialog" aria-modal="true" aria-label="What's new" tabIndex={-1}>
