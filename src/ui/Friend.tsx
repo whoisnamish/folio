@@ -40,9 +40,11 @@ export async function send(text: string, name: string): Promise<boolean> {
 
 export interface OwedLine { currency: string; owedMinor: number; oweMinor: number; claimed: boolean; friends: { id: number; name: string; slot: number; owes: boolean }[] }
 const list = (n: string[]) => (n.length < 3 ? n.join(" and ") : `${n[0]}, ${n[1]} and ${n.length - 2} more`);
-/** Home's line about friends: only there while something is open. */
-export function FriendsLine({ of: o, hide, className = "" }: { of: OwedLine; hide: boolean; className?: string }) {
-  const { go } = useApp(), m = (n: number) => (hide ? MASK : formatMoney(n, o.currency)), owe = o.friends.filter((f) => f.owes), to = o.friends.filter((f) => !f.owes), mine = owe.length > 0;
+/** Home's line about friends, and the way in: what is open, or what it's for while nothing is. */
+export function FriendsLine({ of: o, hide, className = "" }: { of: OwedLine | null; hide: boolean; className?: string }) {
+  const { go } = useApp();
+  if (!o) return <button className={`fr-line rise d2 ${className}`} onClick={() => go("friends")}><span className="fr-ic"><Icon name="users" /></span><span><b>Split with friends</b><small>Share a dinner, or the rent</small></span><Icon name="chevron" /></button>;
+  const m = (n: number) => (hide ? MASK : formatMoney(n, o.currency)), owe = o.friends.filter((f) => f.owes), to = o.friends.filter((f) => !f.owes), mine = owe.length > 0;
   const people = mine ? owe : to;
   return (
     <button className={`fr-line rise d2 ${className}`} onClick={() => go("friends")}>

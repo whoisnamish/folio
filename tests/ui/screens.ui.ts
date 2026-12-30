@@ -689,3 +689,16 @@ test("split with friends: share a payment, send it, a friend says it's paid, and
   await page.goto(`${BASE}/#friends`); await page.getByText("nobody owes anybody").waitFor(); assert.doesNotMatch(await page.locator(".screen").innerText(), /NaN|undefined/);
   await ctx.close();
 });
+
+test("split with friends is in sight: from Home, picking a payment, and from the + window", async () => {
+  const { page, ctx } = await phone("home");
+  await page.locator(".fr-line").click(); await page.getByRole("heading", { name: "Friends" }).waitFor();
+  await page.getByRole("button", { name: "Split a payment" }).click(); const pick = page.locator(".fr-picks"); await pick.locator(".fr-row").nth(1).waitFor(); await sleep(400);
+  await pick.locator(".fr-row").nth(1).click(); const win = page.getByRole("dialog", { name: /^Split / }); await win.getByRole("button", { name: "Add", exact: true }).waitFor();
+  await win.getByRole("button", { name: "Close" }).click(); await win.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Split a payment" }).click(); await sleep(400); await page.getByRole("button", { name: /^A new payment/ }).click();
+  const add = page.getByRole("dialog", { name: "New transaction" }), pill = add.getByRole("button", { name: "Split with friends" }); await pill.waitFor(); assert.equal(await pill.getAttribute("aria-pressed"), "true"); await sleep(500);
+  for (const k of ["9", "0", "0"]) await add.getByRole("button", { name: k, exact: true }).click();
+  await add.getByRole("button", { name: /^Split .900/ }).click(); await win.waitFor(); await win.getByText("you paid all of it").waitFor(); assert.equal((await txns(page)).filter((t) => t.amountMinor === 900 && t.currency === "JPY").length, 1);
+  await ctx.close();
+});
