@@ -13,7 +13,7 @@ export interface News { id: string; features: Feature[]; lines: string[]; fixes:
 
 export const RELEASES: Release[] = [
   {
-    id: "2026-12-30s", at: "2026-12-30T12:30:00.000Z",
+    id: "2026-12-30s", at: "2026-12-30T12:20:00.000Z",
     features: [{ film: "split", title: "Split with friends", line: "Open a payment, tap Split it and drop your friends on the coin. Each slice goes off with a message, and comes back as gold once it's paid.", brief: "split a bill with your friends" }],
     lines: ["Your friend's link shows their part and how to pay you, with no account needed", "Friends shows who owes whom, also when a friend paid", "Share the rent once, and every month after is shared by itself", "Your budget counts only your own part"],
     fixes: [],
