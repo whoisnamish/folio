@@ -35,7 +35,7 @@ const Mini = ({ art, children }: { art: React.ReactNode; children: React.ReactNo
 const Dots = () => <div className="nw-dots3">{([["home", "#9aa7a6"], ["bag", "#ea78a6"], ["bus", "#5b8fe0"]] as const).map(([icon, c], i) => <span key={icon} style={{ ["--c" as string]: c, ["--n" as string]: i }}><Icon name={icon} /></span>)}</div>;
 
 /** How long each recording runs: its step on top fills up over the same time. */
-const RUNS: Partial<Record<Film, number>> = { split: 16700, flip: 7800 };
+const RUNS: Partial<Record<Film, number>> = { split: 16700, flip: 7800, month: 8000 };
 /** A recording of Folio itself, as it looks on a phone. A phone saving its battery doesn't start it: then a tap does. */
 function Recorded({ name }: { name: string }) {
   const el = useRef<HTMLVideoElement>(null), { held, onRun } = useContext(Run);
@@ -112,10 +112,11 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
       return <span key={i} className={icon ? "mark" : n >= 20 ? "no" : n >= 17 ? "low" : "ok"} style={{ ["--n" as string]: i }}>{face ? <img src={`/logos/${face}`} alt="" /> : icon ? <Icon name={icon} /> : n}</span>; })}</div>
   </Mini>,
   /** The card itself, turning over. */
-  month: (l) => <MonthFilm l={l} />,
+  monthcard: (l) => <MonthFilm l={l} />,
   /** The real thing, recorded: from Home to the coin, and the money coming back. */
   split: () => <Recorded name="split" />,
   flip: () => <Recorded name="flip" />,
+  month: () => <Recorded name="month" />,
   income: (l) => <Mini art={<Art look={PAGE_LOOKS.pay} seed={PAGE_LOOKS.pay.seed} className="nw-art" />}>
     <span className="nw-drop work"><Icon name="briefcase" /></span><b className="nw-num">{l.all}</b><small className="nw-say">came in from work</small><div className="nw-bar kept"><i /></div><small className="nw-say late">You kept a third of it</small>
   </Mini>,
@@ -182,7 +183,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   const lastStep = step === steps, ms = page.kind === "film" ? RUNS[page.f.film] : undefined;
   useEffect(() => setRunning(false), [at]);
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
-  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2, receipt: 3, ahead: 1, split: 3, flip: 2, month: 0 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
+  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2, receipt: 3, ahead: 1, split: 3, flip: 2, month: 1, monthcard: 0 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
     <div ref={dim} className="nw-dim" onClick={() => close()} />
     <div ref={box} className={`nw-card ${held ? "held" : ""}`} role="dialog" aria-modal="true" aria-label="What's new" tabIndex={-1}>

@@ -4,7 +4,7 @@ import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { takeHandoff } from "../ui/prefs.ts";
 import { api, type Txn } from "../api.ts";
 import { useApp } from "../ctx.ts";
-import { dayLabel, fit, fmtDate, formatMoney, todayIso } from "../format.ts";
+import { dayLabel, fit, fmtDate, formatMoney, shiftMonth, todayIso } from "../format.ts";
 import { Empty, Skeleton, toast, useBackCloses, useHiddenRows, useLoad } from "../ui/kit.tsx";
 import { TxnMark, TxRow } from "../ui/parts.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -23,6 +23,16 @@ import { decimals, fromMinor } from "../../shared/money.ts";
 const FIRST = 24, MORE = 24;
 
 const TYPES = [["", "All"], ["expense", "Expenses"], ["income", "Money in"], ["refund", "Refunds"], ["transfer", "Transfers"], ["review", "To review"]];
+
+/** "December"; with its year once that could be another December. */
+const monthName = (m: string) => fmtDate(`${m}-01`, { month: "long", year: m > shiftMonth(todayIso().slice(0, 7), -12) ? undefined : "numeric" });
+/** Where another month begins in the list: its name on a thin line, staying at the top while that month goes by. */
+function MonthMark({ month }: { month: string }) {
+  return <>
+    <h2 className="mm"><motion.span initial={reducedMotion() ? false : { opacity: 0, scale: 0.8 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true, amount: 0.6 }} transition={{ type: "spring", bounce: 0.3, duration: 0.45 }}><Icon name="calendar" />{monthName(month)}</motion.span></h2>
+    <i className="mm-line" aria-hidden="true" />
+  </>;
+}
 
 /** The month's total, or the day that was tapped, drawn like a payment. */
 function Top({ sum, day, top, others, month, back }: { sum: any; day: string | null; top?: Txn; others: number; month: string; back: () => void }) {
@@ -93,6 +103,12 @@ export function Activity() {
   }, [limit, more]);
   let room = limit;
   const drawn = shownDays.flatMap(([d, ts]) => { if (room <= 0) return []; const part = ts.slice(0, room); room -= part.length; return [[d, part, ts] as const]; });
+  // Where the page's month ends, the next one says its name. Search results are only a few days from anywhere, so they stay one list.
+  const months: { month: string; marked: boolean; days: typeof drawn }[] = [];
+  for (const d of drawn) {
+    const m = d[0].slice(0, 7), last = months[months.length - 1];
+    if (last && (narrowed || last.month === m)) last.days.push(d); else months.push({ month: m, marked: !narrowed && m !== (last?.month ?? month), days: [d] });
+  }
   const dayTotal = (ts: Txn[]) => {
     const by = new Map<string, number>();
     for (const t of ts) if (t.type === "expense" || t.type === "refund") by.set(t.currency, (by.get(t.currency) ?? 0) + (t.type === "refund" ? -t.amountMinor : t.amountMinor));
@@ -165,11 +181,16 @@ export function Activity() {
       )}
       {/* New results cross-fade in; while a new filter loads, the old list dims instead of jumping. */}
       <motion.div key={data?.asked ?? ""} className="stack-days plane" initial={{ opacity: 0, y: 6 }} animate={{ opacity: data && (data.asked ?? "") !== query ? 0.55 : 1, y: 0 }} transition={{ type: "spring", bounce: 0, duration: 0.24 }}>
-      {drawn.map(([date, ts, whole], i) => (
-        <section key={date} id={`day-${date}`}>
-          <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{capped && i === shownDays.length - 1 ? "" : dayTotal(whole)}</span></div>
-          <div className="tx-list">{ts.map((t) => <TxRow key={t.id} t={t} bare onClick={() => openTxn(t)} />)}</div>
-        </section>
+      {months.map(({ month: m, marked, days }) => (
+        <div key={m} role={marked ? "group" : undefined} aria-label={marked ? monthName(m) : undefined}>
+          {marked && <MonthMark month={m} />}
+          {days.map(([date, ts, whole]) => (
+            <section key={date} id={`day-${date}`}>
+              <div className="day-head between"><span>{dayLabel(date)}</span><span className="num">{capped && date === shownDays[shownDays.length - 1][0] ? "" : dayTotal(whole)}</span></div>
+              <div className="tx-list">{ts.map((t) => <TxRow key={t.id} t={t} bare onClick={() => openTxn(t)} />)}</div>
+            </section>
+          ))}
+        </div>
       ))}
       </motion.div>
       {more && !day && <div ref={end} style={{ height: 1 }} aria-hidden="true" />}

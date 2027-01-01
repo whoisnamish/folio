@@ -6,16 +6,21 @@
  * A big new thing is a feature with a `film`, the short animation that shows it (FILMS in WhatsNew.tsx), and a `brief`, how a
  * notification says it. Everything else new is a line of text in `lines`. Fixes are said as what works now, in plain words.
  */
-export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio" | "start" | "settings" | "receipt" | "ahead" | "split" | "flip" | "month";
+export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio" | "start" | "settings" | "receipt" | "ahead" | "split" | "flip" | "month" | "monthcard";
 export interface Feature { film: Film; title: string; line: string; brief: string }
 export interface Release { id: string; at: string; features?: Feature[]; lines?: string[]; fixes: string[] }
 export interface News { id: string; features: Feature[]; lines: string[]; fixes: string[] }
 
 export const RELEASES: Release[] = [
   {
-    id: "2027-01-01h", at: "2027-01-01T15:00:00.000Z",
-    features: [{ film: "month", title: "Your month, on a card", line: "When a new month starts, the last one arrives as a card that turns over to show how it went.", brief: "see how your month went on a card" }],
+    id: "2027-01-01p", at: "2027-01-01T15:00:00.000Z",
+    features: [{ film: "monthcard", title: "Your month, on a card", line: "When a new month starts, the last one arrives as a card that turns over to show how it went.", brief: "see how your month went on a card" }],
     lines: ["See any past month's card again: tap the month's name in Activity"],
+    fixes: [],
+  },
+  {
+    id: "2027-01-01m", at: "2027-01-01T15:00:00.000Z",
+    features: [{ film: "month", title: "Where last month begins", line: "Activity now marks each month. Its name stays at the top while you scroll through it.", brief: "see where each month begins" }],
     fixes: [],
   },
   {
