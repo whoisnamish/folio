@@ -52,6 +52,8 @@ before(async () => {
 // npx starts the server as a child of its own, so stop the whole group, not just npx.
 after(async () => { await browser?.close(); try { if (server?.pid) process.kill(-server.pid, "SIGTERM"); } catch { server?.kill(); } });
 
+/** These devices have had last month's card already (every new one is given it once); its own test starts without. */
+const signedInHere = (page: Page) => page.evaluate(() => { localStorage.setItem("folio-signed-in", "1"); for (let id = 1; id < 20; id++) localStorage.setItem(`folio-month-seen-${id}`, "9999-12"); });
 /** Each test signs in from an address of its own, or the guard against too many tries would stop the later ones. */
 let visits = 0;
 const address = () => `10.7.8.${++visits}`;
@@ -63,7 +65,7 @@ async function signedIn(width: number, height: number): Promise<{ page: Page; er
   page.on("console", (m) => { if (m.type() === "error" && !/GL Driver|WebGL|status of [45]\d\d/.test(m.text())) errors.push(m.text()); });
   await page.goto(BASE + "/");
   await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": address() }, data: LOGIN });
-  await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
+  await signedInHere(page);
   return { page, errors };
 }
 
@@ -125,7 +127,7 @@ async function phone(tab: string) {
   const page = await ctx.newPage();
   await page.goto(BASE + "/");
   await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": address() }, data: LOGIN });
-  await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
+  await signedInHere(page);
   await page.goto(`${BASE}/#${tab}`); await page.reload(); await page.waitForSelector(".tx, .screen", { timeout: 15000 }); await sleep(2000);
   await page.evaluate(() => { (window as any).taps = 0; addEventListener("click", (e) => { if (e.isTrusted && !(e.target as Element).closest(".nt-keys")) (window as any).taps++; }, true); });
   const cdp = await ctx.newCDPSession(page);
@@ -441,6 +443,27 @@ test("the + window moves by transform and opacity only, and once closed it hears
   await plus.tap(); await pop.waitFor(); await sleep(600);
   await page.touchscreen.tap(60, 40); await shut(); // outside
   assert.equal(await page.locator(".sheet").count(), 0, "the tap went no further than closing it");
+  await ctx.close();
+});
+
+test("last month's card comes once on a device, turns over, is pulled away, and opens again from Activity", async () => {
+  const { page, ctx, touch } = await phone("home"); let asked = 0;
+  const now = new Date(), last = new Date(now.getFullYear(), now.getMonth() - 1, 1), iso = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}`, name = last.toLocaleDateString("en-GB", { month: "long" });
+  await page.route("**/api/month-end**", (r) => { asked++; return r.fulfill({ json: { monthEnd: { month: iso, currency: "JPY", spentMinor: 142380, about: false, beforeMinor: 153980, leftMinor: 17620, top: { name: "Home", icon: "home", spentMinor: 62000 }, place: { name: "Starbucks", visits: 11, spentMinor: 6490 }, keptMinor: null } } }); });
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("folio-month-seen")) localStorage.removeItem(k); });
+  await page.reload();
+  const card = page.getByRole("dialog", { name: `How ${name} went` }); await card.waitFor({ timeout: 12000 });
+  await page.locator(".mc-card.over").waitFor({ timeout: 6000 }); await sleep(1000);
+  const words = await card.locator(".mc-back").innerText();
+  assert.match(words, /¥142,380/); assert.match(words, /¥11,600 less than/); assert.match(words, /11 visits/); assert.doesNotMatch(words, /Kept/, "what isn't known isn't there");
+  await touch("touchStart", 195, 300); for (let i = 1; i <= 10; i++) { await touch("touchMove", 195, 300 + i * 20); await sleep(16); } await touch("touchEnd", 195, 500);
+  await card.waitFor({ state: "detached", timeout: 3000 });
+  const before = asked; await page.reload(); await page.waitForSelector(".screen"); await sleep(5000);
+  assert.equal(await card.count(), 0, "once is enough"); assert.equal(asked, before);
+  await page.goto(`${BASE}/#activity`); await page.waitForSelector(".mt-b"); await sleep(800);
+  await page.getByRole("button", { name: /^Month/ }).click(); await page.getByRole("menuitemradio").nth(1).click(); await sleep(900);
+  await page.getByRole("button", { name: /^Month/ }).click(); await page.getByRole("menuitem", { name: `How ${name} went` }).click();
+  await card.waitFor(); await card.getByRole("button", { name: "Done" }).click(); await card.waitFor({ state: "detached" });
   await ctx.close();
 });
 

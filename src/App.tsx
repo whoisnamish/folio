@@ -21,6 +21,9 @@ import { Catch } from "./ui/Catch.tsx";
 import type { Adding } from "./screens/AddSheet.tsx";
 import { keepNewest } from "./ui/newest.ts";
 import { newsWasSeen } from "./ui/newsSeen.ts";
+import { monthSeen, monthWasSeen } from "./ui/monthSeen.ts";
+import { shiftMonth, todayIso } from "./format.ts";
+import type { MonthEnd } from "../server/services/monthEnd.ts";
 import type { News } from "../shared/releases.ts";
 import { bringGlass, lazyGlass } from "./ui/calm.ts";
 import { Avatar } from "./ui/controls.tsx";
@@ -48,6 +51,7 @@ const ImportSheet = later(() => import("./screens/sheets.tsx").then((m) => m.Imp
 const AddSheet = later(() => import("./screens/AddSheet.tsx").then((m) => m.AddSheet));
 const Lesson = withMotion(() => import("./screens/Lesson.tsx").then((m) => m.Lesson));
 const WhatsNew = later(() => import("./ui/WhatsNew.tsx").then((m) => m.default));
+const MonthCard = later(() => import("./ui/MonthCard.tsx").then((m) => m.default));
 const Ahead = later(() => import("./screens/Ahead.tsx").then((m) => m.Ahead));
 import type { SplitOf } from "./screens/Split.tsx";
 const Friends = later(() => import("./screens/Friends.tsx").then((m) => m.Friends));
@@ -196,19 +200,41 @@ export function App() {
     return () => { window.removeEventListener("folio:signed-out", out); window.removeEventListener("hashchange", hash); };
   }, []);
   const [news, setNews] = useState<News | null>(null);
+  const [month, setMonth] = useState<{ m: MonthEnd; first: boolean } | null>(null);
+  // Fetched and drawn before it shows, so the card never arrives blank.
+  const showMonth = useCallback(async (of: string, first: boolean) => {
+    const [{ monthEnd: m }, card] = await Promise.all([api<{ monthEnd: MonthEnd | null }>(`/month-end?month=${of}`), import("./ui/MonthCard.tsx")]);
+    if (!m) return null;
+    await card.readyMonth(of); return () => setMonth({ m, first });
+  }, []);
+  const openMonth = useCallback((of: string) => { showMonth(of, false).then((show) => (show ? show() : toast("Nothing was spent that month")), () => toast("Couldn’t open it. Try again.")); }, []);
   // The three gestures, once, on a phone: after setup and the tour, when nothing else is open.
-  const busy = !!(setup || tour || txn || adding || importing || account || design || card || split);
+  const busy = !!(setup || tour || txn || adding || importing || account || design || card || split || month);
   useEffect(() => {
     if (!user?.onboarded || newHere.current || user.profile?.gesturesSeen || busy || news || !matchMedia("(pointer: coarse) and (max-width: 899px)").matches) return;
     const t = setTimeout(() => setLesson(true), 1400);
     return () => clearTimeout(t);
   }, [user?.id, user?.onboarded, user?.profile?.gesturesSeen, busy, news]);
+  // Last month's card, the first time Folio is open on this device in a new month; coming back to an open Folio counts.
+  // What's new waits for the next visit then: one thing at a time.
+  const last = shiftMonth(todayIso().slice(0, 7), -1), monthDue = !!user?.onboarded && !monthWasSeen(user.id, last);
+  const [monthAsked, setMonthAsked] = useState(""), monthCame = useRef(false), quiet = useRef(true); quiet.current = !busy && !lesson && !news;
+  useEffect(() => {
+    if (!monthDue || newHere.current || monthAsked === last || busy || lesson || news || !settled) return;
+    let on = true; const id = user!.id;
+    showMonth(last, true).then((show) => {
+      if (!on || !quiet.current) return;
+      monthSeen(id, last); if (show) { monthCame.current = true; show(); }
+      setMonthAsked(last);
+    }, () => { if (on) setMonthAsked(last); }); // no connection: the next visit
+    return () => { on = false; };
+  }, [user?.id, monthDue, last, monthAsked, busy, lesson, news, settled, version]);
   // What changed since they were last here, once, when Folio is up and nothing else is open.
   useEffect(() => {
-    if (!user?.onboarded || !user.news || newsWasSeen(user.id, user.news.id) || news || busy || lesson || !settled) return;
+    if (!user?.onboarded || !user.news || newsWasSeen(user.id, user.news.id) || news || busy || lesson || !settled || monthCame.current || (monthDue && monthAsked !== last)) return;
     const n = user.news, t = setTimeout(() => setNews(n), 500);
     return () => clearTimeout(t);
-  }, [user?.id, user?.onboarded, user?.news?.id, busy, lesson, settled]);
+  }, [user?.id, user?.onboarded, user?.news?.id, busy, lesson, settled, monthDue, monthAsked, last]);
   // A newer Folio takes over by itself, but never while something is open or being typed.
   const free = useRef(true); free.current = !!user?.onboarded && !busy && !lesson && !news;
   useEffect(() => keepNewest(() => free.current && !document.activeElement?.matches("input, textarea") && !document.querySelector(".sheet, .rm, [data-glass-popup]")), []);
@@ -290,7 +316,7 @@ export function App() {
       else if (how?.copy) setAdding({ start: "expense", copy: t });
       else setTxn({ t, edit: !!how?.edit });
     },
-    openImport: (text?: string) => setImporting({ text }), addExpense: (split?: boolean) => setAdding({ start: "expense", split }), openAccount: setAccount, openDesign: () => setDesign(true), openSplit: setSplit, openCard: setCard,
+    openImport: (text?: string) => setImporting({ text }), addExpense: (split?: boolean) => setAdding({ start: "expense", split }), openAccount: setAccount, openDesign: () => setDesign(true), openSplit: setSplit, openMonth, openCard: setCard,
   }), [user, version, refresh, accounts, categories, go]);
 
   // Opening something over the page (the +, a sheet) doesn't draw the page again: it only listens to what it uses.
@@ -389,6 +415,7 @@ export function App() {
       {account && <AccountSheet account={account} onClose={() => setAccount(null)} />}
       {tour && <Tour tab={tab} mode={tour.mode} start={tour.start} aside={!!(adding || txn || importing || account)} onClose={() => setTour(null)} />}
       {setup && <Onboarding app={{ user, accounts, setUser, refresh, onLand: landing, onFinish: landed }} />}
+      {month && <MonthCard m={month.m} first={month.first} onClose={() => setMonth(null)} />}
       {news && <WhatsNew news={news} onClose={() => setNews(null)} />}
       {lesson && <Lesson onClose={() => setLesson(false)} />}
       </Suspense>
