@@ -1,0 +1,26 @@
+/* A card tapped on a phone (src/screens/CardFlip.tsx): its back, the place it flies to, and the sheet below it. */
+:root { --cb-w: min(100vw - 40px, 372px, 66dvh); --cb-top: max(env(safe-area-inset-top), 14px); }
+.cb-stage { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.cb-slot { position: absolute; left: calc(50% - var(--cb-w) / 2); top: calc(var(--cb-top) + 4px); width: var(--cb-w); }
+.cb-fly { will-change: transform; } .cb-turn { position: relative; transform-style: preserve-3d; will-change: transform; pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cb-side { -webkit-backface-visibility: hidden; backface-visibility: hidden; } .cb-side.back { position: absolute; inset: 0; transform: rotateY(180deg); }
+.cb-side .bcard { box-shadow: 0 22px 44px -18px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.1); }
+.sheet[data-layer="card"] { height: calc(100dvh - var(--cb-top) - var(--cb-w) / 1.586 - 22px); max-height: none; }
+.sheet[data-layer="card"] .sheet-body { flex: 1; min-height: 0; }
+
+/* the back: the same engraving seen through the card, and what is printed on it */
+.bk .bc-face { transform: scaleX(-1); opacity: 0.34; }
+.bk-stripe { left: 0; right: 0; top: 7cqw; height: 12.5cqw; background: linear-gradient(180deg, #000, #17181b 46%, #060607 54%, #000); box-shadow: 0 1px 0 rgb(255 255 255 / 0.09), 0 -1px 0 rgb(255 255 255 / 0.07); }
+.bk-sign { left: 6.4cqw; top: 25.4cqw; width: 58cqw; height: 10cqw; border-radius: 1cqw; display: flex; align-items: center; justify-content: flex-end; padding-right: 3cqw; color: #1d1c19; background: repeating-linear-gradient(168deg, #f1ede2 0 0.9cqw, #e2dccd 0.9cqw 1.15cqw); }
+.bk-sign i { padding: 0.6cqw 2cqw; border-radius: 0.7cqw; background: #fbfaf6; font: 600 max(12px, 4.4cqw)/1.25 var(--font); letter-spacing: 0.08em; }
+.bk-num { right: 6.4cqw; top: 27.6cqw; font: 500 max(11px, 4.3cqw)/1.25 var(--font); letter-spacing: 0.05em; font-variant-numeric: tabular-nums; } .bk-num.low { top: 25.4cqw; }
+.bk-name { left: 6.4cqw; bottom: 6cqw; max-width: 62cqw; font: 600 max(12px, 4.9cqw)/1.25 var(--font-display); letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-exp { right: 6.4cqw; bottom: 6cqw; text-align: right; font: 500 max(12px, 4.7cqw)/1.25 var(--font); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; } .bk-exp small { display: block; font-size: max(10px, 3.2cqw); letter-spacing: 0; opacity: 0.75; }
+.bk :is(.bk-num, .bk-name, .bk-exp) { text-shadow: 0 0 1cqw var(--bc), 0 0 2.4cqw var(--bc); }
+
+/* the sheet: one number, two quiet ones, then the latest payments */
+.cb-bal { text-align: center; padding-top: 4px; } .cb-bal small { display: block; font-size: 14px; color: var(--ink-2); } .cb-bal b { display: block; margin: 2px 0 4px; font: 600 calc(44px * var(--fit, 1))/1.15 var(--font-display); letter-spacing: -0.04em; white-space: nowrap; } .cb-bal b.none { font-size: 24px; letter-spacing: -0.02em; }
+.cb-two { display: grid; grid-template-columns: 1fr 1fr; text-align: center; padding: 4px 0 6px; } .cb-two > div { min-width: 0; padding: 0 8px; } .cb-two > div + div { box-shadow: -1px 0 0 var(--hair); } .cb-two small { display: block; font-size: 13.5px; color: var(--ink-2); } .cb-two b { display: block; margin-top: 2px; font: 560 19px/1.25 var(--font-display); letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-all { display: flex; justify-content: center; }
+/* nothing else shows round the card while it's out */
+.sheet-backdrop:has(> .sheet[data-layer="card"]) > .scrim { background: rgb(5 9 13 / 0.84); }

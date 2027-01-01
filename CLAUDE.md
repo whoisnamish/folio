@@ -46,6 +46,9 @@ result against every one of them before saying something is done.
      else is; friends have the cards' matte colours (`colours.ts`). Amounts are decided in `shares.ts` and always add up. A friend's link opens
      `src/screens/Shared.tsx`: no account, only their own part. Without 3D there is a plain list (`flat.ts`), which the UI tests use.
      The ways in: Home's line (always there), "Split a payment" on Friends, the Split pill in the + window, and "Split it" on a payment.
+   - **A card tapped on a phone** (`src/screens/CardFlip.tsx`) slides out of the folder, turns over and shows its back: the stripe, the code as ###, the name and the
+     expiry; the balance and latest payments come up below. The name is one for all cards (`profile.cardName`), the expiry is each card's own. The code is never asked for.
+     Computers keep `CardSheet.tsx`.
    - **A payment** shows the card it was paid with (`CardArt.tsx`), the shop, the amount, then plain lines.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.

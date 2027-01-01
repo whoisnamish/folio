@@ -59,13 +59,18 @@ if (typeof window !== "undefined") {
   window.addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key === "Enter" || e.key === " " || e.key === "Escape") lastInputWasKeyboard = true; }, true);
   window.addEventListener("pointerdown", () => { lastInputWasKeyboard = false; }, true);
 }
-export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel", variant = "sheet", closeRef, layer = "sheet" }: {
+export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel", variant = "sheet", closeRef, layer = "sheet", delay = 0, onAim }: {
   title: string; onClose: () => void; children: ReactNode | ((close: () => void) => ReactNode); action?: ReactNode; cancelLabel?: string; variant?: "sheet" | "action" | "plain";
   /** Filled with a function that closes the sheet with its exit animation. */
   closeRef?: React.MutableRefObject<(() => void) | null>;
   /** A fixed name for this kind of sheet, for styles. */
   layer?: string;
+  /** How long it waits before rising, in ms, when something else has to move first. */
+  delay?: number;
+  /** Told when it starts to close, and when a finger brings it back instead. */
+  onAim?: (open: boolean) => void;
 }) {
+  const aim = useRef(onAim); aim.current = onAim;
   const ref = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   // What had focus when the sheet was asked for, read during the first render: by the time effects
@@ -130,6 +135,7 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
   }, [paint, frameStyle]);
 
   const close = useCallback((velocity = 0) => {
+    if (!closing.current) aim.current?.(false);
     closing.current = true;
     animateTo(height(), velocity, onClose);
   }, [animateTo, onClose]);
@@ -139,7 +145,9 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
     paint(height()); // start off-screen, then spring in
     // Start the spring once the sheet's first frame is painted, so mounting its contents
     // doesn't eat the opening frames (which read as a stutter at the start of the motion).
-    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { if (!drag.current && !closing.current) animateTo(0); }); });
+    let raf = 0;
+    const rise = () => { raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { if (!drag.current && !closing.current) animateTo(0); }); }); };
+    const wait = delay ? window.setTimeout(rise, delay) : 0; if (!delay) rise();
     const prev = opener.current?.isConnected ? opener.current : null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { close(); return; }
@@ -155,18 +163,20 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
     document.body.style.overflow = "hidden";
     ref.current?.focus({ preventScroll: true });
     return () => {
-      cancelAnimationFrame(raf); anim.current?.stop(); document.removeEventListener("keydown", onKey); document.body.style.overflow = "";
+      clearTimeout(wait); cancelAnimationFrame(raf); anim.current?.stop(); document.removeEventListener("keydown", onKey); document.body.style.overflow = "";
       // Keyboard users get focus back where they were; after a tap or click no focus ring is left behind.
       if (lastInputWasKeyboard) prev?.focus?.({ preventScroll: true }); else prev?.blur?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Caught on its way out: it's open again until the finger decides. */
+  const stay = () => { if (closing.current) aim.current?.(true); closing.current = false; };
   // Grab anywhere on the header (or the grabber), even mid-animation: motion stops and follows the finger.
   const down = (e: React.PointerEvent) => {
     if (desktop || reducedMotion() || (e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
     anim.current?.stop();
-    closing.current = false;
+    stay();
     drag.current = { start: e.clientY - y.current, tracker: new VelocityTracker() };
     drag.current.tracker.add(y.current);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -201,7 +211,7 @@ export function Sheet({ title, onClose, children, action, cancelLabel = "Cancel"
         if (!(atTop && el.scrollTop <= 0 && dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.2) || reducedMotion()) return;
         pulling = true;
         anim.current?.stop();
-        closing.current = false;
+        stay();
         drag.current = { start: y0 - y.current, tracker: new VelocityTracker() };
         drag.current.tracker.add(y.current);
       }
