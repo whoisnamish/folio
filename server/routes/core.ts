@@ -148,6 +148,8 @@ core.patch("/me", h(async (req, res) => {
       ...(p.setupStep !== undefined ? { setupStep: Math.max(0, Math.min(20, Math.trunc(Number(p.setupStep)) || 0)) } : {}),
       ...(p.setupDone !== undefined ? { setupDone: !!p.setupDone } : {}),
       ...(p.gesturesSeen !== undefined ? { gesturesSeen: !!p.gesturesSeen } : {}),
+      // Left empty, it's their own name again.
+      ...(typeof p.cardName === "string" ? { cardName: text(p.cardName, 40) || undefined } : {}),
       ...(RELEASES.some((r) => r.id === p.newsSeen) && p.newsSeen > (profile.newsSeen ?? "") ? { newsSeen: p.newsSeen } : {}),
     };
   }
@@ -382,7 +384,7 @@ const accountOut = (a: any) => ({
   balanceMinor: a.balance_minor, balanceAsOf: a.balance_as_of, balanceSource: a.balance_source, theme: a.theme,
   cardLine: a.card_line ?? "auto", statementDay: a.statement_day ?? null, dueDay: a.due_day ?? null,
   // The later of the date you set and the last money added to the card (a top-up or transfer in).
-  lastTopup: [a.last_topup, a.last_in].filter(Boolean).sort().pop() ?? null,
+  lastTopup: [a.last_topup, a.last_in].filter(Boolean).sort().pop() ?? null, expiry: a.expiry ?? null,
 });
 const ACCOUNT_SELECT = `SELECT a.*, (SELECT MAX(t.date) FROM transactions t WHERE t.user_id = a.user_id AND
   ((t.type = 'income' AND t.account_id = a.id) OR (t.type = 'transfer' AND t.transfer_account_id = a.id))) AS last_in
@@ -414,8 +416,11 @@ function accountFields(b: any, prev?: any) {
     statementDay: b.statementDay !== undefined ? day(b.statementDay) : prev?.statement_day ?? null,
     dueDay: b.dueDay !== undefined ? day(b.dueDay) : prev?.due_day ?? null,
     lastTopup: b.lastTopup !== undefined ? (b.lastTopup ? dateOk(b.lastTopup) : null) : prev?.last_topup ?? null,
+    expiry: b.expiry !== undefined ? (b.expiry ? cardMonth(b.expiry) : null) : prev?.expiry ?? null,
   };
 }
+/** When a card runs out, as printed on it: "08/29". */
+const cardMonth = (v: unknown): string => (/^(0[1-9]|1[0-2])\/\d\d$/.test(String(v)) ? String(v) : bad("Enter the expiry as month and year, like 08/29."));
 /** A day of the month, 1–31, or none. */
 function day(v: unknown): number | null {
   if (v === null || v === "") return null;
@@ -424,8 +429,8 @@ function day(v: unknown): number | null {
 }
 core.post("/accounts", h(async (req, res) => {
   const f = accountFields(req.body);
-  const id = await insert("INSERT INTO accounts(user_id,kind,bank,name,card_type,last4,currency,theme,card_line,statement_day,due_day,last_topup,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-    req.user.id, f.kind, f.bank, f.name, f.cardType, f.last4, f.currency, f.theme, f.cardLine, f.statementDay, f.dueDay, f.lastTopup, now());
+  const id = await insert("INSERT INTO accounts(user_id,kind,bank,name,card_type,last4,currency,theme,card_line,statement_day,due_day,last_topup,expiry,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    req.user.id, f.kind, f.bank, f.name, f.cardType, f.last4, f.currency, f.theme, f.cardLine, f.statementDay, f.dueDay, f.lastTopup, f.expiry, now());
   await setBalance(id, req.body.balance, f.currency);
   res.status(201).json({ account: await oneAccount(id) });
 }));
@@ -441,8 +446,8 @@ async function setBalance(id: number, value: unknown, currency: string) {
 core.patch("/accounts/:id", h(async (req, res) => {
   const a = await owned("accounts", req.params.id, req.user.id);
   const f = accountFields(req.body, a);
-  await run("UPDATE accounts SET kind=?, bank=?, name=?, card_type=?, last4=?, currency=?, theme=?, card_line=?, statement_day=?, due_day=?, last_topup=? WHERE id=?",
-    f.kind, f.bank, f.name, f.cardType, f.last4, f.currency, f.theme, f.cardLine, f.statementDay, f.dueDay, f.lastTopup, a.id);
+  await run("UPDATE accounts SET kind=?, bank=?, name=?, card_type=?, last4=?, currency=?, theme=?, card_line=?, statement_day=?, due_day=?, last_topup=?, expiry=? WHERE id=?",
+    f.kind, f.bank, f.name, f.cardType, f.last4, f.currency, f.theme, f.cardLine, f.statementDay, f.dueDay, f.lastTopup, f.expiry, a.id);
   // Correcting the currency keeps the number: 120000 on the screen stays 120000.
   if (req.body.balance === undefined && f.currency !== a.currency && a.balance_minor != null) await run("UPDATE accounts SET balance_minor=? WHERE id=?", toMinor(String(fromMinor(a.balance_minor, a.currency)), f.currency), a.id);
   await setBalance(a.id, req.body.balance, f.currency);

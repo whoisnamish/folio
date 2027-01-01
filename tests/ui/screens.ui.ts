@@ -609,7 +609,23 @@ test("a card moves by itself, follows a finger, and still opens with a tap", asy
   await card.dispatchEvent("pointerdown", { clientX: 300, clientY: 200 }); await sleep(300);
   assert.equal(await loops(), 0, "it stops swaying"); assert.match(await card.evaluate((e) => (e as HTMLElement).style.transform), /rotateY/, "and follows the finger");
   await card.dispatchEvent("pointercancel"); await sleep(2500); assert.equal(await loops(), moving, "then picks up where it was");
-  const b = (await card.boundingBox())!; await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await page.locator(".sheet .cs-card").waitFor();
+  const b = (await card.boundingBox())!; await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await page.locator(".cb-stage .bk").waitFor();
+  await ctx.close();
+});
+
+test("a card tapped on Home turns over to its back, and goes back in the folder; its name and expiry can be changed", async () => {
+  const { page, ctx } = await phone("home"), card = page.locator(".f-paper.front .bcard"), turned = () => page.locator(".cb-turn").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m11 < 0);
+  const tap = async () => { const b = (await card.boundingBox())!; await page.touchscreen.tap(b.x + 80, b.y + 40); }, sheet = page.locator('.sheet[data-layer="card"]');
+  await tap(); await sheet.waitFor(); await sleep(1600);
+  assert.ok(await turned(), "its back is up"); assert.match(await page.locator(".bk").innerText(), /###/); assert.match(await sheet.innerText(), /You owe|Balance/);
+  await page.locator(".cb-turn").dispatchEvent("click"); await sleep(1200); assert.ok(!(await turned()), "a tap turns it again");
+  await sheet.getByRole("button", { name: "Edit card details" }).click(); await page.getByLabel("Expiry, month and year").fill("0829"); assert.equal(await page.getByLabel("Expiry, month and year").inputValue(), "08/29");
+  await page.getByLabel("Name printed on your cards").fill("Kabir Example"); await page.getByRole("button", { name: "Save account" }).click(); await page.locator(".bk", { hasText: "Kabir Example" }).and(page.locator(".bk", { hasText: "08/29" })).waitFor(); await sleep(900);
+  await sheet.getByRole("button", { name: "Close" }).click(); await page.locator(".cb-stage").waitFor({ state: "detached" }); await sleep(400);
+  assert.deepEqual(await page.locator(".f-paper.front").evaluate((e) => [getComputedStyle(e).visibility, getComputedStyle(e).translate]), ["visible", "none"], "it's back in the folder");
+  // Closed while it is still rising, and opened again straight away: nothing is left behind.
+  await tap(); await sleep(90); await page.keyboard.press("Escape"); await page.locator(".cb-stage").waitFor({ state: "detached" }); await sleep(400);
+  assert.equal(await page.locator(".f-paper.front").evaluate((e) => getComputedStyle(e).visibility), "visible"); await tap(); await sheet.waitFor(); await sleep(1500); assert.ok(await turned());
   await ctx.close();
 });
 

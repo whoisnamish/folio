@@ -183,12 +183,14 @@ CREATE INDEX IF NOT EXISTS split_shares_friend ON split_shares(friend_id);
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS shared_minor BIGINT NOT NULL DEFAULT 0;
 -- How friends can pay you back, in your words ("PayPay: kabir-example").
 ALTER TABLE users ADD COLUMN IF NOT EXISTS pay_to TEXT;
+-- When a card runs out ("08/29"), for its back. The code printed there is never asked for.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS expiry TEXT;
 `;
 /**
  * Detects whether the newest schema change is already in place (one query on a warm database).
  * When adding to SCHEMA, write the change idempotently and point this check at it.
  */
-const SCHEMA_CHECK = "SELECT (to_regclass('public.smart_memory') IS NOT NULL AND to_regclass('public.split_shares') IS NOT NULL) AS t";
+const SCHEMA_CHECK = "SELECT (to_regclass('public.split_shares') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'accounts' AND column_name = 'expiry')) AS t";
 const TABLES = ["users", "sessions", "accounts", "categories", "merchant_rules", "transactions", "seen_sms", "fx_rates", "income_sources", "income_payments", "holdings", "market_cache", "rate_hits", "push_subs", "notify_log", "app_settings", "push_queue", "password_resets", "plans", "smart_memory", "friends", "splits", "split_shares"];
 /**
  * Supabase exposes the public schema through its Data API. Row-level security with no policies

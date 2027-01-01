@@ -48,6 +48,9 @@ result against every one of them before saying something is done.
    - **The month's card** (`src/ui/MonthCard.tsx`): the first time Folio is opened in a new month, last month arrives as an engraved card and turns over to say
      how it went. Once on every device, for every account (`monthSeen.ts`), and What's new waits for the next visit. Each month has its own engraving (`LOOKS`).
      A line is there only when Folio knows it (`server/services/monthEnd.ts`). It opens again from the month's name in Activity, and nowhere else.
+   - **A card tapped on a phone** (`src/screens/CardFlip.tsx`) slides out of the folder, turns over and shows its back: the stripe, the code as ###, the name and the
+     expiry; the balance and latest payments come up below. The name is one for all cards (`profile.cardName`), the expiry is each card's own. The code is never asked for.
+     Computers keep `CardSheet.tsx`.
    - **A payment** shows the card it was paid with (`CardArt.tsx`), the shop, the amount, then plain lines.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.
