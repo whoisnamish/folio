@@ -1,0 +1,26 @@
+/* The month's card. Dark in the light theme too, like the cards themselves. */
+.mc { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; touch-action: none; }
+.mc-dim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.68); animation: mc-fade 260ms ease-out; }
+.mc-box { position: relative; outline: none; transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1); user-select: none; -webkit-user-select: none; }
+.mc-come { perspective: 1300px; width: min(322px, calc(100vw - 36px)); height: min(520px, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px)); animation: mc-come 780ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
+.mc-card { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 900ms cubic-bezier(0.3, 1.15, 0.4, 1); } .mc-card.over { transform: rotateY(180deg); }
+.mc-face { --green-900: #2a9a6c; --green-950: #1d7653; --ink: #fff; --ink-2: rgb(255 255 255 / 0.74); position: absolute; inset: 0; margin: 0; padding: 24px; border: 0; border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; text-align: left; font: 400 16px/1.25 var(--font); letter-spacing: -0.012em; color: #fff; background: #121316; backface-visibility: hidden; -webkit-backface-visibility: hidden; cursor: pointer; }
+.mc-face::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15); pointer-events: none; }
+.mc-face > * { position: relative; flex: none; } .mc-face > .mc-art { position: absolute; top: 0; left: 50%; height: 100%; max-width: none; transform: translateX(-64%); }
+.mc-face > .mc-veil { position: absolute; inset: 0; background: linear-gradient(rgb(14 15 18 / 0) 42%, rgb(14 15 18 / 0.9) 82%); } .mc-back > .mc-veil { background: rgb(14 15 18 / 0.84); }
+.mc-front { justify-content: flex-end; } .mc-front .mc-art { animation: mc-drift 6s ease-in-out infinite alternate; } .mc-card.over .mc-front .mc-art { animation-play-state: paused; }
+.mc-front > b { font: 650 42px/1.05 var(--font-display); letter-spacing: -0.04em; } .mc-front > small { margin-top: 5px; font-size: 16px; color: var(--ink-2); }
+.mc-back { transform: rotateY(180deg); } .mc-k { font-size: 15px; color: var(--ink-2); }
+.mc-big { margin-top: 4px; font: 650 calc(44px * var(--fit, 1))/1.08 var(--font-display); letter-spacing: -0.045em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mc-diff { margin-top: 6px; font-size: 15px; color: var(--ink-2); } .mc-diff.less { color: #7fdcb2; }
+.mc-back > ul { flex: 1 1 0; min-height: 0; overflow: hidden; margin: 20px 0 12px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 15px; }
+.mc-back li { display: flex; align-items: center; gap: 12px; font-weight: 560; } .mc-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mc-t small { display: block; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; font-size: 13.5px; font-weight: 400; color: var(--ink-2); }
+.mc-back li > b { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mc-ic, .mc-back .mmark, .mc-back .mmark-logo { flex: none; width: 36px; height: 36px; border-radius: 50%; } .mc-ic { display: grid; place-items: center; background: rgb(255 255 255 / 0.12); } .mc-ic svg { width: 19px; height: 19px; }
+@keyframes mc-fade { from { opacity: 0; } } @keyframes mc-come { from { transform: translateY(100vh); } }
+@keyframes mc-drift { from { transform: translateX(-64%) scale(1.02); } to { transform: translateX(-62%) scale(1.09) rotate(3deg); } }
+@media (max-height: 540px) { .mc-face { padding: 18px 20px; } .mc-back > ul { gap: 9px; margin: 12px 0 10px; } }
+@media (prefers-reduced-motion: reduce) { .mc-come { animation: mc-fade 200ms ease-out; } .mc-card, .mc-box { transition: none; } .mc-front .mc-art { animation: none; } }
+/* In What's new: the same card, smaller, turning over. */
+.nw-mc { left: 50%; top: 10px; width: 322px; height: 520px; margin-left: -161px; transform: scale(0.5); transform-origin: 50% 0; }
+.nw-mc > div { perspective: 1300px; width: 100%; height: 100%; animation: nw-rise 760ms 150ms cubic-bezier(0.22, 1, 0.36, 1) both; }

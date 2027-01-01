@@ -45,6 +45,9 @@ result against every one of them before saying something is done.
      else is; friends have the cards' matte colours (`colours.ts`). Amounts are decided in `shares.ts` and always add up. A friend's link opens
      `src/screens/Shared.tsx`: no account, only their own part. Without 3D there is a plain list (`flat.ts`), which the UI tests use.
      The ways in: Home's line (always there), "Split a payment" on Friends, the Split pill in the + window, and "Split it" on a payment.
+   - **The month's card** (`src/ui/MonthCard.tsx`): the first time Folio is opened in a new month, last month arrives as an engraved card and turns over to say
+     how it went. Once on every device, for every account (`monthSeen.ts`), and What's new waits for the next visit. Each month has its own engraving (`LOOKS`).
+     A line is there only when Folio knows it (`server/services/monthEnd.ts`). It opens again from the month's name in Activity, and nowhere else.
    - **A payment** shows the card it was paid with (`CardArt.tsx`), the shop, the amount, then plain lines.
 4. **Everything runs at 60 fps on a phone.** Animate only `transform` and `opacity`. No animated blur, width, height,
    shadow or `backdrop-filter`, no SVG filters on scrolling content.

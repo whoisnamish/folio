@@ -6,12 +6,18 @@
  * A big new thing is a feature with a `film`, the short animation that shows it (FILMS in WhatsNew.tsx), and a `brief`, how a
  * notification says it. Everything else new is a line of text in `lines`. Fixes are said as what works now, in plain words.
  */
-export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio" | "start" | "settings" | "receipt" | "ahead" | "split";
+export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio" | "start" | "settings" | "receipt" | "ahead" | "split" | "month";
 export interface Feature { film: Film; title: string; line: string; brief: string }
 export interface Release { id: string; at: string; features?: Feature[]; lines?: string[]; fixes: string[] }
 export interface News { id: string; features: Feature[]; lines: string[]; fixes: string[] }
 
 export const RELEASES: Release[] = [
+  {
+    id: "2027-01-01a", at: "2027-01-01T15:00:00.000Z",
+    features: [{ film: "month", title: "Your month, on a card", line: "When a new month starts, the last one arrives as a card that turns over to show how it went.", brief: "see how your month went on a card" }],
+    lines: ["See any past month's card again: tap the month's name in Activity"],
+    fixes: [],
+  },
   {
     id: "2026-12-30u", at: "2026-12-30T16:00:00.000Z",
     features: [{ film: "split", title: "Split with friends", line: "It's on Home. Pick a payment, drop your friends on the coin and send. Each slice comes back as gold once it's paid.", brief: "split a bill with your friends" }],

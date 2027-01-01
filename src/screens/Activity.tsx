@@ -43,7 +43,7 @@ function Top({ sum, day, top, others, month, back }: { sum: any; day: string | n
 }
 
 export function Activity() {
-  const { version, accounts, categories, openTxn, openImport, go } = useApp();
+  const { version, accounts, categories, openTxn, openImport, go, openMonth } = useApp();
   // The sidebar search and the Cards screen hand a query or an account filter over when they open Activity.
   const [q, setQ] = useState(() => takeHandoff("q") ?? "");
   const [type, setType] = useState(() => takeHandoff("type") ?? "");
@@ -118,7 +118,7 @@ export function Activity() {
       {!narrowed && <PageArt of="activity" />}
       <header className="top-bar">
         {narrowed ? <h1 className="page-title">{f.account && accounts.find((a) => String(a.id) === f.account)?.name || (type ? title : q.trim() ? "Search" : "Activity")}</h1>
-          : <MonthTitle month={month} onChange={(m) => { setMonth(m); scrollTo({ top: 0 }); }} extra={[{ icon: "doc", label: "Statements", run: () => go("statements") }, { icon: "download", label: "Download as a table", run: exportCsv }, { icon: "tray", label: "Import messages", run: () => openImport() }]} />}
+          : <MonthTitle month={month} onChange={(m) => { setMonth(m); scrollTo({ top: 0 }); }} extra={[...(month < now ? [{ icon: "card", label: `How ${fmtDate(`${month}-01`, { month: "long" })} went`, run: () => openMonth(month) }] : []), { icon: "doc", label: "Statements", run: () => go("statements") }, { icon: "download", label: "Download as a table", run: exportCsv }, { icon: "tray", label: "Import messages", run: () => openImport() }]} />}
         <div className="row" style={{ gap: 8 }}>
           {!finding && <IconBtn icon="search" label="Search transactions" onClick={find} />}
           {narrowed && <IconBtn icon="download" label="Download these" onClick={exportCsv} disabled={!data?.transactions.length} />}

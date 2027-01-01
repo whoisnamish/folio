@@ -22,6 +22,7 @@ import { moveCash } from "../services/cash.js";
 import { tapTime } from "../zone.js";
 import { afterTransactions, isPushAddress, testPush, vapidKeys } from "../services/notify.js";
 import { NOTIFY_KINDS } from "../auth.js";
+import { monthEnd } from "../services/monthEnd.js";
 import { incomeSummary, monthComparison, monthIncome, monthSummary, rates, recurring, shiftMonth, spending, thisMonth, today, userRow } from "../services/summary.js";
 
 export const h = (fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response, next: NextFunction) =>
@@ -878,6 +879,8 @@ core.get("/budget", h(async (req, res) => {
   const [summary, cameIn, comparison, again] = await Promise.all([monthSummary(req.user, month), monthIncome(req.user, month), monthComparison(req.user, month), recurring(req.user.id)]);
   res.json({ summary, cameIn, comparison, recurring: again });
 }));
+/** A month that has ended, for its card. Null when there is nothing to say. */
+core.get("/month-end", h(async (req, res) => res.json({ monthEnd: await monthEnd(req.user, monthOf(req.query.month)) })));
 core.get("/home", h(async (req, res) => {
   const u = req.user;
   const flowFrom = new Date(Date.parse(`${today()}T00:00:00Z`) - 29 * 864e5).toISOString().slice(0, 10);

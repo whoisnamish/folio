@@ -444,6 +444,27 @@ test("the + window moves by transform and opacity only, and once closed it hears
   await ctx.close();
 });
 
+test("last month's card comes once on a device, turns over, is pulled away, and opens again from Activity", async () => {
+  const { page, ctx, touch } = await phone("home"); let asked = 0;
+  const now = new Date(), last = new Date(now.getFullYear(), now.getMonth() - 1, 1), iso = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}`, name = last.toLocaleDateString("en-GB", { month: "long" });
+  await page.route("**/api/month-end**", (r) => { asked++; return r.fulfill({ json: { monthEnd: { month: iso, currency: "JPY", spentMinor: 142380, about: false, beforeMinor: 153980, leftMinor: 17620, top: { name: "Home", icon: "home", spentMinor: 62000 }, place: { name: "Starbucks", visits: 11, spentMinor: 6490 }, keptMinor: null } } }); });
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("folio-month-seen")) localStorage.removeItem(k); });
+  await page.reload();
+  const card = page.getByRole("dialog", { name: `How ${name} went` }); await card.waitFor({ timeout: 12000 });
+  await page.locator(".mc-card.over").waitFor({ timeout: 6000 }); await sleep(1000);
+  const words = await card.locator(".mc-back").innerText();
+  assert.match(words, /¥142,380/); assert.match(words, /¥11,600 less than/); assert.match(words, /11 visits/); assert.doesNotMatch(words, /Kept/, "what isn't known isn't there");
+  await touch("touchStart", 195, 300); for (let i = 1; i <= 10; i++) { await touch("touchMove", 195, 300 + i * 20); await sleep(16); } await touch("touchEnd", 195, 500);
+  await card.waitFor({ state: "detached", timeout: 3000 });
+  const before = asked; await page.reload(); await page.waitForSelector(".screen"); await sleep(5000);
+  assert.equal(await card.count(), 0, "once is enough"); assert.equal(asked, before);
+  await page.goto(`${BASE}/#activity`); await page.waitForSelector(".mt-b"); await sleep(800);
+  await page.getByRole("button", { name: /^Month/ }).click(); await page.getByRole("menuitemradio").nth(1).click(); await sleep(900);
+  await page.getByRole("button", { name: /^Month/ }).click(); await page.getByRole("menuitem", { name: `How ${name} went` }).click();
+  await card.waitFor(); await card.getByRole("button", { name: "Done" }).click(); await card.waitFor({ state: "detached" });
+  await ctx.close();
+});
+
 test("What's new plays once, says what was fixed, ends on its own, and Folio is there behind it", async () => {
   const { page, ctx } = await phone("home");
   const { RELEASES } = await import("../../shared/releases.ts"), old = RELEASES.find((x) => x.features?.length && x.fixes.length)!, r = { id: RELEASES[0].id, features: old.features!, lines: [] as string[], fixes: old.fixes }; let seen = "";

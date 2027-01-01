@@ -22,6 +22,8 @@ export interface AppCtx {
   openDesign: () => void;
   /** The coin: share a payment out, or see who has paid. */
   openSplit: (s: SplitOf) => void;
+  /** The card of a month that has ended ("2026-12"). */
+  openMonth: (month: string) => void;
 }
 export const Ctx = createContext<AppCtx>(null as any);
 export const useApp = () => useContext(Ctx);

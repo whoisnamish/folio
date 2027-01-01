@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { createPortal } from "react-dom";
 import { api, type Account } from "../api.ts";
 import { Ctx } from "../ctx.ts";
-import { formatMoney } from "../format.ts";
+import { formatMoney, shiftMonth, todayIso } from "../format.ts";
 import type { Feature, Film, News } from "../../shared/releases.ts";
 import { Btn, IconBtn } from "./controls.tsx";
 import { haptic } from "./haptics.ts";
@@ -20,11 +20,12 @@ import { smears } from "./smear.ts";
 import { reducedMotion } from "./spring.ts";
 import { cardLook, patternSeed, COLOURS, PRESETS } from "../../shared/cardThemes.ts";
 import { Art, PAGE_LOOKS } from "./CardArt.tsx";
+import { MonthFaces } from "./MonthCard.tsx";
 import { WalletCard } from "./WalletCard.tsx";
 
 /** Pretend amounts in the person's own money, of a size that makes sense in it. */
 const PRETEND: Record<string, [number, number, number, number]> = { JPY: [480, 620, 184200, 3000], INR: [28000, 129900, 9200000, 150000] };
-interface Look { card: Account; coffee: string; shop: string; all: string; safe: string }
+interface Look { ccy: string; minor: number; card: Account; coffee: string; shop: string; all: string; safe: string }
 
 const Real = ({ card }: { card: Account }) => <div className="nw-real"><WalletCard account={card} peek masked /><i className="nw-sheen" /></div>;
 const Logo = ({ name }: { name: string }) => <img className="nw-logo" src={`/logos/${name}`} alt="" />;
@@ -40,6 +41,12 @@ function Recorded({ name }: { name: string }) {
   const el = useRef<HTMLVideoElement>(null), { held, onRun } = useContext(Run);
   useEffect(() => { const v = el.current!; if (held) v.pause(); else if (!v.ended && !(reducedMotion() && !v.currentTime)) v.play().catch(() => {}); }, [held]);
   return <div className="nw-sc"><div className="nw-mini nw-rec"><video ref={el} src={`/films/${name}.mp4`} poster={`/films/${name}.webp`} muted playsInline preload="auto" disablePictureInPicture onPlaying={() => onRun(true)} onWaiting={() => onRun(false)} onClick={() => { void el.current!.play().catch(() => {}); }} /></div></div>;
+}
+/** Last month's card with pretend amounts, in the person's own money. */
+function MonthFilm({ l }: { l: Look }) {
+  const { held } = useContext(Run), [over, setOver] = useState(false), v = l.minor;
+  useEffect(() => { if (held || over) return; const t = setTimeout(() => setOver(true), 2000); return () => clearTimeout(t); }, [held, over]);
+  return <div className="nw-sc"><div className="nw-mc"><div><MonthFaces over={over} m={{ month: shiftMonth(todayIso().slice(0, 7), -1), currency: l.ccy, spentMinor: v, about: false, beforeMinor: Math.round(v * 1.08), leftMinor: Math.round(v * 0.12), top: { name: "Food", icon: "cup", spentMinor: Math.round(v * 0.34) }, place: { name: "Starbucks", visits: 11, spentMinor: Math.round(v * 0.04) }, keptMinor: Math.round(v * 0.26) }} /></div></div></div>;
 }
 const Run = createContext<{ held: boolean; onRun: (on: boolean) => void }>({ held: false, onRun: () => {} });
 
@@ -104,6 +111,8 @@ const FILMS: Record<Film, (p: Look) => React.ReactNode> = {
     <div className="nw-month nw-ah">{Array.from({ length: 15 }, (_, i) => { const n = i + 9, face = ({ 11: "netflix.svg", 16: "spotify.svg" } as Record<number, string>)[n], icon = ({ 9: "home", 14: "bolt", 23: "cap" } as Record<number, string>)[n];
       return <span key={i} className={icon ? "mark" : n >= 20 ? "no" : n >= 17 ? "low" : "ok"} style={{ ["--n" as string]: i }}>{face ? <img src={`/logos/${face}`} alt="" /> : icon ? <Icon name={icon} /> : n}</span>; })}</div>
   </Mini>,
+  /** The card itself, turning over. */
+  month: (l) => <MonthFilm l={l} />,
   /** The real thing, recorded: from Home to the coin, and the money coming back. */
   split: () => <Recorded name="split" />,
   income: (l) => <Mini art={<Art look={PAGE_LOOKS.pay} seed={PAGE_LOOKS.pay.seed} className="nw-art" />}>
@@ -135,7 +144,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
 
   const ccy = user.baseCurrency, p = PRETEND[ccy] ?? [480, 1990, 184200, 3000], m = (v: number) => formatMoney(v, ccy).replace(/[.,]00(?=\D*$)/, "");
   const cards = accounts.filter((a) => a.kind === "card");
-  const look: Look = {
+  const look: Look = { ccy, minor: p[2],
     card: cards.find((a) => /^(axis|icici|amex|chase)/.test(a.theme)) ?? cards[0] ?? ({ id: 0, kind: "card", bank: "Your bank", name: "Your card", cardType: "Card", last4: null, currency: ccy, balanceMinor: null, theme: "plum" } as Account),
     coffee: m(p[0]), shop: m(p[1]), all: m(p[2]), safe: m(p[3]),
   };
@@ -172,7 +181,7 @@ export default function WhatsNew({ news, onClose }: { news: News; onClose: () =>
   const lastStep = step === steps, ms = page.kind === "film" ? RUNS[page.f.film] : undefined;
   useEffect(() => setRunning(false), [at]);
   const hold = { onPointerDown: () => setHeld(true), onPointerUp: () => setHeld(false), onPointerLeave: () => setHeld(false), onPointerCancel: () => setHeld(false) };
-  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2, receipt: 3, ahead: 1, split: 3 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
+  const tint = page.kind === "film" ? ({ paste: 1, card: 2, safe: 3, payment: 2, budget: 3, income: 1, activity: 3, studio: 2, start: 1, settings: 2, receipt: 3, ahead: 1, split: 3, month: 0 } as const)[page.f.film] : page.kind === "lines" && cover ? 4 : 0;
   return createPortal(<div className="nw">
     <div ref={dim} className="nw-dim" onClick={() => close()} />
     <div ref={box} className={`nw-card ${held ? "held" : ""}`} role="dialog" aria-modal="true" aria-label="What's new" tabIndex={-1}>
