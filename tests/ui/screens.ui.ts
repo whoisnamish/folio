@@ -52,6 +52,8 @@ before(async () => {
 // npx starts the server as a child of its own, so stop the whole group, not just npx.
 after(async () => { await browser?.close(); try { if (server?.pid) process.kill(-server.pid, "SIGTERM"); } catch { server?.kill(); } });
 
+/** These devices have had last month's card already (every new one is given it once); its own test starts without. */
+const signedInHere = (page: Page) => page.evaluate(() => { localStorage.setItem("folio-signed-in", "1"); for (let id = 1; id < 20; id++) localStorage.setItem(`folio-month-seen-${id}`, "9999-12"); });
 /** Each test signs in from an address of its own, or the guard against too many tries would stop the later ones. */
 let visits = 0;
 const address = () => `10.7.8.${++visits}`;
@@ -63,7 +65,7 @@ async function signedIn(width: number, height: number): Promise<{ page: Page; er
   page.on("console", (m) => { if (m.type() === "error" && !/GL Driver|WebGL|status of [45]\d\d/.test(m.text())) errors.push(m.text()); });
   await page.goto(BASE + "/");
   await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": address() }, data: LOGIN });
-  await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
+  await signedInHere(page);
   return { page, errors };
 }
 
@@ -125,7 +127,7 @@ async function phone(tab: string) {
   const page = await ctx.newPage();
   await page.goto(BASE + "/");
   await page.request.post(API + "/auth/login", { headers: { "X-Folio": "1", "X-Forwarded-For": address() }, data: LOGIN });
-  await page.evaluate(() => localStorage.setItem("folio-signed-in", "1"));
+  await signedInHere(page);
   await page.goto(`${BASE}/#${tab}`); await page.reload(); await page.waitForSelector(".tx, .screen", { timeout: 15000 }); await sleep(2000);
   await page.evaluate(() => { (window as any).taps = 0; addEventListener("click", (e) => { if (e.isTrusted && !(e.target as Element).closest(".nt-keys")) (window as any).taps++; }, true); });
   const cdp = await ctx.newCDPSession(page);

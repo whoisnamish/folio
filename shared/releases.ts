@@ -13,7 +13,7 @@ export interface News { id: string; features: Feature[]; lines: string[]; fixes:
 
 export const RELEASES: Release[] = [
   {
-    id: "2027-01-01h", at: "2027-01-01T15:05:00.000Z",
+    id: "2027-01-01h", at: "2027-01-01T15:00:00.000Z",
     features: [{ film: "month", title: "Your month, on a card", line: "When a new month starts, the last one arrives as a card that turns over to show how it went.", brief: "see how your month went on a card" }],
     lines: ["See any past month's card again: tap the month's name in Activity"],
     fixes: [],
