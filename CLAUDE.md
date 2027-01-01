@@ -36,7 +36,8 @@ result against every one of them before saying something is done.
    - **Pages about money**: the month or name as the title (its menu, `MonthTitle.tsx`, holds what is needed less often), one big number that
      answers the question, then the rest. Budget, Income and Activity have a card's picture, moving a little and soft behind the words, behind the number (`PageArt` in `CardArt.tsx`), one plain bar
      under it, and spending as round icons with a ring for each kind. Lists have no box (`.plane`, a quiet pane over the light sky).
-     Activity has the month as shop logos (`MonthLogos.tsx`); a tapped day turns the top into that day.
+     Activity has the month as shop logos (`MonthLogos.tsx`); a tapped day turns the top into that day. Further down, every other month starts with its
+     name in a small pill on a thin line, which stays at the top while that month goes by (`MonthMark`), chosen over a red line, a big heading and an engraved strip.
      Days ahead (`src/screens/Ahead.tsx`, opened by Safe to spend and nowhere else on Home) answers with a day, then the coming weeks as a calendar:
      covered, tight or not covered, bills as logos on their days. The sums are in `server/services/safe.ts`, for Home's line and the page alike.
      The owner turned down: receipts, wavy lines, a clock dial, a line for each day, a pocket, stacks of cards, shop bubbles.

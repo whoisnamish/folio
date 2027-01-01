@@ -632,6 +632,27 @@ test("Activity starts with the month, another month starts there, and search loo
   await ctx.close();
 });
 
+test("Activity marks where last month begins, its name stays at the top while it scrolls by, and search has no marks", async () => {
+  const { page, ctx } = await phone("activity"); const marks = page.locator(".mm");
+  const made = await page.evaluate(async () => {
+    const n = new Date(), ids: number[] = [];
+    for (let d = 3; d < 20; d++) {
+      const x = new Date(n.getFullYear(), n.getMonth() - 1, d), date = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const r = await fetch("/api/transactions", { method: "POST", headers: { "X-Folio": "1", "Content-Type": "application/json" }, body: JSON.stringify({ amount: "320", currency: "JPY", merchant: "Monthmark", date, force: true }) }); ids.push((await r.json()).transaction.id);
+    }
+    return { ids, name: new Date(n.getFullYear(), n.getMonth() - 1, 1).toLocaleDateString("en-GB", { month: "long" }) };
+  });
+  try {
+    await page.reload(); await page.locator(".sw").first().waitFor(); await sleep(1500);
+    for (let i = 0; i < 20 && !(await marks.count()); i++) { await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await sleep(200); }
+    assert.equal(await marks.count(), 1, "one mark, for last month only"); assert.equal(await marks.innerText(), made.name);
+    await page.evaluate(() => { const g = document.querySelector(".mm")!.parentElement!; scrollTo(0, scrollY + g.getBoundingClientRect().top + 400); }); await sleep(600);
+    const at = (await marks.boundingBox())!; assert.ok(at.y >= 0 && at.y < 40, `it stays at the top (${at.y})`); assert.equal(await page.locator(".mm span").evaluate((e) => getComputedStyle(e).opacity), "1");
+    await page.evaluate(() => scrollTo(0, 0)); await page.getByRole("button", { name: "Search transactions" }).click(); await page.getByRole("searchbox", { name: "Search transactions" }).fill("monthm"); await sleep(1300);
+    assert.equal(await page.locator(".tx .t b").first().innerText(), "Monthmark"); assert.equal(await marks.count(), 0);
+  } finally { await page.evaluate(async (ids) => { for (const id of ids) await fetch(`/api/transactions/${id}`, { method: "DELETE", headers: { "X-Folio": "1" } }); }, made.ids); await ctx.close(); }
+});
+
 test("a payment shows its card, what was paid and how often, and can be added again", async () => {
   const { page, ctx } = await phone("activity");
   await page.locator(".tx", { hasText: "Lawson" }).first().click(); const s = page.locator(".sheet"); await s.locator(".card-art canvas").first().waitFor(); await sleep(1200);
