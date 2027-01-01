@@ -322,14 +322,16 @@ export function ImportSheet({ initialText, onClose }: { initialText?: string; on
 // ---------------------------------------------------------------- account
 export function AccountSheet({ account, onClose }: { account: Account | "new"; onClose: () => void }) {
   const sheet = useSheetClose(onClose);
-  const { refresh, user } = useApp();
+  const { refresh, user, setUser } = useApp();
   const a = account === "new" ? null : account;
   const [f, setF] = useState({
     kind: a?.kind ?? "card", bank: a?.bank ?? "", name: a?.name ?? "", cardType: a?.cardType ?? "", last4: a?.last4 ?? "", currency: a?.currency ?? user.baseCurrency,
     balance: a?.balanceMinor != null ? String(fromMinor(a.balanceMinor, a.currency)) : "",
-    cardLine: a?.cardLine ?? "auto", statementDay: a?.statementDay ? String(a.statementDay) : "", dueDay: a?.dueDay ? String(a.dueDay) : "", lastTopup: a?.lastTopup ?? "",
+    cardLine: a?.cardLine ?? "auto", statementDay: a?.statementDay ? String(a.statementDay) : "", dueDay: a?.dueDay ? String(a.dueDay) : "", lastTopup: a?.lastTopup ?? "", expiry: a?.expiry ?? "",
   });
+  const printed = user.profile?.cardName ?? user.name, [holder, setHolder] = useState(printed);
   const credit = /credit/i.test(f.cardType), prepaid = /prepaid|forex/i.test(f.cardType) || f.kind === "wallet";
+  const plastic = f.kind === "card" || f.kind === "wallet";
   const showCycle = f.cardLine === "cycle" || (f.cardLine === "auto" && (credit || !!f.statementDay));
   const showTopup = f.cardLine === "topup" || (f.cardLine === "auto" && prepaid);
   const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1));
@@ -337,13 +339,15 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const originalBalance = a?.balanceMinor != null ? String(fromMinor(a.balanceMinor, a.currency)) : "";
   async function save() {
-    const body: any = { ...f, name: f.name || [f.bank, f.cardType].filter(Boolean).join(" "), statementDay: f.statementDay || null, dueDay: f.dueDay || null, lastTopup: f.lastTopup || null };
+    const body: any = { ...f, name: f.name || [f.bank, f.cardType].filter(Boolean).join(" "), statementDay: f.statementDay || null, dueDay: f.dueDay || null, lastTopup: f.lastTopup || null, expiry: f.kind === "card" && f.expiry ? f.expiry : null };
     if (f.kind === "cash") Object.assign(body, { bank: "", cardType: "", last4: "", name: f.name || "Cash" });
     if (f.kind === "bank") body.cardType = "";
     if (busy) return;
     setBusy(true); setError("");
     if (f.balance === originalBalance) delete body.balance; else body.balance = f.balance === "" ? null : f.balance;
-    try { await api(a ? `/accounts/${a.id}` : "/accounts", { method: a ? "PATCH" : "POST", body }); toast("Saved"); refresh(); sheet.dismiss(); }
+    try { await api(a ? `/accounts/${a.id}` : "/accounts", { method: a ? "PATCH" : "POST", body });
+      if (plastic && holder.trim() !== printed) setUser((await api("/me", { method: "PATCH", body: { profile: { cardName: holder.trim() === user.name ? "" : holder } } })).user);
+      toast("Saved"); refresh(); sheet.dismiss(); }
     catch (e: any) { setError(e.message); } finally { setBusy(false); }
   }
   async function remove() {
@@ -368,6 +372,8 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
         {f.kind !== "cash" && <PillInput icon="bank" label="Bank or issuer" placeholder="Bank" value={f.bank} onChange={(bank) => setF({ ...f, bank })} />}
         {f.kind !== "cash" && <PillInput icon="card" before="••••" label="Last four digits" placeholder="0000" value={f.last4} onChange={(v) => setF({ ...f, last4: v.replace(/\D/g, "").slice(0, 4) })} number max={4} />}
         {(f.kind === "card" || f.kind === "wallet") && <PillInput icon="tag" label="Card type" placeholder="Credit, debit, forex" value={f.cardType} onChange={(cardType) => setF({ ...f, cardType })} />}
+        {f.kind === "card" && <PillInput icon="calendar" before="Expires" label="Expiry, month and year" placeholder="MM/YY" value={f.expiry} onChange={(v) => { const d = v.replace(/\D/g, "").slice(0, 4); setF({ ...f, expiry: d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d }); }} number max={5} />}
+        {plastic && <PillInput icon="user" label="Name printed on your cards" placeholder={user.name} value={holder} onChange={setHolder} max={40} />}
         <PillSelect label="Currency" value={f.currency} onChange={(currency) => setF({ ...f, currency })} options={CURRENCIES.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}` }))} face={<><Icon name="globe" /><span className="xp-label">{f.currency}</span><Icon name="chevDown" className="pm-chev" /></>} />
       </div>
       {(f.kind === "card" || f.kind === "wallet") && <>
@@ -379,7 +385,7 @@ export function AccountSheet({ account, onClose }: { account: Account | "new"; o
           {showTopup && <DatePill label="Last top-up" before="Topped up" empty="Last top-up" value={f.lastTopup} onChange={(lastTopup) => setF({ ...f, lastTopup })} />}
         </div>}
       </>}
-      <p className="xp-hint">{f.kind === "cash" ? "Cash you spend comes off this, and cash you take out is added." : "The last four digits match bank messages to it. Folio never asks for the full number."}</p>
+      <p className="xp-hint">{f.kind === "cash" ? "Cash you spend comes off this, and cash you take out is added." : "The last four digits match bank messages to it. Your name is on the back of every card. Folio never asks for the full number or the code."}</p>
       {error && <p className="error" role="alert">{error}</p>}
       {a && <FormDelete onClick={remove}>Remove account</FormDelete>}
       <div style={{ height: 24 }} />
