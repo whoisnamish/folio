@@ -34,7 +34,7 @@ export function notifyPrefs(raw: string | null | undefined): NotifyPrefs {
 
 /** First-run setup answers, as stored. Unknown keys are dropped. */
 /** problems: what the person said gets in the way (asked before sign-up); spendMinor: their rough monthly spending. */
-export interface Profile { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; /** What matters most to them, asked first of all. */ focus?: Focus; places?: string[]; goalKind?: GoalKind; pay?: Pay; setupStep?: number; setupDone?: boolean; gesturesSeen?: boolean; /** The newest update shown (shared/releases.ts). */ newsSeen?: string }
+export interface Profile { goals?: string[]; incomes?: string[]; problems?: string[]; spendMinor?: number; /** What matters most to them, asked first of all. */ focus?: Focus; places?: string[]; goalKind?: GoalKind; pay?: Pay; setupStep?: number; setupDone?: boolean; gesturesSeen?: boolean; /** The name on the back of their cards, when it isn't the one they signed up with. */ cardName?: string; /** The newest update shown (shared/releases.ts). */ newsSeen?: string }
 export function parseProfile(raw: string | null | undefined): Profile {
   try { const p = raw ? JSON.parse(raw) : {}; return p && typeof p === "object" ? p : {}; } catch { return {}; }
 }

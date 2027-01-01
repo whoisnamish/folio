@@ -61,11 +61,12 @@ const AddPopover = lazyGlass(() => import("./screens/AddSheet.tsx").then((m) => 
 const LiquidPill = later(() => import("./ui/Liquid.tsx").then((m) => m.LiquidPill));
 const TxnSheet = later(() => import("./screens/sheets.tsx").then((m) => m.TxnSheet));
 const CardSheet = later(() => import("./screens/CardSheet.tsx").then((m) => m.CardSheet));
+const CardFlip = later(() => import("./screens/CardFlip.tsx").then((m) => m.CardFlip));
 /** Fetches the other screens' code once the app is idle, so moving between them never waits. */
 const preloadScreens = async () => {
   const quiet = () => new Promise<void>((r) => { const idle = (window as any).requestIdleCallback; if (idle) idle(() => r(), { timeout: 1500 }); else setTimeout(r, 120); });
   // One at a time, in the gaps, so a tap in the first seconds never waits behind them.
-  for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/AddSheet.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx"), () => import("./screens/Search.tsx"), () => import("./ui/TxnPopups.tsx"), () => import("./screens/Market.tsx"), () => import("./screens/Friends.tsx"), () => import("./screens/Split.tsx"), () => import("./ui/GlassTabs.tsx"), () => import("./screens/Bell.tsx"), () => import("./ui/PillMenu.tsx"), () => import("./ui/MotionScope.tsx")]) { await f().catch(() => {}); await quiet(); }
+  for (const f of [() => import("./screens/Activity.tsx"), () => import("./screens/Cards.tsx"), () => import("./screens/sheets.tsx"), () => import("./screens/AddSheet.tsx"), () => import("./screens/CardSheet.tsx"), () => import("./screens/CardFlip.tsx"), () => import("./screens/Invest.tsx"), () => import("./screens/Plan.tsx"), () => import("./screens/Settings.tsx"), () => import("./screens/Statements.tsx"), () => import("./screens/Search.tsx"), () => import("./ui/TxnPopups.tsx"), () => import("./screens/Market.tsx"), () => import("./screens/Friends.tsx"), () => import("./screens/Split.tsx"), () => import("./ui/GlassTabs.tsx"), () => import("./screens/Bell.tsx"), () => import("./ui/PillMenu.tsx"), () => import("./ui/MotionScope.tsx")]) { await f().catch(() => {}); await quiet(); }
 };
 
 const ORDER: Tab[] = ["home", "activity", "plan", "invest", "cards", "statements", "settings", "market", "ahead", "friends"];
@@ -130,7 +131,7 @@ export function App() {
     const t = setTimeout(() => { const f = () => { bringGlass(); setSettled(true); }; const r = (window as any).requestIdleCallback; if (r) idle = r(f, { timeout: 3000 }); else f(); }, 1800);
     return () => { clearTimeout(t); if (idle) (window as any).cancelIdleCallback?.(idle); };
   }, [user?.id, setup, !!tour]);
-  const phone = useMedia("(max-width: 899px)");
+  const phone = useMedia("(max-width: 899px)"), flips = useMedia("(max-width: 699px)"); // where windows are sheets, a card turns over
   const [card, setCard] = useState<Account | null>(null);
   const [importing, setImporting] = useState<{ text?: string } | null>(null);
   const [account, setAccount] = useState<Account | "new" | null>(null);
@@ -379,7 +380,7 @@ export function App() {
         </div>
       </div>
       <Suspense fallback={null}>
-      {card && <CardSheet account={accounts.find((a) => a.id === card.id) ?? card} onClose={() => setCard(null)} />}
+      {card && (flips ? <CardFlip key={card.id} account={accounts.find((a) => a.id === card.id) ?? card} onClose={() => setCard(null)} /> : <CardSheet account={accounts.find((a) => a.id === card.id) ?? card} onClose={() => setCard(null)} />)}
       {txn && <TxnSheet key={txn.t.id} txn={txn.t} edit={txn.edit} onClose={() => setTxn(null)} />}
       {adding && !phone && <AddSheet start={adding.start} copy={adding.copy} split={adding.split} onClose={() => setAdding(null)} />}
       {importing && <ImportSheet initialText={importing.text} onClose={() => setImporting(null)} />}

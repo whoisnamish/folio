@@ -274,6 +274,13 @@ test("card line settings: billing cycle days and last top-up (set, or from money
   const a = (await D("PATCH", `/accounts/${axis.id}`, { cardLine: "cycle", statementDay: 15, dueDay: 5 })).body.account;
   assert.deepEqual([a.cardLine, a.statementDay, a.dueDay], ["cycle", 15, 5]);
   assert.equal((await D("PATCH", `/accounts/${axis.id}`, { statementDay: 32 })).status, 400);
+  // The back of the card: when it runs out, and one name for all of them.
+  assert.equal((await D("PATCH", `/accounts/${axis.id}`, { expiry: "08/29" })).body.account.expiry, "08/29");
+  assert.equal((await D("PATCH", `/accounts/${axis.id}`, { name: axis.name })).body.account.expiry, "08/29", "kept when something else changes");
+  for (const expiry of ["13/29", "8/29", "0829"]) assert.equal((await D("PATCH", `/accounts/${axis.id}`, { expiry })).status, 400);
+  assert.equal((await D("PATCH", `/accounts/${axis.id}`, { expiry: null })).body.account.expiry, null);
+  assert.equal((await D("PATCH", "/me", { profile: { cardName: " Kabir Example " } })).body.user.profile.cardName, "Kabir Example");
+  assert.equal((await D("PATCH", "/me", { profile: { cardName: "" } })).body.user.profile.cardName, undefined, "left empty, it's their own name again");
   const i = (await D("PATCH", `/accounts/${icici.id}`, { cardLine: "topup", lastTopup: "2026-10-20" })).body.account;
   assert.equal(i.lastTopup, "2026-10-20");
   // Money transferred onto the card later moves the date forward by itself.
