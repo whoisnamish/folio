@@ -6,12 +6,17 @@
  * A big new thing is a feature with a `film`, the short animation that shows it (FILMS in WhatsNew.tsx), and a `brief`, how a
  * notification says it. Everything else new is a line of text in `lines`. Fixes are said as what works now, in plain words.
  */
-export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio" | "start" | "settings" | "receipt" | "ahead" | "split" | "flip";
+export type Film = "paste" | "card" | "safe" | "budget" | "payment" | "income" | "activity" | "studio" | "start" | "settings" | "receipt" | "ahead" | "split" | "flip" | "month";
 export interface Feature { film: Film; title: string; line: string; brief: string }
 export interface Release { id: string; at: string; features?: Feature[]; lines?: string[]; fixes: string[] }
 export interface News { id: string; features: Feature[]; lines: string[]; fixes: string[] }
 
 export const RELEASES: Release[] = [
+  {
+    id: "2027-01-01m", at: "2027-01-01T15:00:00.000Z",
+    features: [{ film: "month", title: "Where last month begins", line: "Activity now marks each month. Its name stays at the top while you scroll through it.", brief: "see where each month begins" }],
+    fixes: [],
+  },
   {
     id: "2027-01-01f", at: "2027-01-01T14:45:00.000Z",
     features: [{ film: "flip", title: "Turn your card over", line: "Tap a card on Home. It flips to its back, with your balance and latest payments below.", brief: "flip a card to see its back" }],

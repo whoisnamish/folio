@@ -1370,6 +1370,13 @@ html[data-boot] .sky .clouds, html[data-boot] .sky .moon { animation-play-state:
 .plane { --t1: var(--ink); --t2: var(--ink-2); --ts: none; background: var(--plane); border-radius: var(--r-xl); padding: var(--plane-pad); box-shadow: var(--plane-ring); }
 .plane .tx-list { margin: 0; } .plane .tx { padding: 10px 0; border-radius: 14px; } .plane .tx + .tx, .plane .sw + .sw .tx { box-shadow: none; }
 .plane .day-head { padding: 16px 0 4px; font-weight: 500; font-size: 14px; }
+/* Another month begins: its name on a thin line (MonthMark in Activity.tsx). The name stays at the top until the next month pushes it away. */
+.mm { position: sticky; top: calc(10px + env(safe-area-inset-top)); z-index: 2; display: flex; justify-content: center; height: 34px; margin: 30px 0 4px; pointer-events: none; }
+.mm span { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 15px 0 12px; border-radius: 99px; background: #fff; color: var(--ink); box-shadow: 0 0 0 1px rgb(var(--k) / 0.12), 0 6px 18px -6px rgb(0 0 0 / 0.3); font-size: 14px; font-weight: 560; letter-spacing: -0.01em; } .mm svg { width: 17px; height: 17px; }
+:root[data-theme="dark"] .mm span { background: #1b2029; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mm span { background: #1b2029; } }
+.mm-line { display: block; height: 1px; margin: -22px 0 21px; background: linear-gradient(90deg, rgb(var(--k) / 0.16) 30%, transparent 30%, transparent 70%, rgb(var(--k) / 0.16) 70%); }
+.stack-days > :first-child > .mm { margin-top: 14px; }
 .plane .tx .t b, .plane .tx .a b { font-size: 16px; font-weight: 560; } .plane .tx .t small, .plane .tx .a small { font-size: 13.5px; }
 .plane-note { padding: 8px 0; font-size: 15px; color: var(--ink-2); }
 .tx.nx .ic { background: transparent; box-shadow: none; border: 1.5px dashed rgb(var(--k) / 0.3); } .tx.nx .chev { width: 18px; height: 18px; color: var(--ink-3); }
